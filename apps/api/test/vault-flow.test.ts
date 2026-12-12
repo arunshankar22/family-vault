@@ -86,6 +86,8 @@ describe('auth and contract validation', () => {
     await post({ subject: 'x-user', accessCode: 'wrong-code-here' }).expect(403);
     await post({ subject: 'x-user', accessCode: 'family-test-2026', admin: true }).expect(403);
     await post({ subject: 'x-user', accessCode: 'family-test-2026', admin: true, adminCode: 'nope' }).expect(403);
+    await post({ subject: 'x-user', accessCode: '  family-test-2026 ' }).expect(200);
+    await post({ subject: 'xy', accessCode: 'family-test-2026' }).expect(400);
   });
 
   it('health check is public', async () => {

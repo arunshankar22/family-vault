@@ -211,7 +211,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     (name: string, code?: string) =>
       withBusy(async () => {
-        const subj = name.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40) || 'family';
+        const slug = name.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+        const subj = slug.length >= 3 ? slug : `${slug || 'family'}-fv`;
         const trimmedCode = code?.trim() || null;
         token.current = await devSignIn(subj, trimmedCode);
         subject.current = subj;

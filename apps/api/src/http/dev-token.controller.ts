@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, HttpCode, Inject, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Inject, Post } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { SignJWT } from 'jose';
 import { SCOPES, type Scope } from '@familyvault/contract';
@@ -32,7 +32,7 @@ export class DevTokenController {
       throw new ForbiddenException('Staff access needs the admin code.');
     }
     const subject = String(body?.subject ?? '').trim();
-    if (!/^[a-zA-Z0-9._@-]{3,64}$/.test(subject)) throw new ForbiddenException('subject must be 3-64 simple characters');
+    if (!/^[a-zA-Z0-9._@-]{3,64}$/.test(subject)) throw new BadRequestException('subject must be 3-64 simple characters');
     const scopes = admin ? [...SCOPES] : USER_SCOPES;
     const accessToken = await new SignJWT({ scope: scopes.join(' ') })
       .setProtectedHeader({ alg: 'HS256' })
@@ -48,7 +48,8 @@ export class DevTokenController {
 
 function same(given: unknown, expected: string): boolean {
   if (typeof given !== 'string') return false;
-  const a = createHash('sha256').update(given).digest();
-  const b = createHash('sha256').update(expected).digest();
+  // Phones add stray spaces; the code is a shared test password, not a secret key.
+  const a = createHash('sha256').update(given.trim()).digest();
+  const b = createHash('sha256').update(expected.trim()).digest();
   return timingSafeEqual(a, b);
 }

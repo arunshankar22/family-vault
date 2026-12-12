@@ -111,7 +111,13 @@ export async function devSignIn(subject: string, accessCode?: string | null): Pr
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ subject, accessCode: accessCode || undefined }),
   });
-  if (res.status === 403) throw new ApiError(403, 'That tester access code is not right. Check it with the person who invited you.');
+  if (res.status === 403) {
+    const detail = String(((await res.json().catch(() => ({}))) as { message?: unknown }).message ?? '');
+    if (/access code/i.test(detail))
+      throw new ApiError(403, `That tester access code is not right for ${API_URL}. Check it with the person who invited you.`);
+    throw new ApiError(403, detail || `Sign-in was refused by ${API_URL}.`);
+  }
+  if (res.status === 400) throw new ApiError(400, 'Please use a name with at least 3 letters or numbers.');
   if (!res.ok) throw new ApiError(res.status, 'Could not sign in. Is the API running with DEV_AUTH=true?');
   return (await res.json()).accessToken;
 }
