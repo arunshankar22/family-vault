@@ -12,6 +12,7 @@ const K = {
   subject: 'fv.subject',
   name: 'fv.name',
   token: 'fv.token',
+  accessCode: 'fv.testerAccessCode',
   bioKey: 'fv.privateKey.biometric',
 };
 
@@ -43,7 +44,7 @@ interface SessionValue {
   busy: boolean;
   biometricsEnabled: boolean;
 
-  signIn(name: string): Promise<void>;
+  signIn(name: string, accessCode?: string): Promise<void>;
   signOut(): Promise<void>;
   createKeys(passphrase: string): Promise<string>;
   unlockWithPassphrase(passphrase: string): Promise<void>;
@@ -88,6 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Secrets live in refs (memory only) and are dropped on lock.
   const token = useRef<string | null>(null);
   const subject = useRef<string | null>(null);
+  const accessCode = useRef<string | null>(null);
   const keys = useRef<{ publicKey: Uint8Array; privateKey: Uint8Array; bundle: AccountKeyBundle } | null>(null);
   const layerKeys = useRef(new Map<Layer, Uint8Array>());
 
@@ -97,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         async () => token.current ?? '',
         async () => {
           if (!subject.current) throw new Error('Signed out');
-          token.current = await devSignIn(subject.current);
+          token.current = await devSignIn(subject.current, accessCode.current);
           await SecureStore.setItemAsync(K.token, token.current);
           return token.current;
         },
@@ -110,6 +112,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       subject.current = await SecureStore.getItemAsync(K.subject);
+      accessCode.current = await SecureStore.getItemAsync(K.accessCode);
       setDisplayName((await SecureStore.getItemAsync(K.name)) ?? '');
       token.current = await SecureStore.getItemAsync(K.token);
       setBiometricsEnabled(!!(await SecureStore.getItemAsync(`${K.bioKey}.flag`)));
@@ -206,11 +209,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // ---------- account ----------
 
   const signIn = useCallback(
-    (name: string) =>
+    (name: string, code?: string) =>
       withBusy(async () => {
         const subj = name.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40) || 'family';
+        const trimmedCode = code?.trim() || null;
+        token.current = await devSignIn(subj, trimmedCode);
         subject.current = subj;
-        token.current = await devSignIn(subj);
+        accessCode.current = trimmedCode;
+        if (trimmedCode) await SecureStore.setItemAsync(K.accessCode, trimmedCode);
+        else await SecureStore.deleteItemAsync(K.accessCode);
         await SecureStore.setItemAsync(K.subject, subj);
         await SecureStore.setItemAsync(K.name, name.trim());
         await SecureStore.setItemAsync(K.token, token.current);
@@ -233,7 +240,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     lock();
-    for (const k of [K.subject, K.name, K.token, K.bioKey, `${K.bioKey}.flag`]) await SecureStore.deleteItemAsync(k);
+    for (const k of [K.subject, K.name, K.token, K.accessCode, K.bioKey, `${K.bioKey}.flag`]) await SecureStore.deleteItemAsync(k);
     subject.current = null;
     token.current = null;
     setMe(null);

@@ -9,7 +9,7 @@ import { VaultCrypto, type AccountKeys, type Layer, type Sodium } from '@familyv
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config.js';
 import { LogNotifier } from '../src/domain/notifier.js';
-import { MemoryBlobStorage } from '../src/store/blob-storage.js';
+import { MemoryBlobStorage, PostgresBlobStorage } from '../src/store/blob-storage.js';
 import { MemoryStore } from '../src/store/memory.store.js';
 import { PostgresStore } from '../src/store/postgres.store.js';
 import type { Store } from '../src/store/store.js';
@@ -22,7 +22,15 @@ const config: AppConfig = {
   port: 0,
   databaseUrl: null,
   storageDir: '/tmp/unused',
-  auth: { mode: 'dev', secret: 'x'.repeat(32), issuer: 'test', audience: 'test-api' },
+  auth: {
+    mode: 'dev',
+    secret: 'x'.repeat(32),
+    issuer: 'test',
+    audience: 'test-api',
+    testAccessCode: 'family-test-2026',
+    adminAccessCode: 'staff-only-code-0123456789',
+  },
+  blobStore: 'disk',
   emergency: { waitHours: 168, waitHoursDeath: 72 },
   inviteTtlHours: 168,
   maxFileBytes: 1024 * 1024,
@@ -35,7 +43,10 @@ const notifier = new LogNotifier();
 let store: Store;
 
 async function token(subject: string, admin = false): Promise<string> {
-  const res = await request(app.getHttpServer()).post('/dev/token').send({ subject, admin }).expect(200);
+  const res = await request(app.getHttpServer())
+    .post('/dev/token')
+    .send({ subject, admin, accessCode: 'family-test-2026', adminCode: admin ? 'staff-only-code-0123456789' : undefined })
+    .expect(200);
   return res.body.accessToken;
 }
 const api = (t: string) => ({
@@ -54,7 +65,7 @@ beforeAll(async () => {
       AppModule.create({
         config,
         store,
-        blobs: new MemoryBlobStorage(),
+        blobs: store instanceof PostgresStore ? new PostgresBlobStorage(store.poolForAdapters!) : new MemoryBlobStorage(),
         notifier,
         clock: () => now,
       }),
@@ -69,6 +80,18 @@ afterAll(async () => {
 });
 
 describe('auth and contract validation', () => {
+  it('test sign-in needs the access code, and staff tokens need the admin code', async () => {
+    const post = (body: object) => request(app.getHttpServer()).post('/dev/token').send(body);
+    await post({ subject: 'x-user' }).expect(403);
+    await post({ subject: 'x-user', accessCode: 'wrong-code-here' }).expect(403);
+    await post({ subject: 'x-user', accessCode: 'family-test-2026', admin: true }).expect(403);
+    await post({ subject: 'x-user', accessCode: 'family-test-2026', admin: true, adminCode: 'nope' }).expect(403);
+  });
+
+  it('health check is public', async () => {
+    await request(app.getHttpServer()).get('/health').expect(200, { status: 'ok' });
+  });
+
   it('rejects missing and forged tokens', async () => {
     await request(app.getHttpServer()).get('/v1/me').expect(401);
     await request(app.getHttpServer()).get('/v1/me').set('Authorization', 'Bearer abc.def.ghi').expect(401);

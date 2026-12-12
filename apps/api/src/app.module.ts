@@ -7,6 +7,7 @@ import { CLOCK, VaultService, type Clock } from './domain/vault.service.js';
 import { LogNotifier, NOTIFIER, type Notifier } from './domain/notifier.js';
 import { AccountController, AdminController, SharingController, VaultsController } from './http/controllers.js';
 import { DevTokenController } from './http/dev-token.controller.js';
+import { HealthController } from './http/health.controller.js';
 import { BLOB_STORAGE, type BlobStorage } from './store/blob-storage.js';
 import { STORE, type Store } from './store/store.js';
 
@@ -28,6 +29,7 @@ export class AppModule {
         VaultsController,
         SharingController,
         AdminController,
+        HealthController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),
       ],
       providers: [

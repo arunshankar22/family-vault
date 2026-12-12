@@ -105,12 +105,13 @@ export class ApiClient {
  * Prototype sign-in. Stands in for "Sign in with Google, Apple or Microsoft"
  * through the authorization server (Authorization Code + PKCE), which comes with the MVP.
  */
-export async function devSignIn(subject: string): Promise<string> {
+export async function devSignIn(subject: string, accessCode?: string | null): Promise<string> {
   const res = await fetch(`${API_URL}/dev/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subject }),
+    body: JSON.stringify({ subject, accessCode: accessCode || undefined }),
   });
+  if (res.status === 403) throw new ApiError(403, 'That tester access code is not right. Check it with the person who invited you.');
   if (!res.ok) throw new ApiError(res.status, 'Could not sign in. Is the API running with DEV_AUTH=true?');
   return (await res.json()).accessToken;
 }

@@ -8,12 +8,13 @@ import { space } from '../theme/tokens';
 export default function Welcome() {
   const { signIn, busy } = useSession();
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const go = async () => {
     setError(null);
     try {
-      await signIn(name);
+      await signIn(name, code);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -40,8 +41,20 @@ export default function Welcome() {
           placeholder="Arun"
           autoCapitalize="words"
           autoComplete="given-name"
+          returnKeyType="next"
+          hint="On the shared test server, pick a name nobody else will use, such as arun.s. Use the same name to get back in."
+        />
+        <Field
+          label="Tester access code"
+          value={code}
+          onChangeText={setCode}
+          placeholder="From the person who invited you"
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
           returnKeyType="go"
           onSubmitEditing={go}
+          hint="Leave empty when you run the server on your own computer."
         />
         <ErrorText error={error} />
         <Button label="Continue" icon="arrow-forward" onPress={go} disabled={name.trim().length < 2} loading={busy} />

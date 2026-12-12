@@ -1,5 +1,6 @@
 /**
- * Stand-in for the staff verification tool (local development only).
+ * Stand-in for the staff verification tool (local or the hosted test server).
+ *   API_URL=https://... TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- list
  *   npm run admin -w @familyvault/api -- list
  *   npm run admin -w @familyvault/api -- verify <requestId>
  *   npm run admin -w @familyvault/api -- reject <requestId>
@@ -11,9 +12,14 @@ async function main() {
   const tokenRes = await fetch(`${API}/dev/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ subject: 'staff-verifier', admin: true }),
+    body: JSON.stringify({
+      subject: 'staff-verifier',
+      admin: true,
+      accessCode: process.env.TEST_ACCESS_CODE,
+      adminCode: process.env.ADMIN_ACCESS_CODE,
+    }),
   });
-  if (!tokenRes.ok) throw new Error(`Could not get an admin token (${tokenRes.status}). Is DEV_AUTH=true?`);
+  if (!tokenRes.ok) throw new Error(`Could not get an admin token (${tokenRes.status}). Is DEV_AUTH=true, and are TEST_ACCESS_CODE and ADMIN_ACCESS_CODE set to the server's values?`);
   const { accessToken } = (await tokenRes.json()) as { accessToken: string };
   const headers = { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' };
 

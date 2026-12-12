@@ -32,6 +32,11 @@ export class PostgresStore implements Store {
     return new PostgresStore(pool, pool);
   }
 
+  /** The underlying pool, for adapters that share the connection (file storage). */
+  get poolForAdapters(): pg.Pool | undefined {
+    return this.pool;
+  }
+
   async close(): Promise<void> {
     await this.pool?.end();
   }

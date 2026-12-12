@@ -79,6 +79,15 @@ In Expo Go the app uses a pure-JavaScript version of the encryption (`@noble` li
 6. Verify the proof as staff: `npm run admin -w @familyvault/api -- list`, then `... -- verify <requestId>`.
 7. After the waiting period (3 minutes with the example `.env`), pull to refresh in Priya's app. She sees the Successor home, the first-week guide and the records.
 
+## Hosted test server
+
+The API ships as one container image (`Dockerfile` at the repository root) so testers can use the app without running anything themselves.
+
+- Build: `docker build -t familyvault-api .` CI builds the image and checks `/health` on every push.
+- Settings for the test server: `NODE_ENV=staging`, `DATABASE_URL`, `BLOB_STORE=postgres`, `DEV_AUTH=true`, `DEV_AUTH_SECRET` (32+ random characters), `TEST_ACCESS_CODE` (shared with testers), `ADMIN_ACCESS_CODE` (staff only), `EMERGENCY_WAIT_HOURS=168`, `EMERGENCY_WAIT_HOURS_DEATH=72` (or shorter while demoing).
+- The image refuses `DEV_AUTH` when `NODE_ENV=production`. Name-based sign-in is for the synthetic-data prototype only; real sign-in (Google, Apple, Microsoft) replaces it before any real data.
+- Testers type the access code on the welcome screen. Staff check proof with `API_URL=https://... TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- list`.
+
 ## Tests
 
 ```bash

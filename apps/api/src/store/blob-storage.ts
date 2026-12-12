@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type pg from 'pg';
 import type { EncryptedItem } from '@familyvault/contract';
 
 /**
@@ -55,5 +56,30 @@ export class MemoryBlobStorage implements BlobStorage {
   }
   async get(vaultId: string, fileId: string) {
     return this.blobs.get(`${vaultId}/${fileId}`) ?? null;
+  }
+}
+
+/** Stores encrypted files in PostgreSQL. Useful on hosts without a persistent disk. Ciphertext only. */
+export class PostgresBlobStorage implements BlobStorage {
+  private ready: Promise<unknown>;
+  constructor(private readonly pool: pg.Pool) {
+    this.ready = pool.query(
+      `CREATE TABLE IF NOT EXISTS blobs (
+         vault_id uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+         id uuid NOT NULL,
+         body jsonb NOT NULL,
+         PRIMARY KEY (vault_id, id)
+       )`,
+    );
+  }
+  async put(vaultId: string, fileId: string, file: EncryptedItem) {
+    await this.ready;
+    await this.pool.query('INSERT INTO blobs (vault_id, id, body) VALUES ($1, $2, $3)', [vaultId, fileId, file]);
+    return JSON.stringify(file).length;
+  }
+  async get(vaultId: string, fileId: string) {
+    await this.ready;
+    const res = await this.pool.query('SELECT body FROM blobs WHERE vault_id = $1 AND id = $2', [vaultId, fileId]);
+    return (res.rows[0]?.body as EncryptedItem | undefined) ?? null;
   }
 }
