@@ -92,7 +92,8 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
 
 1. Install flyctl (`brew install flyctl`), then `fly auth login`.
 2. From the repository root: `fly apps create familyvault-test` (if the name is taken, pick another and change it in `fly.toml` and `apps/mobile/app.json`).
-3. Database in Sydney: `fly mpg create --name familyvault-db --region syd` and choose the smallest plan. Then `fly mpg attach <cluster id> -a familyvault-test`, which sets `DATABASE_URL`. If Managed Postgres isn't offered in `syd`, pick the nearest region it lists.
+3. Database: `fly mpg create --name familyvault-db --region sin` and choose the smallest plan. Then `fly mpg attach <cluster id> -a familyvault-test`, which sets `DATABASE_URL`. The app runs in `sin` too (`fly.toml`), next to the database.
+   **Data residency:** Fly's Sydney region is closing and no longer takes new Managed Postgres clusters, so the test server lives in Singapore. That is acceptable only for synthetic data. Before any real user data, the API and database must move to an Australian host (for example AWS ap-southeast-2).
 4. Secrets (choose your own codes):
    `fly secrets set -a familyvault-test DEV_AUTH_SECRET=$(openssl rand -hex 32) TEST_ACCESS_CODE=<code for testers> ADMIN_ACCESS_CODE=<long staff-only code>`
 5. First deploy: `fly deploy`. Check `https://familyvault-test.fly.dev/health` shows `{"status":"ok"}`.

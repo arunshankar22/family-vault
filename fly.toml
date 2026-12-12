@@ -1,7 +1,7 @@
 # Fly.io config for the FamilyVault hosted test server (synthetic data only).
 # If the app name is taken, change it here and in apps/mobile/app.json (extra.apiUrl).
 app = 'familyvault-test'
-primary_region = 'syd'
+primary_region = 'sin'
 
 [build]
   dockerfile = 'Dockerfile'
