@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
 import { Brand } from '../components/brand';
 import { useSession } from '../lib/session';
@@ -33,7 +33,30 @@ export default function Welcome() {
         </T>
       </View>
 
+      <Card style={{ gap: space.md }}>
+        <T variant="section">1. Sign in to your account</T>
+        {[
+          { label: 'Continue with Google', icon: 'account-circle' },
+          { label: 'Continue with Apple', icon: 'phone-iphone' },
+          { label: 'Continue with Microsoft', icon: 'window' },
+        ].map((p) => (
+          <Button
+            key={p.label}
+            label={p.label}
+            icon={p.icon}
+            variant="secondary"
+            onPress={() =>
+              Alert.alert('Coming with the first release', 'This prototype signs you in by name below. No new password to remember later.')
+            }
+          />
+        ))}
+        <T variant="caption" muted>
+          Google, Apple or Microsoft only confirm who you are. Your own passphrase and Face ID unlock your vault key.
+        </T>
+      </Card>
+
       <Card style={{ gap: space.lg }}>
+        <T variant="section">Prototype sign-in</T>
         <Field
           label="Your first name"
           value={name}
@@ -58,9 +81,6 @@ export default function Welcome() {
         />
         <ErrorText error={error} />
         <Button label="Continue" icon="arrow-forward" onPress={go} disabled={name.trim().length < 2} loading={busy} />
-        <T variant="caption" muted>
-          Sign in with Google, Apple or Microsoft arrives with the first release. This prototype signs you in by name.
-        </T>
       </Card>
 
       <Banner

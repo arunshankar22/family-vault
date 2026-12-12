@@ -19,6 +19,7 @@ export default function Home() {
 
   if (!vault) return null;
   if (vault.role === 'owner') return <KeeperHome refreshControl={control} />;
-  const released = me?.nominations.find((n) => n.vaultId === vault.id)?.accessReleased;
-  return released ? <SuccessorHome refreshControl={control} /> : <NomineeWaiting refreshControl={control} />;
+  // Layer 1 is visible to family as soon as the Keeper's phone has finished setting up their access.
+  const ready = me?.nominations.find((n) => n.vaultId === vault.id)?.status === 'ready';
+  return ready ? <SuccessorHome refreshControl={control} /> : <NomineeWaiting refreshControl={control} />;
 }

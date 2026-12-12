@@ -38,7 +38,14 @@ export default function Unlock() {
         </T>
       </View>
       {biometricsEnabled ? (
-        <Button label="Unlock with Face ID or fingerprint" icon="fingerprint" onPress={unlockWithBiometrics} loading={busy} />
+        <Card style={{ gap: space.md }}>
+          <T variant="section">Unlock with Face ID</T>
+          <T variant="body" muted>
+            Signing in only confirms who you are. Your phone&apos;s Face ID or fingerprint unlocks your own vault key, which
+            never leaves this phone.
+          </T>
+          <Button label="Unlock vault with Face ID" icon="fingerprint" onPress={unlockWithBiometrics} loading={busy} />
+        </Card>
       ) : null}
       <Card style={{ gap: space.lg }}>
         <Field label="Passphrase" value={pass} onChangeText={setPass} secureTextEntry autoComplete="current-password" onSubmitEditing={go} />
@@ -52,11 +59,17 @@ export default function Unlock() {
         />
       </Card>
       <View style={{ gap: space.md }}>
-        <Link href="/recover" accessibilityRole="link">
-          <T variant="label" color={colors.brandPrimary}>
-            Forgot your passphrase? Use your recovery kit
+        <Card muted style={{ gap: space.sm }}>
+          <T variant="rowTitle">Using a new phone?</T>
+          <T variant="caption" muted>
+            You can restore your key with your printed recovery sheet.
           </T>
-        </Link>
+          <Link href="/recover" accessibilityRole="link">
+            <T variant="label" color={colors.brandPrimary}>
+              Use my recovery kit
+            </T>
+          </Link>
+        </Card>
         <T variant="label" color={colors.inkSecondary} onPress={signOut} accessibilityRole="link">
           Not {displayName || 'you'}? Sign out
         </T>

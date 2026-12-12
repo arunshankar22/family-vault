@@ -3,6 +3,7 @@ import { Alert, View } from 'react-native';
 import { Banner, Button, Card, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../../components/ui';
 import { formatDateTime } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { OwnVaultPrompt } from '../../features/own-vault-prompt';
 import { useTheme } from '../../theme/theme';
 import { space } from '../../theme/tokens';
 
@@ -22,11 +23,7 @@ export default function Family() {
         <T variant="display" accessibilityRole="header">
           Family
         </T>
-        <Card muted>
-          <T variant="body" muted>
-            Only the vault owner manages who has access. Your requests are shown on Home.
-          </T>
-        </Card>
+        <OwnVaultPrompt text="Nominees and sharing are managed from your own vault." />
       </Screen>
     );
   }

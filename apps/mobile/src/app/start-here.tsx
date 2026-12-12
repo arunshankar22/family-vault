@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { Card, Header, Icon, ListGroup, ListRow, Screen, SectionTitle, T } from '../components/ui';
@@ -23,9 +24,10 @@ const FAQ = [
 
 /** First-week guide: who to call first, the Keeper's steps (tick them off), common questions. */
 export default function StartHere() {
-  const { entries } = useSession();
+  const { vault: vaultParam } = useLocalSearchParams<{ vault?: string }>();
+  const { poolFor } = useSession();
   const { colors } = useTheme();
-  const summary = summaryOf(entries)?.content;
+  const summary = summaryOf(poolFor(vaultParam))?.content;
   const [done, setDone] = useState<Set<number>>(new Set());
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const steps = summary?.firstWeek ?? [];

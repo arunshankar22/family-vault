@@ -400,3 +400,102 @@ export const styles = StyleSheet.create({
   input: { minHeight: touch.min, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.lg },
   banner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.card, alignItems: 'flex-start' },
 });
+
+/** Radio or checkbox row in a card, from the share and emergency designs. */
+export function Choice({
+  title,
+  subtitle,
+  icon,
+  selected,
+  onPress,
+  kind = 'radio',
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: string;
+  selected: boolean;
+  onPress: () => void;
+  kind?: 'radio' | 'checkbox';
+}) {
+  const { colors } = useTheme();
+  const mark =
+    kind === 'radio'
+      ? selected
+        ? 'radio-button-checked'
+        : 'radio-button-unchecked'
+      : selected
+        ? 'check-box'
+        : 'check-box-outline-blank';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={kind}
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      style={{
+        flexDirection: 'row',
+        gap: space.md,
+        padding: space.lg,
+        borderRadius: radius.card,
+        borderWidth: 1,
+        borderColor: selected ? colors.brandPrimary : colors.hairline,
+        backgroundColor: colors.surface,
+        alignItems: 'center',
+      }}
+    >
+      {icon ? <Icon name={icon} color={colors.brandPrimary} /> : null}
+      <View style={{ flex: 1 }}>
+        <T variant="rowTitle">{title}</T>
+        {subtitle ? (
+          <T variant="caption" muted>
+            {subtitle}
+          </T>
+        ) : null}
+      </View>
+      <Icon name={mark} color={selected ? colors.brandPrimary : colors.inkSecondary} />
+    </Pressable>
+  );
+}
+
+/** Two or three options side by side, like "Outside family | Within family". */
+export function Segmented<V extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ value: V; label: string }>;
+  value: V;
+  onChange: (v: V) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: 'row', backgroundColor: colors.surfaceMuted, borderRadius: radius.button + 2, padding: 4, gap: 4 }}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            style={{
+              flex: 1,
+              minHeight: 44,
+              borderRadius: radius.button,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: on ? colors.surface : 'transparent',
+            }}
+          >
+            <T variant="label" color={on ? colors.brandPrimary : colors.inkSecondary}>
+              {o.label}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}

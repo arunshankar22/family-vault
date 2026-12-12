@@ -1,4 +1,5 @@
 import { File, Paths } from 'expo-file-system';
+import * as Print from 'expo-print';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
@@ -7,16 +8,20 @@ import { SmallButton } from '../../components/brand';
 import { Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
 import { linked } from '../../features/selectors';
 import { maskValue, timeAgo } from '../../lib/format';
+import { pdfHtml } from '../../lib/record-export';
 import { categoryById, LAYER_LABELS, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
 import { useSession } from '../../lib/session';
 import { useTheme } from '../../theme/theme';
 import { space } from '../../theme/tokens';
 
 export default function ItemScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { entries, vault, readFile } = useSession();
+  const { id, vault: vaultParam } = useLocalSearchParams<{ id: string; vault?: string }>();
+  const { vault, vaults, myVaultId, readFile, poolFor, shared, contacts, buildPackage } = useSession();
   const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
+  const vaultId = vaultParam ?? vault?.id;
+  const entries = poolFor(vaultId);
   const entry = entries.find((e) => e.id === id) as Entry<RecordContent> | undefined;
   if (!entry) {
     return (
@@ -32,13 +37,32 @@ export default function ItemScreen() {
   const category = categoryById(r.category);
   const access = linked(entries, entry.id, 'access') as Entry<AccessContent> | null;
   const transfer = linked(entries, entry.id, 'transfer') as Entry<TransferContent> | null;
-  const open = vault?.openLayers ?? [];
-  const isKeeper = vault?.role === 'owner';
+  const isKeeper = !!vaultId && vaultId === myVaultId;
+  const sharedIn = shared.find((x) => x.vaultId === vaultId && x.entry.id === entry.id);
+  const vaultOpen = vaults.find((v) => v.id === vaultId)?.openLayers ?? [];
+  // A layer counts as open here if the vault layer is open, or that piece was shared on its own.
+  const open = [1, 2, 3].filter((l) => vaultOpen.includes(l as 1 | 2 | 3) || (l === 2 ? !!access : l === 3 ? !!transfer : true));
+  const sharedNames = entry.sharedWith.map((u) => contacts.find((c) => c.userId === u)?.name ?? 'Family member');
+
+  const makePdf = async () => {
+    setError(null);
+    setMaking(true);
+    try {
+      const ids = [entry.id, access?.id, transfer?.id].filter((x): x is string => !!x);
+      const { uri } = await Print.printToFileAsync({ html: pdfHtml(await buildPackage(ids, vaultId)) });
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Share ${r.title}`, UTI: 'com.adobe.pdf' });
+      new File(uri).delete(); // nothing readable is left behind on the phone
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMaking(false);
+    }
+  };
 
   const share = async (a: Attachment) => {
     setError(null);
     try {
-      const bytes = await readFile(entry, a);
+      const bytes = await readFile(entry, a, vaultId);
       const file = new File(Paths.cache, `${a.fileId}-${a.name}`);
       await file.write(bytes);
       await Sharing.shareAsync(file.uri, { mimeType: a.mime, dialogTitle: `Share ${a.name}` });
@@ -52,18 +76,30 @@ export default function ItemScreen() {
     <Screen>
       <Header
         title={category.title}
-        subtitle={`Updated ${timeAgo(entry.updatedAt)}`}
-        right={isKeeper ? <SmallButton label="Edit" onPress={() => router.push({ pathname: '/edit', params: { id: entry.id } })} /> : undefined}
+        subtitle={sharedIn ? `Shared by ${sharedIn.fromName} · ${timeAgo(entry.updatedAt)}` : `Updated ${timeAgo(entry.updatedAt)}`}
+        right={
+          isKeeper ? (
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <SmallButton label="Share" onPress={() => router.push({ pathname: '/share/[id]', params: { id: entry.id } })} />
+              <SmallButton label="Edit" onPress={() => router.push({ pathname: '/edit', params: { id: entry.id } })} />
+            </View>
+          ) : (
+            <SmallButton label={making ? 'Making PDF…' : 'PDF'} onPress={makePdf} />
+          )
+        }
       />
 
       <View style={{ gap: space.sm }}>
         <T variant="display" accessibilityRole="header">
           {r.title}
         </T>
-        <Pill label={LAYER_LABELS[1].badge} icon="visibility" />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          <Pill label={sharedIn ? 'Shared with you' : LAYER_LABELS[1].badge} icon={sharedIn ? 'group' : 'visibility'} />
+          {isKeeper && sharedNames.length ? <Pill label={`Shared with ${sharedNames.join(', ')}`} icon="lock" tone="success" /> : null}
+        </View>
       </View>
 
-      {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : 'Keeper'} text={r.noteToFamily} /> : null}
+      {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Keeper')} text={r.noteToFamily} /> : null}
 
       {r.fields.length || r.provider ? (
         <Card style={{ gap: space.sm }}>
@@ -89,7 +125,11 @@ export default function ItemScreen() {
           <T variant="bodyLarge">{access.content.signIn}</T>
         ) : (
           <T variant="body" muted>
-            {open.includes(2) ? (isKeeper ? 'You have not added sign-in steps yet.' : 'No sign-in steps were added.') : 'Not shared with you.'}
+            {open.includes(2) && vaultOpen.includes(2)
+              ? isKeeper
+                ? 'You have not added sign-in steps yet.'
+                : 'No sign-in steps were added.'
+              : 'Locked until an emergency request is approved, unless the Keeper shares it with you.'}
           </T>
         )}
       </Card>
@@ -150,7 +190,7 @@ export default function ItemScreen() {
       <ErrorText error={error} />
       {isKeeper ? null : (
         <T variant="caption" muted>
-          Something wrong or out of date? Note it down and check with the provider. Records can only be changed by the Keeper.
+          Something wrong or out of date? Note it down and check with the provider. Only the person who added a record can change it.
         </T>
       )}
     </Screen>

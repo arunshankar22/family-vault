@@ -23,8 +23,9 @@ export function NomineeWaiting({ refreshControl }: { refreshControl?: ComponentP
         You&apos;re a trusted nominee
       </T>
       <T variant="bodyLarge" muted>
-        A family member has chosen you to look after their records if something happens to them. You can&apos;t see the
-        records today, and that&apos;s on purpose.
+        A family member has chosen you to look after their records if something happens to them. Once their phone finishes
+        setting up your access, you&apos;ll see what they recorded and where (Layer 1). Sign-in and transfer steps stay locked
+        until you need them.
       </T>
 
       {nomination?.status !== 'ready' ? (

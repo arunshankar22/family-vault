@@ -105,6 +105,8 @@ export interface Entry<T extends EntryContent = EntryContent> {
   content: T;
   fileIds: string[];
   updatedAt: string;
+  /** User ids this entry is shared with (owner's view only). */
+  sharedWith: string[];
 }
 
 export const LAYER_LABELS: Record<Layer, { short: string; badge: string }> = {

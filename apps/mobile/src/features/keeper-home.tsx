@@ -9,6 +9,8 @@ import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 import { categoryStats, summaryOf } from './selectors';
+import { SharedWithYou } from './shared-with-you';
+import { VaultSwitch } from './vault-switch';
 
 /** Pricing idea from the requirements: the base plan covers the Keeper plus 2 nominees. */
 const INCLUDED_NOMINEES = 2;
@@ -32,7 +34,12 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
       <Brand
         title={vault?.name ?? 'Your vault'}
         subtitle={`Keeper mode · ${displayName}`}
-        right={<SmallButton label="Preview" onPress={() => router.push('/preview')} />}
+        right={
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <VaultSwitch />
+            <SmallButton label="Preview" onPress={() => router.push('/preview')} />
+          </View>
+        }
       />
 
       {waiting.map((r) => (
@@ -138,6 +145,8 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
           ))}
         </ListGroup>
       </View>
+
+      <SharedWithYou />
     </Screen>
   );
 }

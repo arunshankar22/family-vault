@@ -1,7 +1,10 @@
 import Constants from 'expo-constants';
 import type {
   AccountKeyBundle,
+  Contact,
   CreateEmergencyRequest,
+  CreateLinkRequest,
+  ItemShareGrant,
   CreateVaultRequest,
   EmergencyRequest,
   InviteNomineeRequest,
@@ -11,10 +14,14 @@ import type {
   Nominee,
   NomineeInvitation,
   PutItemRequest,
+  SealedBox,
+  SharedLink,
+  SharedRecord,
   StoredFile,
   StoredFileRef,
   StoredItem,
   UploadFileRequest,
+  UploadProofRequest,
   Vault,
   WrappedLayerKey,
 } from '@familyvault/contract';
@@ -99,7 +106,25 @@ export class ApiClient {
   requestEmergency = (vaultId: string, body: CreateEmergencyRequest) =>
     this.call<EmergencyRequest>('POST', `/v1/vaults/${vaultId}/emergency-requests`, body);
   cancelEmergency = (requestId: string) => this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/cancel`);
+  verifierKey = () => this.call<{ publicKey: string | null }>('GET', '/v1/verifier-key');
+  uploadProof = (vaultId: string, body: UploadProofRequest) =>
+    this.call<{ id: string; createdAt: string }>('POST', `/v1/vaults/${vaultId}/proofs`, body);
+
+  contacts = () => this.call<Contact[]>('GET', '/v1/contacts');
+  sharedWithMe = () => this.call<SharedRecord[]>('GET', '/v1/shared-with-me');
+  getSharedFile = (vaultId: string, fileId: string) => this.call<StoredFile>('GET', `/v1/vaults/${vaultId}/shared-files/${fileId}`);
+  putItemShares = (vaultId: string, itemId: string, shares: ItemShareGrant[]) =>
+    this.call<StoredItem>('PUT', `/v1/vaults/${vaultId}/items/${itemId}/shares`, { shares });
+
+  links = (vaultId: string) => this.call<SharedLink[]>('GET', `/v1/vaults/${vaultId}/links`);
+  createLink = (vaultId: string, body: CreateLinkRequest) => this.call<SharedLink>('POST', `/v1/vaults/${vaultId}/links`, body);
+  revokeLink = (vaultId: string, linkId: string) => this.call<void>('DELETE', `/v1/vaults/${vaultId}/links/${linkId}`);
 }
+
+export type { SealedBox };
+
+/** Address a person outside the family opens. The key after # never reaches the server. */
+export const linkUrl = (linkId: string, keyB64: string) => `${API_URL}/s/${linkId}#k=${keyB64}`;
 
 /**
  * Prototype sign-in. Stands in for "Sign in with Google, Apple or Microsoft"

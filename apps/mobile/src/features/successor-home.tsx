@@ -7,7 +7,10 @@ import { timeAgo } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
+import { RequestStatus } from './request-status';
 import { categoryStats, lastUpdated, records, summaryOf } from './selectors';
+import { SharedWithYou } from './shared-with-you';
+import { VaultSwitch } from './vault-switch';
 
 /**
  * The Successor's home (3S Tech / AdElevate layout): greeting, record count,
@@ -30,18 +33,19 @@ export function SuccessorHome({
   const updated = lastUpdated(entries);
   const open = vault?.openLayers ?? [];
   const missing = [2, 3].filter((l) => !open.includes(l as 2 | 3));
+  const keeper = vault?.keeperName ?? 'your family';
 
   return (
     <Screen refreshControl={refreshControl}>
       <Brand
         title={vault?.name ?? 'Family vault'}
         subtitle={`Layer ${open.join(' & ')} · Verified on device`}
-        right={preview ? <SmallButton label="Keeper" onPress={() => router.back()} /> : undefined}
+        right={preview ? <SmallButton label="Keeper" onPress={() => router.back()} /> : <VaultSwitch />}
       />
 
       <View style={{ gap: space.md }}>
         <T variant="display" accessibilityRole="header">
-          {preview ? 'This is what your family will see' : `Hi ${displayName}, here is what your family prepared`}
+          {preview ? 'This is what your family will see' : `Hi ${displayName}, here is what ${keeper} prepared`}
         </T>
         <View
           style={{
@@ -119,19 +123,23 @@ export function SuccessorHome({
         )}
       </View>
 
-      {missing.length ? (
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Icon name="verified-user" size={26} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <T variant="rowTitle">Need sign-in steps or transfer packs?</T>
-            <T variant="caption" muted>
-              {preview
-                ? `Layer ${missing.join(' & ')} stays hidden from nominees you did not choose for it.`
-                : `Layer ${missing.join(' & ')} was not shared with you. Ask the family lawyer if you need it.`}
-            </T>
-          </View>
-        </Card>
-      ) : null}
+      {preview ? null : <SharedWithYou />}
+
+      {preview ? (
+        missing.length ? (
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+            <Icon name="verified-user" size={26} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T variant="rowTitle">Sign-in steps and transfer packs</T>
+              <T variant="caption" muted>
+                Nominees see Layer 1 now. Layer 2 and 3 unlock only after proof and the waiting period.
+              </T>
+            </View>
+          </Card>
+        ) : null
+      ) : (
+        <RequestStatus />
+      )}
     </Screen>
   );
 }

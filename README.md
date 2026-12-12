@@ -79,6 +79,14 @@ In Expo Go the app uses a pure-JavaScript version of the encryption (`@noble` li
 6. Verify the proof as staff: `npm run admin -w @familyvault/api -- list`, then `... -- verify <requestId>`.
 7. After the waiting period (3 minutes with the example `.env`), pull to refresh in Priya's app. She sees the Successor home, the first-week guide and the records.
 
+## Sharing and access rules
+
+- **Layer 1 (what and where)** is visible to a nominee as soon as the Keeper's phone has finished setting up their access.
+- **Layers 2 and 3** unlock only after an emergency request: proof checked by our team, and a waiting period the Keeper can cancel.
+- **One record, both ways.** Anyone with their own vault can share a single record (and its documents) with people linked to them: the Keeper with their nominees, and nominees with the Keeper. The phone seals that record's own key to the other person's public key, so nothing else in the vault is exposed. Saving the record again re-seals it for the same people.
+- **Outside the family.** A link that expires (1, 7 or 30 days) and can be turned off. The phone seals the record with a fresh key that lives only after `#` in the link, which browsers never send to the server; `/s/{id}` opens it in the browser. The Keeper can also make a PDF on the phone.
+- **Proof documents** are encrypted on the phone to the verification team's public key (`VERIFIER_PUBLIC_KEY`). Staff open them with `npm run admin -w @familyvault/api -- proof <requestId>` and the private key, which never goes on the server.
+
 ## Hosted test server
 
 The API ships as one container image (`Dockerfile` at the repository root) so testers can use the app without running anything themselves.
@@ -96,6 +104,7 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
    **Data residency:** Fly's Sydney region is closing and no longer takes new Managed Postgres clusters, so the test server lives in Singapore. That is acceptable only for synthetic data. Before any real user data, the API and database must move to an Australian host (for example AWS ap-southeast-2).
 4. Secrets (choose your own codes):
    `fly secrets set -a familyvault-test DEV_AUTH_SECRET=$(openssl rand -hex 32) TEST_ACCESS_CODE=<code for testers> ADMIN_ACCESS_CODE=<long staff-only code>`
+   For proof uploads, run `npm run admin -w @familyvault/api -- keygen`, then `fly secrets set -a familyvault-test VERIFIER_PUBLIC_KEY=<public key>`. Keep the private key on your own computer only.
 5. First deploy: `fly deploy`. Check `https://familyvault-test.fly.dev/health` shows `{"status":"ok"}`.
 6. Automatic deploys: `fly tokens create deploy -x 999999h`, and save the whole output as the `FLY_API_TOKEN` secret in GitHub (repository Settings, Secrets and variables, Actions). Pushes to `main` or `prototype-v1` that touch the API then deploy by themselves.
 7. Try it from your phone: `npm run mobile:test-server`, open in Expo Go, and type the tester access code on the welcome screen.

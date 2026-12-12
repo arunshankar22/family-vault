@@ -1,12 +1,21 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { EmergencyRequest, Me, Nominee, StoredItem } from '@familyvault/contract';
-import { fromBase64, toBase64, type AccountKeyBundle, type Layer, type VaultCrypto } from '@familyvault/crypto';
-import { ApiClient, devSignIn } from './api';
+import type { Contact, EmergencyRequest, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
+import {
+  fromBase64,
+  toBase64,
+  utf8,
+  type AccountKeyBundle,
+  type Layer,
+  type LinkPackage,
+  type VaultCrypto,
+} from '@familyvault/crypto';
+import { ApiClient, devSignIn, linkUrl } from './api';
 import { getCrypto, kdfForThisDevice } from './crypto';
 import type { Attachment, Entry, EntryContent } from './model';
 import { newId } from './ids';
+import { packageFor } from './record-export';
 
 const K = {
   subject: 'fv.subject',
@@ -14,10 +23,12 @@ const K = {
   token: 'fv.token',
   accessCode: 'fv.testerAccessCode',
   bioKey: 'fv.privateKey.biometric',
+  active: 'fv.activeVault',
 };
 
 const NAME_CTX = { vaultId: 'vault', itemId: 'vault-name', layer: 1 as const };
 const labelCtx = (vaultId: string) => ({ vaultId, itemId: 'nominee-label', layer: 1 as const });
+const linkLabelCtx = (vaultId: string, linkId: string) => ({ vaultId, itemId: `link-${linkId}`, layer: 1 as const });
 
 export type Status = 'loading' | 'signedOut' | 'needsKeys' | 'locked' | 'ready';
 
@@ -25,22 +36,64 @@ export interface NomineeView extends Nominee {
   label: { name: string; relation: string } | null;
 }
 
+export interface LinkView extends SharedLink {
+  label: string;
+  active: boolean;
+}
+
 export interface ActiveVault {
   id: string;
   role: 'owner' | 'nominee';
   name: string | null;
+  /** The Keeper's first name, when the vault recorded it. */
+  keeperName: string | null;
   /** Layers this device can open right now. */
   openLayers: Layer[];
+}
+
+interface VaultState extends ActiveVault {
+  entries: Entry[];
+  nominees: NomineeView[];
+  requests: EmergencyRequest[];
+  links: LinkView[];
+  nomination: Nomination | null;
+}
+
+/** Someone the user can share with: their nominees, and the Keepers who nominated them. */
+export interface ContactView extends Contact {
+  name: string;
+  detail: string;
+}
+
+/** One entry someone else shared with this user, with the keys to open it. */
+export interface SharedEntry {
+  vaultId: string;
+  ownerId: string;
+  fromName: string;
+  entry: Entry;
+}
+
+export interface ProofFile {
+  bytes: Uint8Array;
+  name: string;
+  mime: string;
 }
 
 interface SessionValue {
   status: Status;
   displayName: string;
   me: Me | null;
+  /** The vault being looked at now. */
   vault: ActiveVault | null;
   entries: Entry[];
   nominees: NomineeView[];
   requests: EmergencyRequest[];
+  links: LinkView[];
+  /** Every vault this person can open: their own and the family vaults they are nominated to. */
+  vaults: ActiveVault[];
+  myVaultId: string | null;
+  contacts: ContactView[];
+  shared: SharedEntry[];
   busy: boolean;
   biometricsEnabled: boolean;
 
@@ -53,18 +106,27 @@ interface SessionValue {
   enableBiometrics(): Promise<boolean>;
   lock(): void;
 
+  switchVault(vaultId: string): Promise<void>;
   createVault(name: string): Promise<void>;
   refresh(): Promise<void>;
   saveEntry(content: EntryContent, layer: Layer, id?: string, fileIds?: string[]): Promise<Entry>;
   deleteEntry(id: string): Promise<void>;
   uploadPhoto(bytes: Uint8Array, layer: Layer, ownerItemId: string, name: string, mime: string): Promise<Attachment>;
-  readFile(entry: Entry, attachment: Attachment): Promise<Uint8Array>;
+  readFile(entry: Entry, attachment: Attachment, vaultId?: string): Promise<Uint8Array>;
 
   inviteNominee(name: string, relation: string, layers: Layer[]): Promise<{ code: string; expiresAt: string }>;
   removeNominee(nomineeId: string): Promise<void>;
   acceptInvite(code: string): Promise<void>;
-  requestEmergency(reason: EmergencyRequest['reason']): Promise<void>;
+  requestEmergency(reason: EmergencyRequest['reason'], proof?: ProofFile | null): Promise<void>;
+  proofUploadAvailable(): Promise<boolean>;
   cancelEmergency(requestId: string): Promise<void>;
+
+  shareEntries(entryIds: string[], recipientUserIds: string[]): Promise<void>;
+  createLink(input: { entryIds: string[]; label: string; days: number; message?: string }): Promise<string>;
+  revokeLink(linkId: string): Promise<void>;
+  buildPackage(entryIds: string[], vaultId?: string): Promise<LinkPackage>;
+  /** Everything this phone can read for one vault: its open layers plus single records shared from it. */
+  poolFor(vaultId?: string): Entry[];
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -79,10 +141,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [displayName, setDisplayName] = useState('');
   const [me, setMe] = useState<Me | null>(null);
-  const [vault, setVault] = useState<ActiveVault | null>(null);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [nominees, setNominees] = useState<NomineeView[]>([]);
-  const [requests, setRequests] = useState<EmergencyRequest[]>([]);
+  const [vaultStates, setVaultStates] = useState<VaultState[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [contacts, setContacts] = useState<ContactView[]>([]);
+  const [shared, setShared] = useState<SharedEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
 
@@ -91,7 +153,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const subject = useRef<string | null>(null);
   const accessCode = useRef<string | null>(null);
   const keys = useRef<{ publicKey: Uint8Array; privateKey: Uint8Array; bundle: AccountKeyBundle } | null>(null);
-  const layerKeys = useRef(new Map<Layer, Uint8Array>());
+  /** Layer keys per vault. */
+  const vaultKeys = useRef(new Map<string, Map<Layer, Uint8Array>>());
+  /** Ciphertext as stored, needed to re-share a record without decrypting the vault again. */
+  const rawItems = useRef(new Map<string, StoredItem>());
+  /** Keys for records others shared with this user, by `${vaultId}/${itemId}` and `${vaultId}/file/${fileId}`. */
+  const sharedKeys = useRef(new Map<string, Uint8Array>());
+  const statesRef = useRef<VaultState[]>([]);
+  statesRef.current = vaultStates;
+  const contactsRef = useRef<ContactView[]>([]);
+  contactsRef.current = contacts;
 
   const api = useMemo(
     () =>
@@ -114,6 +185,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       subject.current = await SecureStore.getItemAsync(K.subject);
       accessCode.current = await SecureStore.getItemAsync(K.accessCode);
       setDisplayName((await SecureStore.getItemAsync(K.name)) ?? '');
+      setActiveId(await SecureStore.getItemAsync(K.active));
       token.current = await SecureStore.getItemAsync(K.token);
       setBiometricsEnabled(!!(await SecureStore.getItemAsync(`${K.bioKey}.flag`)));
       if (!subject.current) return setStatus('signedOut');
@@ -127,64 +199,116 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
   }, [api]);
 
-  // ---------- loading vault data ----------
+  // ---------- loading ----------
 
-  const loadVault = useCallback(
-    async (m: Me) => {
-      const vc = await getCrypto();
-      const k = keys.current;
-      if (!k) return;
-      const owned = m.ownedVaults[0];
-      const nomination = m.nominations[0];
-      const vaultId = owned?.id ?? nomination?.vaultId;
-      if (!vaultId) {
-        setVault(null);
-        setEntries([]);
-        return;
-      }
-      const role = owned ? 'owner' : 'nominee';
+  const loadOne = useCallback(
+    async (vc: VaultCrypto, vaultId: string, role: 'owner' | 'nominee', nomination: Nomination | null): Promise<VaultState> => {
+      const k = keys.current!;
       const grants = await api.keyGrants(vaultId);
-      layerKeys.current = new Map(
-        grants.map((g) => [g.layer, vc.unwrapKeyFromSender(g.wrappedKey, k.publicKey, k.privateKey)] as const),
-      );
-      const l1 = layerKeys.current.get(1);
-      const v = owned ?? (await api.getVault(vaultId));
-      const name = l1 ? safe(() => vc.decryptItem<{ name: string }>(v.encryptedName, l1, NAME_CTX).name) : null;
-      setVault({ id: vaultId, role, name, openLayers: [...layerKeys.current.keys()].sort() });
+      const lks = new Map(grants.map((g) => [g.layer, vc.unwrapKeyFromSender(g.wrappedKey, k.publicKey, k.privateKey)] as const));
+      vaultKeys.current.set(vaultId, lks);
+      const l1 = lks.get(1);
+      const v = await api.getVault(vaultId);
+      const nameContent = l1 ? safe(() => vc.decryptItem<{ name: string; keeperName?: string }>(v.encryptedName, l1, NAME_CTX)) : null;
 
       const stored = await api.items(vaultId);
-      setEntries(decryptAll(vc, stored, layerKeys.current));
-      setRequests(await api.emergencyRequests(vaultId));
+      for (const s of stored) rawItems.current.set(`${vaultId}/${s.id}`, s);
+      const entries = decryptAll(vc, stored, lks);
+      const requests = await api.emergencyRequests(vaultId);
 
+      let nominees: NomineeView[] = [];
+      let links: LinkView[] = [];
       if (role === 'owner') {
         let list = await api.nominees(vaultId);
         // The Keeper's device finishes setup for anyone who accepted: wrap their allowed layer keys to their public key.
         for (const n of list.filter((x) => x.status === 'accepted' && x.publicKey)) {
-          const wrapped = n.layers.map((layer) => ({
-            layer,
-            wrappedKey: vc.wrapKeyForRecipient(layerKeys.current.get(layer)!, n.publicKey!),
-          }));
+          const wrapped = n.layers.map((layer) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(lks.get(layer)!, n.publicKey!) }));
           await api.putNomineeGrants(vaultId, n.id, wrapped);
         }
         if (list.some((x) => x.status === 'accepted')) list = await api.nominees(vaultId);
-        setNominees(
-          list.map((n) => ({
-            ...n,
-            label: l1 ? safe(() => vc.decryptItem<{ name: string; relation: string }>(n.encryptedLabel, l1, labelCtx(vaultId))) : null,
-          })),
-        );
-      } else {
-        setNominees([]);
+        nominees = list.map((n) => ({
+          ...n,
+          label: l1 ? safe(() => vc.decryptItem<{ name: string; relation: string }>(n.encryptedLabel, l1, labelCtx(vaultId))) : null,
+        }));
+        const now = Date.now();
+        links = (await api.links(vaultId)).map((l) => ({
+          ...l,
+          label: (l1 && safe(() => vc.decryptItem<{ name: string }>(l.encryptedLabel, l1, linkLabelCtx(vaultId, l.id)).name)) || 'Someone',
+          active: !l.revokedAt && new Date(l.expiresAt).getTime() > now,
+        }));
       }
+      return {
+        id: vaultId,
+        role,
+        name: nameContent?.name ?? null,
+        keeperName: nameContent?.keeperName ?? null,
+        openLayers: [...lks.keys()].sort(),
+        entries,
+        nominees,
+        requests,
+        links,
+        nomination,
+      };
     },
     [api],
+  );
+
+  const loadAll = useCallback(
+    async (m: Me) => {
+      const vc = await getCrypto();
+      const k = keys.current;
+      if (!k) return;
+      rawItems.current = new Map();
+      const states: VaultState[] = [];
+      for (const v of m.ownedVaults) states.push(await loadOne(vc, v.id, 'owner', null));
+      for (const n of m.nominations) states.push(await loadOne(vc, n.vaultId, 'nominee', n));
+      setVaultStates(states);
+      setActiveId((cur) => (cur && states.some((s) => s.id === cur) ? cur : (states[0]?.id ?? null)));
+
+      // People to share with, named from what this device can read.
+      const raw = await api.contacts();
+      const cs: ContactView[] = raw.map((c) => {
+        const vs = states.find((s) => s.id === c.vaultId);
+        if (c.relation === 'my-nominee') {
+          const label = vs?.nominees.find((n) => n.id === c.nomineeId)?.label;
+          return { ...c, name: label?.name ?? 'Your nominee', detail: label?.relation ? `${label.relation} · your nominee` : 'Your nominee' };
+        }
+        return { ...c, name: vs?.keeperName ?? vs?.name ?? 'Your Keeper', detail: vs?.name ? `Keeper of ${vs.name}` : 'Keeper who nominated you' };
+      });
+      setContacts(cs);
+
+      // Records others shared with this user.
+      const incoming = await api.sharedWithMe();
+      const out: SharedEntry[] = [];
+      sharedKeys.current = new Map();
+      for (const r of incoming) {
+        const ctx = { vaultId: r.vaultId, itemId: r.item.id, layer: r.item.layer };
+        const itemKey = safe(() => vc.unwrapKeyFromSender(r.wrappedItemKey, k.publicKey, k.privateKey));
+        const content = itemKey && safe(() => vc.decryptItemWithKey<EntryContent>(r.item.item, itemKey, ctx));
+        if (!itemKey || !content) continue;
+        sharedKeys.current.set(`${r.vaultId}/${r.item.id}`, itemKey);
+        for (const fk of r.fileKeys) {
+          const key = safe(() => vc.unwrapKeyFromSender(fk.wrappedKey, k.publicKey, k.privateKey));
+          if (key) sharedKeys.current.set(`${r.vaultId}/file/${fk.fileId}`, key);
+        }
+        const from = cs.find((c) => c.userId === r.ownerId);
+        out.push({
+          vaultId: r.vaultId,
+          ownerId: r.ownerId,
+          fromName: from?.name ?? 'Family',
+          entry: { id: r.item.id, layer: r.item.layer, content, fileIds: r.item.fileIds, updatedAt: r.item.updatedAt, sharedWith: [] },
+        });
+      }
+      setShared(out);
+    },
+    [api, loadOne],
   );
 
   const refresh = useCallback(async () => {
     const m = await api.me();
     setMe(m);
-    await loadVault(m);
-  }, [api, loadVault]);
+    await loadAll(m);
+  }, [api, loadAll]);
 
   const withBusy = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
     setBusy(true);
@@ -200,10 +324,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       keys.current = { privateKey, publicKey: fromBase64(bundle.publicKey), bundle };
       const m = await api.me();
       setMe(m);
-      await loadVault(m);
+      await loadAll(m);
       setStatus('ready');
     },
-    [api, loadVault],
+    [api, loadAll],
   );
 
   // ---------- account ----------
@@ -232,19 +356,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const lock = useCallback(() => {
     keys.current = null;
-    layerKeys.current = new Map();
-    setEntries([]);
-    setVault(null);
-    setNominees([]);
+    vaultKeys.current = new Map();
+    rawItems.current = new Map();
+    sharedKeys.current = new Map();
+    setVaultStates([]);
+    setShared([]);
+    setContacts([]);
     setStatus('locked');
   }, []);
 
   const signOut = useCallback(async () => {
     lock();
-    for (const k of [K.subject, K.name, K.token, K.accessCode, K.bioKey, `${K.bioKey}.flag`]) await SecureStore.deleteItemAsync(k);
+    for (const k of [K.subject, K.name, K.token, K.accessCode, K.active, K.bioKey, `${K.bioKey}.flag`]) {
+      await SecureStore.deleteItemAsync(k);
+    }
     subject.current = null;
     token.current = null;
     setMe(null);
+    setActiveId(null);
     setBiometricsEnabled(false);
     setStatus('signedOut');
   }, [lock]);
@@ -316,7 +445,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [api, becomeReady, me, withBusy]);
 
-  // ---------- vault ----------
+  // ---------- vaults ----------
+
+  const myVault = vaultStates.find((v) => v.role === 'owner') ?? null;
+  const active = vaultStates.find((v) => v.id === activeId) ?? vaultStates[0] ?? null;
+
+  const switchVault = useCallback(async (vaultId: string) => {
+    setActiveId(vaultId);
+    await SecureStore.setItemAsync(K.active, vaultId);
+  }, []);
 
   const createVault = useCallback(
     (name: string) =>
@@ -325,66 +462,114 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const k = keys.current!;
         const pk = toBase64(k.publicKey);
         const lks = new Map<Layer, Uint8Array>(([1, 2, 3] as Layer[]).map((l) => [l, vc.generateLayerKey()]));
-        await api.createVault({
-          encryptedName: vc.encryptItem({ name }, lks.get(1)!, NAME_CTX),
+        const v = await api.createVault({
+          encryptedName: vc.encryptItem({ name, keeperName: displayName || undefined }, lks.get(1)!, NAME_CTX),
           ownerGrants: [...lks].map(([layer, key]) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(key, pk) })),
         });
+        await switchVault(v.id);
         await refresh();
       }),
-    [api, refresh, withBusy],
+    [api, displayName, refresh, switchVault, withBusy],
   );
+
+  /** The owner's own vault and its keys, for anything that changes records. */
+  const mine = useCallback(() => {
+    const v = statesRef.current.find((s) => s.role === 'owner');
+    const lks = v && vaultKeys.current.get(v.id);
+    if (!v || !lks) throw new Error('Start your own vault first.');
+    return { v, lks };
+  }, []);
+
+  /** Seal one stored record (and its files) to each recipient. */
+  const grantsFor = useCallback(
+    async (vc: VaultCrypto, vaultId: string, stored: StoredItem, lks: Map<Layer, Uint8Array>, recipients: string[]) => {
+      if (!recipients.length) return [];
+      const layerKey = lks.get(stored.layer)!;
+      const ctx = { vaultId, itemId: stored.id, layer: stored.layer };
+      const itemKey = vc.openItemKey(stored.item, layerKey, ctx);
+      const fileKeys: Array<{ fileId: string; key: Uint8Array }> = [];
+      for (const fileId of stored.fileIds) {
+        const f = await api.getFile(vaultId, fileId);
+        fileKeys.push({ fileId, key: vc.openFileKey(f.file, lks.get(f.layer)!, { ...ctx, layer: f.layer, fileId }) });
+      }
+      const people = new Map(contactsRef.current.map((c) => [c.userId, c.publicKey]));
+      return recipients.map((userId): ItemShareGrant => {
+        const pk = people.get(userId);
+        if (!pk) throw new Error('That person is no longer linked to you.');
+        return {
+          recipientUserId: userId,
+          wrappedItemKey: vc.wrapKeyForRecipient(itemKey, pk),
+          fileKeys: fileKeys.map((f) => ({ fileId: f.fileId, wrappedKey: vc.wrapKeyForRecipient(f.key, pk) })),
+        };
+      });
+    },
+    [api],
+  );
+  const updateMine = useCallback((vaultId: string, fn: (entries: Entry[]) => Entry[]) => {
+    setVaultStates((prev) => prev.map((s) => (s.id === vaultId ? { ...s, entries: fn(s.entries) } : s)));
+  }, []);
 
   const saveEntry = useCallback(
     async (content: EntryContent, layer: Layer, id = newId(), fileIds: string[] = []) => {
       const vc = await getCrypto();
-      const v = vault!;
-      const key = layerKeys.current.get(layer);
-      if (!key || v.role !== 'owner') throw new Error('Only the Keeper can change records.');
-      const stored = await api.putItem(v.id, id, {
-        layer,
-        item: vc.encryptItem(content, key, { vaultId: v.id, itemId: id, layer }),
-        fileIds,
-      });
-      const entry: Entry = { id, layer, content, fileIds, updatedAt: stored.updatedAt };
-      setEntries((prev) => [...prev.filter((e) => e.id !== id), entry]);
+      const { v, lks } = mine();
+      const key = lks.get(layer);
+      if (!key) throw new Error('Only the Keeper can change records.');
+      const ctx = { vaultId: v.id, itemId: id, layer };
+      const item = vc.encryptItem(content, key, ctx);
+      // A save gives the record a new key: seal it again for everyone it was shared with.
+      const keepSharedWith = (v.entries.find((e) => e.id === id)?.sharedWith ?? []).filter((u) =>
+        contactsRef.current.some((c) => c.userId === u),
+      );
+      const draft: StoredItem = { id, vaultId: v.id, layer, item, fileIds, sharedWith: [], updatedAt: '' };
+      const shares = await grantsFor(vc, v.id, draft, lks, keepSharedWith);
+      const stored = await api.putItem(v.id, id, { layer, item, fileIds, shares });
+      rawItems.current.set(`${v.id}/${id}`, stored);
+      const entry: Entry = { id, layer, content, fileIds, updatedAt: stored.updatedAt, sharedWith: stored.sharedWith };
+      updateMine(v.id, (prev) => [...prev.filter((e) => e.id !== id), entry]);
       return entry;
     },
-    [api, vault],
+    [api, grantsFor, mine, updateMine],
   );
 
   const deleteEntry = useCallback(
     async (id: string) => {
-      await api.deleteItem(vault!.id, id);
-      setEntries((prev) => prev.filter((e) => e.id !== id));
+      const { v } = mine();
+      await api.deleteItem(v.id, id);
+      updateMine(v.id, (prev) => prev.filter((e) => e.id !== id));
     },
-    [api, vault],
+    [api, mine, updateMine],
   );
 
   const uploadPhoto = useCallback(
     async (bytes: Uint8Array, layer: Layer, ownerItemId: string, name: string, mime: string) => {
       const vc = await getCrypto();
-      const v = vault!;
+      const { v, lks } = mine();
       const fileId = newId();
       const ctx = { vaultId: v.id, itemId: ownerItemId, layer, fileId };
-      await api.uploadFile(v.id, { id: fileId, layer, file: vc.encryptFile(bytes, layerKeys.current.get(layer)!, ctx) });
+      await api.uploadFile(v.id, { id: fileId, layer, file: vc.encryptFile(bytes, lks.get(layer)!, ctx) });
       return { fileId, name, mime, sizeBytes: bytes.length };
     },
-    [api, vault],
+    [api, mine],
   );
 
   const readFile = useCallback(
-    async (entry: Entry, attachment: Attachment) => {
+    async (entry: Entry, attachment: Attachment, vaultId?: string) => {
       const vc = await getCrypto();
-      const v = vault!;
-      const stored = await api.getFile(v.id, attachment.fileId);
-      return vc.decryptFile(stored.file, layerKeys.current.get(stored.layer)!, {
-        vaultId: v.id,
-        itemId: entry.id,
-        layer: stored.layer,
-        fileId: attachment.fileId,
-      });
+      const vid = vaultId ?? active?.id;
+      if (!vid) throw new Error('No vault open.');
+      const lks = vaultKeys.current.get(vid);
+      const ctxBase = { vaultId: vid, itemId: entry.id, fileId: attachment.fileId };
+      if (lks?.has(entry.layer)) {
+        const stored = await api.getFile(vid, attachment.fileId);
+        return vc.decryptFile(stored.file, lks.get(stored.layer)!, { ...ctxBase, layer: stored.layer });
+      }
+      const fileKey = sharedKeys.current.get(`${vid}/file/${attachment.fileId}`);
+      if (!fileKey) throw new Error('This document was not shared with you.');
+      const stored = await api.getSharedFile(vid, attachment.fileId);
+      return vc.decryptFileWithKey(stored.file, fileKey, { ...ctxBase, layer: stored.layer });
     },
-    [api, vault],
+    [active?.id, api],
   );
 
   // ---------- nominees and emergency access ----------
@@ -392,40 +577,55 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const inviteNominee = useCallback(
     async (name: string, relation: string, layers: Layer[]) => {
       const vc = await getCrypto();
-      const v = vault!;
+      const { v, lks } = mine();
       const res = await api.inviteNominee(v.id, {
         layers,
-        encryptedLabel: vc.encryptItem({ name, relation }, layerKeys.current.get(1)!, labelCtx(v.id)),
+        encryptedLabel: vc.encryptItem({ name, relation }, lks.get(1)!, labelCtx(v.id)),
       });
       await refresh();
       return { code: res.inviteCode, expiresAt: res.expiresAt };
     },
-    [api, refresh, vault],
+    [api, mine, refresh],
   );
 
   const removeNominee = useCallback(
     async (nomineeId: string) => {
-      await api.removeNominee(vault!.id, nomineeId);
+      const { v } = mine();
+      await api.removeNominee(v.id, nomineeId);
       await refresh();
     },
-    [api, refresh, vault],
+    [api, mine, refresh],
   );
 
   const acceptInvite = useCallback(
     (code: string) =>
       withBusy(async () => {
-        await api.acceptInvite(code.trim());
+        const n = await api.acceptInvite(code.trim());
+        await switchVault(n.vaultId);
         await refresh();
       }),
-    [api, refresh, withBusy],
+    [api, refresh, switchVault, withBusy],
   );
 
+  const proofUploadAvailable = useCallback(async () => !!(await api.verifierKey()).publicKey, [api]);
+
   const requestEmergency = useCallback(
-    async (reason: EmergencyRequest['reason']) => {
-      await api.requestEmergency(vault!.id, { reason });
+    async (reason: EmergencyRequest['reason'], proof?: ProofFile | null) => {
+      const v = active;
+      if (!v || v.role !== 'nominee') throw new Error('Open the family vault you were nominated to first.');
+      let proofFileId: string | undefined;
+      if (proof) {
+        const { publicKey } = await api.verifierKey();
+        if (!publicKey) throw new Error('Proof upload is not set up on this server yet. Send the request without it.');
+        const vc = await getCrypto();
+        proofFileId = newId();
+        const plain = utf8.encode(JSON.stringify({ name: proof.name, mime: proof.mime, data: toBase64(proof.bytes) }));
+        await api.uploadProof(v.id, { id: proofFileId, ...vc.encryptProof(plain, publicKey, proofFileId) });
+      }
+      await api.requestEmergency(v.id, { reason, proofFileId });
       await refresh();
     },
-    [api, refresh, vault],
+    [active, api, refresh],
   );
 
   const cancelEmergency = useCallback(
@@ -436,14 +636,95 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api, refresh],
   );
 
+  // ---------- sharing ----------
+
+  const shareEntries = useCallback(
+    (entryIds: string[], recipientUserIds: string[]) =>
+      withBusy(async () => {
+        const vc = await getCrypto();
+        const { v, lks } = mine();
+        for (const id of entryIds) {
+          const stored = rawItems.current.get(`${v.id}/${id}`);
+          if (!stored) continue;
+          const shares = await grantsFor(vc, v.id, stored, lks, recipientUserIds);
+          const updated = await api.putItemShares(v.id, id, shares);
+          updateMine(v.id, (prev) => prev.map((e) => (e.id === id ? { ...e, sharedWith: updated.sharedWith } : e)));
+        }
+      }),
+    [api, grantsFor, mine, updateMine, withBusy],
+  );
+
+  const poolFor = useCallback(
+    (vaultId?: string) => {
+      const vid = vaultId ?? active?.id;
+      const own = vaultStates.find((v) => v.id === vid)?.entries ?? [];
+      const extra = shared.filter((x) => x.vaultId === vid && !own.some((e) => e.id === x.entry.id)).map((x) => x.entry);
+      return [...own, ...extra];
+    },
+    [active?.id, shared, vaultStates],
+  );
+
+  const buildPackage = useCallback(
+    async (entryIds: string[], vaultId?: string): Promise<LinkPackage> => {
+      const vid = vaultId ?? active?.id;
+      const pool = poolFor(vid);
+      const chosen = entryIds.map((id) => pool.find((e) => e.id === id)).filter((e): e is Entry => !!e);
+      const files: LinkPackage['files'] = [];
+      for (const e of chosen) {
+        if (e.content.kind !== 'record') continue;
+        for (const a of e.content.attachments ?? []) {
+          files.push({ name: a.name, mime: a.mime, data: toBase64(await readFile(e, a, vid)) });
+        }
+      }
+      return packageFor(chosen, displayName || 'A family member', files);
+    },
+    [active?.id, displayName, poolFor, readFile],
+  );
+
+  const createLink = useCallback(
+    (input: { entryIds: string[]; label: string; days: number; message?: string }) =>
+      withBusy(async () => {
+        const vc = await getCrypto();
+        const { v, lks } = mine();
+        const pkg = await buildPackage(input.entryIds, v.id);
+        if (input.message?.trim()) pkg.message = input.message.trim();
+        const id = newId();
+        const key = vc.generateLinkKey();
+        await api.createLink(v.id, {
+          id,
+          itemId: input.entryIds[0],
+          encryptedLabel: vc.encryptItem({ name: input.label }, lks.get(1)!, linkLabelCtx(v.id, id)),
+          package: vc.encryptLinkPackage(pkg, key, id),
+          expiresInDays: input.days,
+        });
+        await refresh();
+        return linkUrl(id, toBase64(key));
+      }),
+    [api, buildPackage, mine, refresh, withBusy],
+  );
+
+  const revokeLink = useCallback(
+    async (linkId: string) => {
+      const { v } = mine();
+      await api.revokeLink(v.id, linkId);
+      await refresh();
+    },
+    [api, mine, refresh],
+  );
+
   const value: SessionValue = {
     status,
     displayName,
     me,
-    vault,
-    entries,
-    nominees,
-    requests,
+    vault: active ? pick(active) : null,
+    entries: active?.entries ?? [],
+    nominees: active?.nominees ?? [],
+    requests: active?.requests ?? [],
+    links: active?.links ?? [],
+    vaults: vaultStates.map(pick),
+    myVaultId: myVault?.id ?? null,
+    contacts,
+    shared,
     busy,
     biometricsEnabled,
     signIn,
@@ -454,6 +735,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     unlockWithBiometrics,
     enableBiometrics,
     lock,
+    switchVault,
     createVault,
     refresh,
     saveEntry,
@@ -464,11 +746,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     removeNominee,
     acceptInvite,
     requestEmergency,
+    proofUploadAvailable,
     cancelEmergency,
+    shareEntries,
+    createLink,
+    revokeLink,
+    buildPackage,
+    poolFor,
   };
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
+
+const pick = (s: VaultState): ActiveVault => ({
+  id: s.id,
+  role: s.role,
+  name: s.name,
+  keeperName: s.keeperName,
+  openLayers: s.openLayers,
+});
 
 function decryptAll(vc: VaultCrypto, stored: StoredItem[], keys: Map<Layer, Uint8Array>): Entry[] {
   const out: Entry[] = [];
@@ -476,7 +772,9 @@ function decryptAll(vc: VaultCrypto, stored: StoredItem[], keys: Map<Layer, Uint
     const key = keys.get(s.layer);
     if (!key) continue;
     const content = safe(() => vc.decryptItem<EntryContent>(s.item, key, { vaultId: s.vaultId, itemId: s.id, layer: s.layer }));
-    if (content) out.push({ id: s.id, layer: s.layer, content, fileIds: s.fileIds, updatedAt: s.updatedAt });
+    if (content) {
+      out.push({ id: s.id, layer: s.layer, content, fileIds: s.fileIds, updatedAt: s.updatedAt, sharedWith: s.sharedWith ?? [] });
+    }
   }
   return out;
 }

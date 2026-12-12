@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Card, ListGroup, ListRow, Screen, T } from '../../components/ui';
 import { CATEGORIES } from '../../lib/model';
 import { useSession } from '../../lib/session';
+import { OwnVaultPrompt } from '../../features/own-vault-prompt';
 import { space } from '../../theme/tokens';
 
 export default function Add() {
@@ -10,12 +11,10 @@ export default function Add() {
   if (vault?.role !== 'owner') {
     return (
       <Screen>
-        <T variant="display">Add</T>
-        <Card muted>
-          <T variant="body" muted>
-            Only the vault owner adds records.
-          </T>
-        </Card>
+        <T variant="display" accessibilityRole="header">
+          Add
+        </T>
+        <OwnVaultPrompt text="Records you add go into your own vault. You choose who sees them." />
       </Screen>
     );
   }
