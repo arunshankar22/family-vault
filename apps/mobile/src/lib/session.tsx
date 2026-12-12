@@ -11,7 +11,7 @@ import {
   type LinkPackage,
   type VaultCrypto,
 } from '@familyvault/crypto';
-import { ApiClient, devSignIn, linkUrl } from './api';
+import { ApiClient, ApiError, devSignIn, linkUrl } from './api';
 import { getCrypto, kdfForThisDevice } from './crypto';
 import type { Attachment, Entry, EntryContent } from './model';
 import { newId } from './ids';
@@ -81,6 +81,8 @@ export interface ProofFile {
 
 interface SessionValue {
   status: Status;
+  /** Why the person was sent back to sign in, if it was not their choice. */
+  signInNotice: string | null;
   displayName: string;
   me: Me | null;
   /** The vault being looked at now. */
@@ -139,6 +141,7 @@ export function useSession(): SessionValue {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
+  const [signInNotice, setSignInNotice] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [me, setMe] = useState<Me | null>(null);
   const [vaultStates, setVaultStates] = useState<VaultState[]>([]);
@@ -170,7 +173,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         async () => token.current ?? '',
         async () => {
           if (!subject.current) throw new Error('Signed out');
-          token.current = await devSignIn(subject.current, accessCode.current);
+          try {
+            token.current = await devSignIn(subject.current, accessCode.current);
+          } catch (e) {
+            // Sign-in expired and the saved tester code no longer works (for example it was changed on the server).
+            if (e instanceof ApiError && e.status === 403) {
+              token.current = null;
+              await SecureStore.deleteItemAsync(K.token);
+              await SecureStore.deleteItemAsync(K.accessCode);
+              setSignInNotice('The tester access code on the server has changed. Sign in again with the same name and the new code. Your records are safe.');
+              setStatus('signedOut');
+            }
+            throw e;
+          }
           await SecureStore.setItemAsync(K.token, token.current);
           return token.current;
         },
@@ -347,6 +362,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await SecureStore.setItemAsync(K.name, name.trim());
         await SecureStore.setItemAsync(K.token, token.current);
         setDisplayName(name.trim());
+        setSignInNotice(null);
         const m = await api.me();
         setMe(m);
         setStatus(m.keys ? 'locked' : 'needsKeys');
@@ -714,6 +730,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value: SessionValue = {
     status,
+    signInNotice,
     displayName,
     me,
     vault: active ? pick(active) : null,

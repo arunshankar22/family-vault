@@ -6,8 +6,8 @@ import { useSession } from '../lib/session';
 import { space } from '../theme/tokens';
 
 export default function Welcome() {
-  const { signIn, busy } = useSession();
-  const [name, setName] = useState('');
+  const { signIn, busy, signInNotice, displayName } = useSession();
+  const [name, setName] = useState(displayName);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -32,6 +32,8 @@ export default function Welcome() {
           them and know exactly what to do.
         </T>
       </View>
+
+      {signInNotice ? <Banner tone="gold" icon="vpn-key" text={signInNotice} /> : null}
 
       <Card style={{ gap: space.md }}>
         <T variant="section">1. Sign in to your account</T>
@@ -71,13 +73,13 @@ export default function Welcome() {
           label="Tester access code"
           value={code}
           onChangeText={setCode}
-          placeholder="From the person who invited you"
+          placeholder="The test server's code"
           autoCapitalize="none"
           autoCorrect={false}
           secureTextEntry
           returnKeyType="go"
           onSubmitEditing={go}
-          hint="Leave empty when you run the server on your own computer."
+          hint="The same code for every tester, not a family invite code (you enter that after signing in). Leave empty for a server on your own computer."
         />
         <ErrorText error={error} />
         <Button label="Continue" icon="arrow-forward" onPress={go} disabled={name.trim().length < 2} loading={busy} />
