@@ -69,3 +69,37 @@ CREATE TABLE IF NOT EXISTS emergency_requests (
 );
 CREATE INDEX IF NOT EXISTS emergency_vault_idx ON emergency_requests(vault_id);
 CREATE INDEX IF NOT EXISTS emergency_verification_idx ON emergency_requests(verification);
+
+CREATE TABLE IF NOT EXISTS item_shares (
+  vault_id           uuid NOT NULL,
+  item_id            uuid NOT NULL,
+  recipient_user_id  uuid NOT NULL REFERENCES users(id),
+  wrapped_item_key   text NOT NULL,
+  file_keys          jsonb NOT NULL DEFAULT '[]',
+  created_at         timestamptz NOT NULL,
+  PRIMARY KEY (vault_id, item_id, recipient_user_id),
+  FOREIGN KEY (vault_id, item_id) REFERENCES items(vault_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS item_shares_recipient_idx ON item_shares(recipient_user_id);
+
+CREATE TABLE IF NOT EXISTS links (
+  id               uuid PRIMARY KEY,
+  vault_id         uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  item_id          uuid NOT NULL,
+  encrypted_label  jsonb NOT NULL,
+  package          jsonb,
+  created_at       timestamptz NOT NULL,
+  expires_at       timestamptz NOT NULL,
+  revoked_at       timestamptz,
+  open_count       integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS links_vault_idx ON links(vault_id);
+
+CREATE TABLE IF NOT EXISTS proofs (
+  id          uuid PRIMARY KEY,
+  vault_id    uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  nominee_id  uuid NOT NULL REFERENCES nominees(id) ON DELETE CASCADE,
+  sealed_key  text NOT NULL,
+  content     jsonb NOT NULL,
+  created_at  timestamptz NOT NULL
+);

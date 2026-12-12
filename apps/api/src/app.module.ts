@@ -5,7 +5,8 @@ import { AuthGuard } from './auth/auth.js';
 import { CONFIG, type AppConfig } from './config.js';
 import { CLOCK, VaultService, type Clock } from './domain/vault.service.js';
 import { LogNotifier, NOTIFIER, type Notifier } from './domain/notifier.js';
-import { AccountController, AdminController, SharingController, VaultsController } from './http/controllers.js';
+import { AccountController, AdminController, PublicLinksController, SharingController, VaultsController } from './http/controllers.js';
+import { LinkViewerController } from './http/link-viewer.controller.js';
 import { DevTokenController } from './http/dev-token.controller.js';
 import { HealthController } from './http/health.controller.js';
 import { BLOB_STORAGE, type BlobStorage } from './store/blob-storage.js';
@@ -29,6 +30,8 @@ export class AppModule {
         VaultsController,
         SharingController,
         AdminController,
+        PublicLinksController,
+        LinkViewerController,
         HealthController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),
       ],

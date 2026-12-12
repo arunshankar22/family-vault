@@ -5,7 +5,7 @@ import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import sodiumLib from 'libsodium-wrappers-sumo';
-import { VaultCrypto, type AccountKeys, type Layer, type Sodium } from '@familyvault/crypto';
+import { VaultCrypto, fromBase64 as vc_fromB64, type AccountKeys, type Layer, type Sodium } from '@familyvault/crypto';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config.js';
 import { LogNotifier } from '../src/domain/notifier.js';
@@ -34,7 +34,11 @@ const config: AppConfig = {
   emergency: { waitHours: 168, waitHoursDeath: 72 },
   inviteTtlHours: 168,
   maxFileBytes: 1024 * 1024,
+  verifierPublicKey: null, // set in beforeAll
 };
+// Subjects get a per-run suffix so a reused test database never collides.
+const RUN = randomUUID().slice(0, 6);
+let team: { publicKey: string; privateKey: string };
 
 let app: INestApplication;
 let vc: VaultCrypto;
@@ -45,7 +49,7 @@ let store: Store;
 async function token(subject: string, admin = false): Promise<string> {
   const res = await request(app.getHttpServer())
     .post('/dev/token')
-    .send({ subject, admin, accessCode: 'family-test-2026', adminCode: admin ? 'staff-only-code-0123456789' : undefined })
+    .send({ subject: `${subject}-${RUN}`, admin, accessCode: 'family-test-2026', adminCode: admin ? 'staff-only-code-0123456789' : undefined })
     .expect(200);
   return res.body.accessToken;
 }
@@ -59,6 +63,8 @@ const api = (t: string) => ({
 beforeAll(async () => {
   await sodiumLib.ready;
   vc = new VaultCrypto(sodiumLib as unknown as Sodium);
+  team = vc.createServiceKeyPair();
+  config.verifierPublicKey = team.publicKey;
   store = DB_URL ? await PostgresStore.connect(DB_URL) : new MemoryStore();
   const mod = await Test.createTestingModule({
     imports: [
@@ -181,9 +187,13 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     expect(ready.body.status).toBe('ready');
   });
 
-  it('before an emergency, the nominee gets no keys and no items', async () => {
-    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body).toEqual([]);
-    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/items`).expect(200)).body).toEqual([]);
+  it('before an emergency, the nominee sees Layer 1 (what and where) only', async () => {
+    const grants = (await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body;
+    expect(grants.map((g: any) => g.layer)).toEqual([1]);
+    const items = (await api(nomineeT).get(`/v1/vaults/${vaultId}/items`).expect(200)).body;
+    expect(items.map((i: any) => i.id)).toEqual([item1]);
+    const layer1 = vc.unwrapKeyFromSender(grants[0].wrappedKey, nominee.publicKey, nominee.privateKey);
+    expect(vc.decryptItem<any>(items[0].item, layer1, { vaultId, itemId: item1, layer: 1 }).title).toBe('NRMA Home');
     await api(nomineeT).put(`/v1/vaults/${vaultId}/items/${randomUUID()}`).send({
       layer: 1,
       item: vc.encryptItem({}, layerKeys.get(1)!, { vaultId, itemId: 'x', layer: 1 }),
@@ -200,7 +210,29 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
 
   it('releases only after proof is verified AND the waiting period ends', async () => {
     adminT = await token('staff', true);
-    const r = await api(nomineeT).post(`/v1/vaults/${vaultId}/emergency-requests`).send({ reason: 'death' }).expect(201);
+    // Proof goes to the verification team only, encrypted on the phone.
+    const proofId = randomUUID();
+    const proofBytes = sodiumLib.randombytes_buf(500);
+    const verifier = (await api(nomineeT).get('/v1/verifier-key').expect(200)).body.publicKey;
+    expect(verifier).toBe(team.publicKey);
+    await api(nomineeT)
+      .post(`/v1/vaults/${vaultId}/proofs`)
+      .send({ id: proofId, ...vc.encryptProof(proofBytes, verifier, proofId) })
+      .expect(201);
+    await api(keeperT)
+      .post(`/v1/vaults/${vaultId}/proofs`)
+      .send({ id: randomUUID(), ...vc.encryptProof(proofBytes, verifier, 'x') })
+      .expect(403);
+    await api(nomineeT).post(`/v1/vaults/${vaultId}/emergency-requests`).send({ reason: 'death', proofFileId: randomUUID() }).expect(400);
+    const r = await api(nomineeT)
+      .post(`/v1/vaults/${vaultId}/emergency-requests`)
+      .send({ reason: 'death', proofFileId: proofId })
+      .expect(201);
+    await api(nomineeT).get(`/v1/admin/emergency-requests/${r.body.id}/proof`).expect(403);
+    const proof = (await api(adminT).get(`/v1/admin/emergency-requests/${r.body.id}/proof`).expect(200)).body;
+    expect(
+      vc.decryptProof(proof, vc_fromB64(team.publicKey), vc_fromB64(team.privateKey), proofId),
+    ).toEqual(proofBytes);
     expect(new Date(r.body.waitUntil).getTime() - now.getTime()).toBe(72 * 3_600_000);
     await api(nomineeT).post(`/v1/vaults/${vaultId}/emergency-requests`).send({ reason: 'death' }).expect(409);
 
@@ -208,8 +240,8 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     expect(pending.body.map((x: any) => x.id)).toContain(r.body.id);
     await api(adminT).post(`/v1/admin/emergency-requests/${r.body.id}/decision`).send({ decision: 'verified' }).expect(200);
 
-    // Verified, but still inside the waiting period.
-    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body).toEqual([]);
+    // Verified, but still inside the waiting period: still Layer 1 only.
+    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body.map((g: any) => g.layer)).toEqual([1]);
 
     now = new Date(now.getTime() + 73 * 3_600_000);
     const grants = (await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body;
@@ -250,5 +282,140 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
       .expect(201);
     const got = await api(keeperT).get(`/v1/vaults/${vaultId}/files/${fileId}`).expect(200);
     expect(vc.decryptFile(got.body.file, layerKeys.get(1)!, ctx)).toEqual(bytes);
+  });
+});
+
+describe(`Two-way sharing and outside-family links (${DB_URL ? 'postgres' : 'memory'})`, () => {
+  let keeperT: string, nomineeT: string, strangerT: string;
+  let keeper: AccountKeys, nominee: AccountKeys, stranger: AccountKeys;
+  let keeperVault: string, nomineeVault: string;
+  const kKeys = new Map<Layer, Uint8Array>();
+  const nKeys = new Map<Layer, Uint8Array>();
+  const itemId = randomUUID();
+  const fileId = randomUUID();
+  const fileBytes = new Uint8Array([1, 2, 3, 4, 5]);
+
+  async function setUp(name: string, keys: Map<Layer, Uint8Array>) {
+    const t = await token(name);
+    const acc = vc.createAccountKeys(`${name} long passphrase`, FAST);
+    await api(t).put('/v1/me/keys').send(acc.bundle).expect(204);
+    for (const l of [1, 2, 3] as Layer[]) keys.set(l, vc.generateLayerKey());
+    const v = await api(t)
+      .post('/v1/vaults')
+      .send({
+        encryptedName: vc.encryptItem({ name }, keys.get(1)!, { vaultId: 'vault', itemId: 'vault-name', layer: 1 }),
+        ownerGrants: [1, 2, 3].map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(keys.get(l as Layer)!, acc.bundle.publicKey) })),
+      })
+      .expect(201);
+    return { t, acc, vaultId: v.body.id as string };
+  }
+
+  it('sets up a Keeper and a nominee, each with their own vault', async () => {
+    ({ t: keeperT, acc: keeper, vaultId: keeperVault } = await setUp('share-keeper', kKeys));
+    ({ t: nomineeT, acc: nominee, vaultId: nomineeVault } = await setUp('share-nominee', nKeys));
+    ({ t: strangerT, acc: stranger } = await setUp('share-stranger', new Map()));
+    const label = vc.encryptItem({ name: 'Priya' }, kKeys.get(1)!, { vaultId: keeperVault, itemId: 'label', layer: 1 });
+    const inv = await api(keeperT).post(`/v1/vaults/${keeperVault}/nominees`).send({ layers: [1], encryptedLabel: label }).expect(201);
+    await api(nomineeT).post(`/v1/invites/${inv.body.inviteCode}/accept`).expect(200);
+
+    const kc = (await api(keeperT).get('/v1/contacts').expect(200)).body;
+    expect(kc).toEqual([expect.objectContaining({ userId: expect.any(String), relation: 'my-nominee', publicKey: nominee.bundle.publicKey })]);
+    const nc = (await api(nomineeT).get('/v1/contacts').expect(200)).body;
+    expect(nc).toEqual([expect.objectContaining({ relation: 'my-keeper', publicKey: keeper.bundle.publicKey })]);
+  });
+
+  it('the nominee shares a Layer 2 record and its file with the Keeper, and only that record', async () => {
+    const ctx = { vaultId: nomineeVault, itemId, layer: 2 as Layer };
+    const fctx = { ...ctx, fileId };
+    const file = vc.encryptFile(fileBytes, nKeys.get(2)!, fctx);
+    await api(nomineeT).post(`/v1/vaults/${nomineeVault}/files`).send({ id: fileId, layer: 2, file }).expect(201);
+    const item = vc.encryptItem({ title: 'My super login' }, nKeys.get(2)!, ctx);
+    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${itemId}`).send({ layer: 2, item, fileIds: [fileId] }).expect(200);
+    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${randomUUID()}`).send({
+      layer: 2,
+      item: vc.encryptItem({ title: 'not shared' }, nKeys.get(2)!, { ...ctx, itemId: 'other' }),
+    }).expect(200);
+
+    const keeperUserId = (await api(keeperT).get('/v1/me').expect(200)).body.userId;
+    const strangerUserId = (await api(strangerT).get('/v1/me').expect(200)).body.userId;
+    const grant = (userId: string, pk: string) => ({
+      recipientUserId: userId,
+      wrappedItemKey: vc.wrapKeyForRecipient(vc.openItemKey(item, nKeys.get(2)!, ctx), pk),
+      fileKeys: [{ fileId, wrappedKey: vc.wrapKeyForRecipient(vc.openFileKey(file, nKeys.get(2)!, fctx), pk) }],
+    });
+    // Only linked people, and every attached file needs a key.
+    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`).send({ shares: [grant(strangerUserId, stranger.bundle.publicKey)] }).expect(403);
+    await api(nomineeT)
+      .put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`)
+      .send({ shares: [{ ...grant(keeperUserId, keeper.bundle.publicKey), fileKeys: [] }] })
+      .expect(400);
+    const shared = await api(nomineeT)
+      .put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`)
+      .send({ shares: [grant(keeperUserId, keeper.bundle.publicKey)] })
+      .expect(200);
+    expect(shared.body.sharedWith).toEqual([keeperUserId]);
+    await api(keeperT).put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`).send({ shares: [] }).expect(404);
+
+    const list = (await api(keeperT).get('/v1/shared-with-me').expect(200)).body;
+    expect(list).toHaveLength(1);
+    const k = vc.unwrapKeyFromSender(list[0].wrappedItemKey, keeper.publicKey, keeper.privateKey);
+    expect(vc.decryptItemWithKey<any>(list[0].item.item, k, ctx).title).toBe('My super login');
+    const f = (await api(keeperT).get(`/v1/vaults/${nomineeVault}/shared-files/${fileId}`).expect(200)).body;
+    const fk = vc.unwrapKeyFromSender(list[0].fileKeys[0].wrappedKey, keeper.publicKey, keeper.privateKey);
+    expect(vc.decryptFileWithKey(f.file, fk, fctx)).toEqual(fileBytes);
+
+    // The Keeper still cannot see the nominee's vault itself, and strangers get nothing.
+    await api(keeperT).get(`/v1/vaults/${nomineeVault}/items`).expect(404);
+    await api(strangerT).get(`/v1/vaults/${nomineeVault}/shared-files/${fileId}`).expect(404);
+    expect((await api(strangerT).get('/v1/shared-with-me').expect(200)).body).toEqual([]);
+
+    // Saving the record again without shares stops the share (it has a new key now).
+    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${itemId}`).send({ layer: 2, item, fileIds: [fileId] }).expect(200);
+    expect((await api(keeperT).get('/v1/shared-with-me').expect(200)).body).toEqual([]);
+  });
+
+  it('links: sealed package, opens publicly until revoked or expired', async () => {
+    const ctx = { vaultId: keeperVault, itemId: randomUUID(), layer: 1 as Layer };
+    await api(keeperT)
+      .put(`/v1/vaults/${keeperVault}/items/${ctx.itemId}`)
+      .send({ layer: 1, item: vc.encryptItem({ title: 'NRMA Home' }, kKeys.get(1)!, ctx) })
+      .expect(200);
+    const linkKey = vc.generateLinkKey();
+    const mk = (id: string, days = 7) => ({
+      id,
+      itemId: ctx.itemId,
+      encryptedLabel: vc.encryptItem({ name: 'Sarah Chen' }, kKeys.get(1)!, { ...ctx, itemId: `link-${id}` }),
+      package: vc.encryptLinkPackage({ title: 'NRMA Home' }, linkKey, id),
+      expiresInDays: days,
+    });
+    const id = randomUUID();
+    await api(nomineeT).post(`/v1/vaults/${keeperVault}/links`).send(mk(id)).expect(403);
+    await api(keeperT).post(`/v1/vaults/${keeperVault}/links`).send(mk(id, 90)).expect(400);
+    const created = await api(keeperT).post(`/v1/vaults/${keeperVault}/links`).send(mk(id)).expect(201);
+    expect(JSON.stringify(created.body)).not.toMatch(/NRMA|Sarah/);
+
+    const opened = await request(app.getHttpServer()).get(`/public/links/${id}`).expect(200);
+    expect(vc.decryptLinkPackage(opened.body.package, linkKey, id)).toEqual({ title: 'NRMA Home' });
+    const page = await request(app.getHttpServer()).get(`/s/${id}`).expect(200);
+    expect(page.headers['content-security-policy']).toMatch(/default-src 'none'/);
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
+    await request(app.getHttpServer()).get('/s/assets/viewer.js').expect(200);
+
+    const links = (await api(keeperT).get(`/v1/vaults/${keeperVault}/links`).expect(200)).body;
+    expect(links[0]).toMatchObject({ id, openCount: 1, revokedAt: null });
+    await api(keeperT).del(`/v1/vaults/${keeperVault}/links/${id}`).expect(204);
+    await request(app.getHttpServer()).get(`/public/links/${id}`).expect(404);
+
+    const id2 = randomUUID();
+    await api(keeperT).post(`/v1/vaults/${keeperVault}/links`).send(mk(id2, 1)).expect(201);
+    now = new Date(now.getTime() + 25 * 3_600_000);
+    await request(app.getHttpServer()).get(`/public/links/${id2}`).expect(404);
+  });
+
+  it('removing the nominee ends sharing both ways', async () => {
+    const nominees = (await api(keeperT).get(`/v1/vaults/${keeperVault}/nominees`).expect(200)).body;
+    await api(keeperT).del(`/v1/vaults/${keeperVault}/nominees/${nominees[0].id}`).expect(204);
+    expect((await api(keeperT).get('/v1/contacts').expect(200)).body).toEqual([]);
+    expect((await api(nomineeT).get('/v1/contacts').expect(200)).body).toEqual([]);
   });
 });

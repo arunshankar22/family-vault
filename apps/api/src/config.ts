@@ -25,6 +25,8 @@ export interface AppConfig {
   };
   inviteTtlHours: number;
   maxFileBytes: number;
+  /** Verification team's public key (base64url X25519). Proof documents are encrypted to it on the phone. */
+  verifierPublicKey: string | null;
 }
 
 export const CONFIG = Symbol('AppConfig');
@@ -59,5 +61,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     inviteTtlHours: Number(env.INVITE_TTL_HOURS ?? 168),
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 5 * 1024 * 1024),
+    verifierPublicKey: env.VERIFIER_PUBLIC_KEY || null,
   };
 }

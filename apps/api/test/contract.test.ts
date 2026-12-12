@@ -2,12 +2,12 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 import { RequestMethod } from '@nestjs/common';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants.js';
-import { AccountController, AdminController, SharingController, VaultsController } from '../src/http/controllers.js';
+import { AccountController, AdminController, PublicLinksController, SharingController, VaultsController } from '../src/http/controllers.js';
 import { openapi } from '../src/contract/validation.js';
 
 /** Fails the build if the API drifts from the OpenAPI contract (routes added, removed or renamed). */
 describe('OpenAPI contract', () => {
-  const controllers = [AccountController, VaultsController, SharingController, AdminController];
+  const controllers = [AccountController, VaultsController, SharingController, AdminController, PublicLinksController];
 
   const implemented = new Set<string>();
   for (const c of controllers) {
@@ -38,10 +38,14 @@ describe('OpenAPI contract', () => {
     expect([...implemented].filter((op) => !specified.has(op))).toEqual([]);
   });
 
-  it('every operation declares an OAuth scope', () => {
+  it('every operation declares an OAuth scope, except /public', () => {
     for (const [path, ops] of Object.entries<any>(openapi.paths)) {
       for (const [method, op] of Object.entries<any>(ops)) {
         if (method === 'parameters') continue;
+        if (path.startsWith('/public/')) {
+          expect(op.security, `${method} ${path}`).toEqual([]);
+          continue;
+        }
         expect(op.security?.[0]?.oauth2?.length, `${method} ${path}`).toBeGreaterThan(0);
       }
     }

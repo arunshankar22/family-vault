@@ -4,8 +4,11 @@ import type {
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
+  ItemShareRecord,
   KeyGrantRecord,
+  LinkRecord,
   NomineeRecord,
+  ProofRecord,
   Store,
   UserRecord,
   Verification,
@@ -23,6 +26,9 @@ export class MemoryStore implements Store {
   private files = new Map<string, FileRecord>();
   private nominees = new Map<string, NomineeRecord>();
   private requests = new Map<string, EmergencyRequestRecord>();
+  private shares: ItemShareRecord[] = [];
+  private links = new Map<string, LinkRecord>();
+  private proofs = new Map<string, ProofRecord>();
   private lock: Promise<unknown> = Promise.resolve();
 
   async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
@@ -98,6 +104,7 @@ export class MemoryStore implements Store {
       .map(clone);
   }
   async deleteItem(vaultId: string, id: string) {
+    this.shares = this.shares.filter((x) => !(x.vaultId === vaultId && x.itemId === id));
     return this.items.delete(`${vaultId}/${id}`);
   }
 
@@ -155,6 +162,41 @@ export class MemoryStore implements Store {
     this.requests.set(r.id, clone(r));
   }
 
+  async replaceItemShares(vaultId: string, itemId: string, shares: ItemShareRecord[]) {
+    this.shares = this.shares.filter((x) => !(x.vaultId === vaultId && x.itemId === itemId)).concat(clone(shares));
+  }
+  async listItemShares(vaultId: string) {
+    return this.shares.filter((x) => x.vaultId === vaultId).map(clone);
+  }
+  async listSharesForRecipient(userId: string) {
+    return this.shares.filter((x) => x.recipientUserId === userId).map(clone);
+  }
+  async deleteSharesForRecipient(vaultId: string, userId: string) {
+    this.shares = this.shares.filter((x) => !(x.vaultId === vaultId && x.recipientUserId === userId));
+  }
+
+  async createLink(link: LinkRecord) {
+    this.links.set(link.id, clone(link));
+  }
+  async getLink(id: string) {
+    const l = this.links.get(id);
+    return l ? clone(l) : null;
+  }
+  async listLinks(vaultId: string) {
+    return [...this.links.values()].filter((l) => l.vaultId === vaultId).map(clone);
+  }
+  async updateLink(link: LinkRecord) {
+    this.links.set(link.id, clone(link));
+  }
+
+  async createProof(proof: ProofRecord) {
+    this.proofs.set(proof.id, clone(proof));
+  }
+  async getProof(id: string) {
+    const p = this.proofs.get(id);
+    return p ? clone(p) : null;
+  }
+
   private snapshot() {
     return clone({
       users: [...this.users],
@@ -164,6 +206,9 @@ export class MemoryStore implements Store {
       files: [...this.files],
       nominees: [...this.nominees],
       requests: [...this.requests],
+      shares: this.shares,
+      links: [...this.links],
+      proofs: [...this.proofs],
     });
   }
   private restore(s: ReturnType<MemoryStore['snapshot']>) {
@@ -174,5 +219,8 @@ export class MemoryStore implements Store {
     this.files = new Map(s.files);
     this.nominees = new Map(s.nominees);
     this.requests = new Map(s.requests);
+    this.shares = s.shares;
+    this.links = new Map(s.links);
+    this.proofs = new Map(s.proofs);
   }
 }

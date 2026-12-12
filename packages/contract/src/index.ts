@@ -23,6 +23,13 @@ export type Nominee = S['Nominee'];
 export type Nomination = S['Nomination'];
 export type CreateEmergencyRequest = S['CreateEmergencyRequest'];
 export type EmergencyRequest = S['EmergencyRequest'];
+export type ItemShareGrant = S['ItemShareGrant'];
+export type SharedRecord = S['SharedRecord'];
+export type Contact = S['Contact'];
+export type CreateLinkRequest = S['CreateLinkRequest'];
+export type SharedLink = S['SharedLink'];
+export type UploadProofRequest = S['UploadProofRequest'];
+export type Proof = S['Proof'];
 export type ApiError = S['Error'];
 
 export const SCOPES = ['vault.read', 'vault.write', 'share.manage', 'emergency.request', 'admin.verify'] as const;

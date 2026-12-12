@@ -6,8 +6,11 @@ import type {
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
+  ItemShareRecord,
   KeyGrantRecord,
+  LinkRecord,
   NomineeRecord,
+  ProofRecord,
   Store,
   UserRecord,
   Verification,
@@ -222,7 +225,85 @@ export class PostgresStore implements Store {
       [r.id, r.verification, r.verifiedAt, r.cancelledAt],
     );
   }
+
+  async replaceItemShares(vaultId: string, itemId: string, shares: ItemShareRecord[]) {
+    await this.rows('DELETE FROM item_shares WHERE vault_id = $1 AND item_id = $2', [vaultId, itemId]);
+    for (const x of shares) {
+      await this.rows(
+        `INSERT INTO item_shares (vault_id, item_id, recipient_user_id, wrapped_item_key, file_keys, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [x.vaultId, x.itemId, x.recipientUserId, x.wrappedItemKey, JSON.stringify(x.fileKeys), x.createdAt],
+      );
+    }
+  }
+  async listItemShares(vaultId: string) {
+    return (await this.rows('SELECT * FROM item_shares WHERE vault_id = $1 ORDER BY created_at', [vaultId])).map(toShare);
+  }
+  async listSharesForRecipient(userId: string) {
+    return (
+      await this.rows('SELECT * FROM item_shares WHERE recipient_user_id = $1 ORDER BY created_at', [userId])
+    ).map(toShare);
+  }
+  async deleteSharesForRecipient(vaultId: string, userId: string) {
+    await this.rows('DELETE FROM item_shares WHERE vault_id = $1 AND recipient_user_id = $2', [vaultId, userId]);
+  }
+
+  async createLink(l: LinkRecord) {
+    await this.rows(
+      `INSERT INTO links (id, vault_id, item_id, encrypted_label, package, created_at, expires_at, revoked_at, open_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [l.id, l.vaultId, l.itemId, l.encryptedLabel, l.package, l.createdAt, l.expiresAt, l.revokedAt, l.openCount],
+    );
+  }
+  async getLink(id: string) {
+    const [r] = await this.rows('SELECT * FROM links WHERE id = $1', [id]);
+    return r ? toLink(r) : null;
+  }
+  async listLinks(vaultId: string) {
+    return (await this.rows('SELECT * FROM links WHERE vault_id = $1 ORDER BY created_at', [vaultId])).map(toLink);
+  }
+  async updateLink(l: LinkRecord) {
+    await this.rows('UPDATE links SET package = $2, revoked_at = $3, open_count = $4 WHERE id = $1', [
+      l.id,
+      l.package,
+      l.revokedAt,
+      l.openCount,
+    ]);
+  }
+
+  async createProof(p: ProofRecord) {
+    await this.rows(
+      'INSERT INTO proofs (id, vault_id, nominee_id, sealed_key, content, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
+      [p.id, p.vaultId, p.nomineeId, p.sealedKey, p.content, p.createdAt],
+    );
+  }
+  async getProof(id: string) {
+    const [r] = await this.rows('SELECT * FROM proofs WHERE id = $1', [id]);
+    return r
+      ? { id: r.id, vaultId: r.vault_id, nomineeId: r.nominee_id, sealedKey: r.sealed_key, content: r.content, createdAt: r.created_at }
+      : null;
+  }
 }
+
+const toShare = (r: Row): ItemShareRecord => ({
+  vaultId: r.vault_id,
+  itemId: r.item_id,
+  recipientUserId: r.recipient_user_id,
+  wrappedItemKey: r.wrapped_item_key,
+  fileKeys: r.file_keys ?? [],
+  createdAt: r.created_at,
+});
+const toLink = (r: Row): LinkRecord => ({
+  id: r.id,
+  vaultId: r.vault_id,
+  itemId: r.item_id,
+  encryptedLabel: r.encrypted_label,
+  package: r.package,
+  createdAt: r.created_at,
+  expiresAt: r.expires_at,
+  revokedAt: r.revoked_at,
+  openCount: r.open_count,
+});
 
 const toUser = (r: Row): UserRecord => ({ id: r.id, authSubject: r.auth_subject, keys: r.keys, createdAt: r.created_at });
 const toVault = (r: Row): VaultRecord => ({

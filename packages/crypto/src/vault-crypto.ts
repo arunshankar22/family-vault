@@ -163,6 +163,74 @@ export class VaultCrypto {
     return this.open(file.content, fileKey, `${aad}:content`, 'this file');
   }
 
+  // ---------- sharing one record ----------
+  //
+  // A record (and each of its files) has its own random key. To share just that
+  // record, the owner's device opens the record key with the layer key and seals
+  // it to the other person's public key. Nothing else in the vault is exposed.
+
+  /** The record's own key, for sharing it with one person. */
+  openItemKey(item: EncryptedItem, layerKey: Uint8Array, ctx: ItemContext): Uint8Array {
+    return this.open(item.wrappedItemKey, layerKey, `${itemAad(ctx)}:key`, 'this record');
+  }
+
+  decryptItemWithKey<T>(item: EncryptedItem, itemKey: Uint8Array, ctx: ItemContext): T {
+    const plain = this.open(item.content, itemKey, `${itemAad(ctx)}:content`, 'this record');
+    return JSON.parse(utf8.decode(plain)) as T;
+  }
+
+  openFileKey(file: EncryptedItem, layerKey: Uint8Array, ctx: ItemContext & { fileId: string }): Uint8Array {
+    return this.open(file.wrappedItemKey, layerKey, `${itemAad(ctx)}:file:${ctx.fileId}:key`, 'this file');
+  }
+
+  decryptFileWithKey(file: EncryptedItem, fileKey: Uint8Array, ctx: ItemContext & { fileId: string }): Uint8Array {
+    return this.open(file.content, fileKey, `${itemAad(ctx)}:file:${ctx.fileId}:content`, 'this file');
+  }
+
+  // ---------- links for people outside the family ----------
+  //
+  // The link key lives only in the link itself (after #, which browsers never send
+  // to the server). The server stores a sealed package it cannot open.
+
+  generateLinkKey(): Uint8Array {
+    return this.generateLayerKey();
+  }
+
+  encryptLinkPackage<T>(content: T, linkKey: Uint8Array, linkId: string): SealedBox {
+    return this.seal(utf8.encode(JSON.stringify(content)), linkKey, `fv1:link:${linkId}`);
+  }
+
+  decryptLinkPackage<T>(box: SealedBox, linkKey: Uint8Array, linkId: string): T {
+    return JSON.parse(utf8.decode(this.open(box, linkKey, `fv1:link:${linkId}`, 'this shared link'))) as T;
+  }
+
+  // ---------- emergency proof for the verification team ----------
+
+  /** Encrypt a proof document so only the verification team's private key can open it. */
+  encryptProof(bytes: Uint8Array, verifierPublicKey: string, proofId: string): { sealedKey: string; content: SealedBox } {
+    const key = this.generateLayerKey();
+    return {
+      sealedKey: this.wrapKeyForRecipient(key, verifierPublicKey),
+      content: this.seal(bytes, key, `fv1:proof:${proofId}`),
+    };
+  }
+
+  decryptProof(
+    proof: { sealedKey: string; content: SealedBox },
+    verifierPublicKey: Uint8Array,
+    verifierPrivateKey: Uint8Array,
+    proofId: string,
+  ): Uint8Array {
+    const key = this.unwrapKeyFromSender(proof.sealedKey, verifierPublicKey, verifierPrivateKey);
+    return this.open(proof.content, key, `fv1:proof:${proofId}`, 'this proof document');
+  }
+
+  /** A key pair for a service such as the verification team. */
+  createServiceKeyPair(): { publicKey: string; privateKey: string } {
+    const { publicKey, privateKey } = this.sodium.crypto_box_keypair();
+    return { publicKey: toBase64(publicKey), privateKey: toBase64(privateKey) };
+  }
+
   // ---------- primitives ----------
 
   private derivePassphraseKey(passphrase: string, kdf: KdfParams): Uint8Array {

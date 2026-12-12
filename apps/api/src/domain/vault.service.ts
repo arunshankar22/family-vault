@@ -11,7 +11,9 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type {
   AccountKeyBundle,
+  Contact,
   CreateEmergencyRequest,
+  CreateLinkRequest,
   CreateVaultRequest,
   EmergencyRequest,
   InviteNomineeRequest,
@@ -21,11 +23,17 @@ import type {
   Nomination,
   Nominee,
   NomineeInvitation,
+  ItemShareGrant,
+  Proof,
   PutItemRequest,
+  SealedBox,
+  SharedLink,
+  SharedRecord,
   StoredFile,
   StoredFileRef,
   StoredItem,
   UploadFileRequest,
+  UploadProofRequest,
   Vault,
   WrappedLayerKey,
 } from '@familyvault/contract';
@@ -35,6 +43,8 @@ import {
   STORE,
   type EmergencyRequestRecord,
   type ItemRecord,
+  type ItemShareRecord,
+  type LinkRecord,
   type NomineeRecord,
   type Store,
   type VaultRecord,
@@ -46,6 +56,7 @@ export type Clock = () => Date;
 
 const ALL_LAYERS: Layer[] = [1, 2, 3];
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 type Access = { vault: VaultRecord; role: 'owner' } | { vault: VaultRecord; role: 'nominee'; nominee: NomineeRecord };
 
@@ -119,7 +130,10 @@ export class VaultService {
   async listItems(userId: string, vaultId: string): Promise<StoredItem[]> {
     const access = await this.access(userId, vaultId);
     const layers = await this.readableLayers(access);
-    return (await this.store.listItems(vaultId, layers)).map(toStoredItem);
+    const items = await this.store.listItems(vaultId, layers);
+    if (access.role !== 'owner') return items.map((i) => toStoredItem(i));
+    const shares = await this.store.listItemShares(vaultId);
+    return items.map((i) => toStoredItem(i, shares.filter((x) => x.itemId === i.id).map((x) => x.recipientUserId)));
   }
 
   async putItem(userId: string, vaultId: string, itemId: string, body: PutItemRequest): Promise<StoredItem> {
@@ -137,8 +151,13 @@ export class VaultService {
       fileIds: body.fileIds ?? [],
       updatedAt: this.now(),
     };
-    await this.store.putItem(record);
-    return toStoredItem(record);
+    // A save gives the record a new key, so old shares cannot open it: replace them in the same step.
+    const shares = await this.checkShares(userId, vaultId, record, body.shares ?? []);
+    await this.store.transaction(async (tx) => {
+      await tx.putItem(record);
+      await tx.replaceItemShares(vaultId, itemId, shares);
+    });
+    return toStoredItem(record, shares.map((x) => x.recipientUserId));
   }
 
   async deleteItem(userId: string, vaultId: string, itemId: string): Promise<void> {
@@ -149,9 +168,7 @@ export class VaultService {
   // ---------- files ----------
 
   async uploadFile(userId: string, vaultId: string, body: UploadFileRequest): Promise<StoredFileRef> {
-    const access = await this.access(userId, vaultId);
-    // Nominees may upload exactly one kind of file: proof for an emergency request (layer 1, checked later).
-    if (access.role !== 'owner' && body.layer !== 1) throw new ForbiddenException('Only the Keeper can add records.');
+    await this.ownerAccess(userId, vaultId);
     const size = body.file.content.ciphertext.length + body.file.wrappedItemKey.ciphertext.length;
     if (size > this.config.maxFileBytes * 1.34) throw new PayloadTooLargeException('That file is too large.');
     if (await this.store.getFile(vaultId, body.id)) throw new ConflictException('File id already used.');
@@ -233,7 +250,10 @@ export class VaultService {
     await this.store.transaction(async (tx) => {
       const n = await tx.getNominee(vaultId, nomineeId);
       if (!n) throw new NotFoundException('Nominee not found.');
-      if (n.userId) await tx.deleteKeyGrants(vaultId, n.userId);
+      if (n.userId) {
+        await tx.deleteKeyGrants(vaultId, n.userId);
+        await tx.deleteSharesForRecipient(vaultId, n.userId);
+      }
       await tx.deleteNominee(vaultId, nomineeId);
     });
   }
@@ -253,8 +273,11 @@ export class VaultService {
     if (access.nominee.status !== 'ready') {
       throw new ForbiddenException('The Keeper has not finished setting up your access yet.');
     }
-    if (body.proofFileId && !(await this.store.getFile(vaultId, body.proofFileId))) {
-      throw new BadRequestException('Upload the proof document first.');
+    if (body.proofFileId) {
+      const proof = await this.store.getProof(body.proofFileId);
+      if (!proof || proof.vaultId !== vaultId || proof.nomineeId !== access.nominee.id) {
+        throw new BadRequestException('Upload the proof document first.');
+      }
     }
     return this.store.transaction(async (tx) => {
       const open = (await tx.listEmergencyRequests(vaultId)).find(
@@ -313,6 +336,167 @@ export class VaultService {
     return this.toRequest(updated);
   }
 
+  // ---------- sharing one record (both ways) ----------
+
+  async putItemShares(userId: string, vaultId: string, itemId: string, grants: ItemShareGrant[]): Promise<StoredItem> {
+    await this.ownerAccess(userId, vaultId);
+    const item = await this.store.getItem(vaultId, itemId);
+    if (!item) throw new NotFoundException('Item not found.');
+    const shares = await this.checkShares(userId, vaultId, item, grants);
+    await this.store.replaceItemShares(vaultId, itemId, shares);
+    return toStoredItem(item, shares.map((x) => x.recipientUserId));
+  }
+
+  async sharedWithMe(userId: string): Promise<SharedRecord[]> {
+    const linked = new Set((await this.contacts(userId)).map((c) => c.userId));
+    const out: SharedRecord[] = [];
+    for (const x of await this.store.listSharesForRecipient(userId)) {
+      const vault = await this.store.getVault(x.vaultId);
+      const item = await this.store.getItem(x.vaultId, x.itemId);
+      // A share only works while the two people are still linked.
+      if (!vault || !item || !linked.has(vault.ownerId)) continue;
+      out.push({
+        vaultId: x.vaultId,
+        ownerId: vault.ownerId,
+        item: toStoredItem(item),
+        wrappedItemKey: x.wrappedItemKey,
+        fileKeys: x.fileKeys,
+      });
+    }
+    return out;
+  }
+
+  async getSharedFile(userId: string, vaultId: string, fileId: string): Promise<StoredFile> {
+    const shares = (await this.sharedWithMe(userId)).filter((s) => s.vaultId === vaultId);
+    if (!shares.some((s) => s.fileKeys.some((k) => k.fileId === fileId))) throw new NotFoundException('File not found.');
+    const ref = await this.store.getFile(vaultId, fileId);
+    const file = ref && (await this.blobs.get(vaultId, fileId));
+    if (!ref || !file) throw new NotFoundException('File not found.');
+    return { ...toFileRef(ref), file };
+  }
+
+  /** People linked to the caller: nominees of the caller's vaults, and Keepers who nominated the caller. */
+  async contacts(userId: string): Promise<Contact[]> {
+    const out: Contact[] = [];
+    for (const v of await this.store.listVaultsByOwner(userId)) {
+      for (const n of await this.store.listNominees(v.id)) {
+        if (!n.userId || n.status === 'invited') continue;
+        const u = await this.store.getUser(n.userId);
+        if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, relation: 'my-nominee', vaultId: v.id, nomineeId: n.id });
+      }
+    }
+    for (const n of await this.store.listNominationsForUser(userId)) {
+      if (n.status === 'invited') continue;
+      const v = await this.store.getVault(n.vaultId);
+      const u = v && (await this.store.getUser(v.ownerId));
+      if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, relation: 'my-keeper', vaultId: n.vaultId, nomineeId: n.id });
+    }
+    return out;
+  }
+
+  private async checkShares(userId: string, vaultId: string, item: ItemRecord, grants: ItemShareGrant[]): Promise<ItemShareRecord[]> {
+    if (grants.length === 0) return [];
+    const linked = new Set((await this.contacts(userId)).map((c) => c.userId));
+    const seen = new Set<string>();
+    return grants.map((g) => {
+      if (g.recipientUserId === userId) throw new BadRequestException('You already have this record.');
+      if (seen.has(g.recipientUserId)) throw new BadRequestException('Each person can be listed once.');
+      seen.add(g.recipientUserId);
+      if (!linked.has(g.recipientUserId)) {
+        throw new ForbiddenException('You can only share with your nominees or the Keepers who nominated you.');
+      }
+      const files = g.fileKeys.map((k) => k.fileId).sort();
+      const want = [...item.fileIds].sort();
+      if (files.length !== want.length || files.some((f, i) => f !== want[i])) {
+        throw new BadRequestException('Send one key for each attached file.');
+      }
+      return {
+        vaultId,
+        itemId: item.id,
+        recipientUserId: g.recipientUserId,
+        wrappedItemKey: g.wrappedItemKey,
+        fileKeys: g.fileKeys,
+        createdAt: this.now(),
+      };
+    });
+  }
+
+  // ---------- links for people outside the family ----------
+
+  async createLink(userId: string, vaultId: string, body: CreateLinkRequest): Promise<SharedLink> {
+    await this.ownerAccess(userId, vaultId);
+    if (!(await this.store.getItem(vaultId, body.itemId))) throw new NotFoundException('Item not found.');
+    if (boxSize(body.package) > this.config.maxFileBytes * 1.4) throw new PayloadTooLargeException('That record is too large to share by link.');
+    if (await this.store.getLink(body.id)) throw new ConflictException('Link id already used.');
+    const now = this.now();
+    const link: LinkRecord = {
+      id: body.id,
+      vaultId,
+      itemId: body.itemId,
+      encryptedLabel: body.encryptedLabel,
+      package: body.package,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + body.expiresInDays * DAY),
+      revokedAt: null,
+      openCount: 0,
+    };
+    await this.store.createLink(link);
+    return toLink(link);
+  }
+
+  async listLinks(userId: string, vaultId: string): Promise<SharedLink[]> {
+    await this.ownerAccess(userId, vaultId);
+    return (await this.store.listLinks(vaultId)).map(toLink);
+  }
+
+  async revokeLink(userId: string, vaultId: string, linkId: string): Promise<void> {
+    await this.ownerAccess(userId, vaultId);
+    const link = await this.store.getLink(linkId);
+    if (!link || link.vaultId !== vaultId) throw new NotFoundException('Link not found.');
+    await this.store.updateLink({ ...link, package: null, revokedAt: link.revokedAt ?? this.now() });
+  }
+
+  /** Public: anyone with the link. Expired or revoked links look the same as missing ones. */
+  async openLink(linkId: string): Promise<{ id: string; package: SealedBox; expiresAt: string }> {
+    const link = await this.store.getLink(linkId);
+    if (!link || !link.package || link.revokedAt || link.expiresAt.getTime() <= this.now().getTime()) {
+      throw new NotFoundException('This link has expired or was turned off.');
+    }
+    await this.store.updateLink({ ...link, openCount: link.openCount + 1 });
+    return { id: link.id, package: link.package, expiresAt: link.expiresAt.toISOString() };
+  }
+
+  // ---------- emergency proof ----------
+
+  verifierKey(): { publicKey: string | null } {
+    return { publicKey: this.config.verifierPublicKey };
+  }
+
+  async uploadProof(userId: string, vaultId: string, body: UploadProofRequest): Promise<{ id: string; createdAt: string }> {
+    const access = await this.access(userId, vaultId);
+    if (access.role !== 'nominee') throw new ForbiddenException('Only a nominee sends proof.');
+    if (!this.config.verifierPublicKey) throw new PreconditionFailedException('Proof upload is not set up on this server yet.');
+    if (boxSize(body.content) > this.config.maxFileBytes * 1.4) throw new PayloadTooLargeException('That file is too large.');
+    if (await this.store.getProof(body.id)) throw new ConflictException('Proof id already used.');
+    const createdAt = this.now();
+    await this.store.createProof({ ...body, vaultId, nomineeId: access.nominee.id, createdAt });
+    return { id: body.id, createdAt: createdAt.toISOString() };
+  }
+
+  async adminGetProof(requestId: string): Promise<Proof> {
+    const req = await this.store.getEmergencyRequest(requestId);
+    const proof = req?.proofFileId ? await this.store.getProof(req.proofFileId) : null;
+    if (!proof) throw new NotFoundException('No proof document for this request.');
+    return {
+      id: proof.id,
+      sealedKey: proof.sealedKey,
+      content: proof.content,
+      vaultId: proof.vaultId,
+      nomineeId: proof.nomineeId,
+      createdAt: proof.createdAt.toISOString(),
+    };
+  }
+
   // ---------- rules ----------
 
   /** Released only when: not cancelled, proof verified by our team, and the waiting period has passed. */
@@ -336,7 +520,9 @@ export class VaultService {
   private async readableLayers(access: Access): Promise<Layer[]> {
     if (access.role === 'owner') return ALL_LAYERS;
     if (access.nominee.status !== 'ready') return [];
-    return (await this.isReleased(access.vault.id, access.nominee.id)) ? access.nominee.layers : [];
+    if (await this.isReleased(access.vault.id, access.nominee.id)) return access.nominee.layers;
+    // Layer 1 (what and where) is visible to the family straight away; layers 2 and 3 wait for an emergency.
+    return access.nominee.layers.filter((l) => l === 1);
   }
 
   private async access(userId: string, vaultId: string): Promise<Access> {
@@ -418,14 +604,28 @@ const toVault = (v: VaultRecord, role: 'owner' | 'nominee'): Vault => ({
   createdAt: v.createdAt.toISOString(),
 });
 
-const toStoredItem = (i: ItemRecord): StoredItem => ({
+const toStoredItem = (i: ItemRecord, sharedWith: string[] = []): StoredItem => ({
   id: i.id,
   vaultId: i.vaultId,
   layer: i.layer,
   item: i.item,
   fileIds: i.fileIds,
+  sharedWith,
   updatedAt: i.updatedAt.toISOString(),
 });
+
+const toLink = (l: LinkRecord): SharedLink => ({
+  id: l.id,
+  vaultId: l.vaultId,
+  itemId: l.itemId,
+  encryptedLabel: l.encryptedLabel,
+  createdAt: l.createdAt.toISOString(),
+  expiresAt: l.expiresAt.toISOString(),
+  revokedAt: l.revokedAt?.toISOString() ?? null,
+  openCount: l.openCount,
+});
+
+const boxSize = (b: SealedBox) => b.ciphertext.length + b.nonce.length;
 
 const toFileRef = (f: { id: string; vaultId: string; layer: Layer; sizeBytes: number; createdAt: Date }): StoredFileRef => ({
   id: f.id,

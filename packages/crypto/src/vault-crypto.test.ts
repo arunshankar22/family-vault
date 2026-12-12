@@ -121,3 +121,49 @@ describe('items and sharing', () => {
     expect(() => vc.decryptFile(enc, layerKey, { ...fctx, fileId: 'f2' })).toThrow(DecryptionError);
   });
 });
+
+describe('sharing one record, links and proof', () => {
+  const ctx = { vaultId: 'v1', itemId: 'i1', layer: 2 as const };
+  const record = { title: 'CommBank login', note: 'Card in the blue folder' };
+
+  it('shares one record and its file with one person, without the layer key', () => {
+    const recipient = vc.createAccountKeys('recipient passphrase', FAST);
+    const stranger = vc.createAccountKeys('stranger passphrase!', FAST);
+    const layerKey = vc.generateLayerKey();
+    const enc = vc.encryptItem(record, layerKey, ctx);
+    const other = vc.encryptItem({ title: 'not shared' }, layerKey, { ...ctx, itemId: 'i2' });
+    const bytes = sodiumLib.randombytes_buf(300);
+    const fctx = { ...ctx, fileId: 'f1' };
+    const file = vc.encryptFile(bytes, layerKey, fctx);
+
+    const sharedItemKey = vc.wrapKeyForRecipient(vc.openItemKey(enc, layerKey, ctx), recipient.bundle.publicKey);
+    const sharedFileKey = vc.wrapKeyForRecipient(vc.openFileKey(file, layerKey, fctx), recipient.bundle.publicKey);
+
+    const itemKey = vc.unwrapKeyFromSender(sharedItemKey, recipient.publicKey, recipient.privateKey);
+    expect(vc.decryptItemWithKey(enc, itemKey, ctx)).toEqual(record);
+    const fileKey = vc.unwrapKeyFromSender(sharedFileKey, recipient.publicKey, recipient.privateKey);
+    expect(vc.decryptFileWithKey(file, fileKey, fctx)).toEqual(bytes);
+    // The record key opens only that record.
+    expect(() => vc.decryptItemWithKey(other, itemKey, { ...ctx, itemId: 'i2' })).toThrow(DecryptionError);
+    expect(() => vc.unwrapKeyFromSender(sharedItemKey, stranger.publicKey, stranger.privateKey)).toThrow(DecryptionError);
+  });
+
+  it('link packages open only with the link key and the same link id', () => {
+    const key = vc.generateLinkKey();
+    const box = vc.encryptLinkPackage({ title: 'NRMA Home' }, key, 'link-1');
+    expect(JSON.stringify(box)).not.toMatch(/NRMA/);
+    expect(vc.decryptLinkPackage(box, key, 'link-1')).toEqual({ title: 'NRMA Home' });
+    expect(() => vc.decryptLinkPackage(box, key, 'link-2')).toThrow(DecryptionError);
+    expect(() => vc.decryptLinkPackage(box, vc.generateLinkKey(), 'link-1')).toThrow(DecryptionError);
+  });
+
+  it('proof documents open only with the verification team key', () => {
+    const team = vc.createServiceKeyPair();
+    const bytes = utf8.encode('death certificate (synthetic)');
+    const proof = vc.encryptProof(bytes, team.publicKey, 'p1');
+    expect(vc.decryptProof(proof, fromBase64(team.publicKey), fromBase64(team.privateKey), 'p1')).toEqual(bytes);
+    const other = vc.createServiceKeyPair();
+    expect(() => vc.decryptProof(proof, fromBase64(other.publicKey), fromBase64(other.privateKey), 'p1')).toThrow(DecryptionError);
+    expect(() => vc.decryptProof(proof, fromBase64(team.publicKey), fromBase64(team.privateKey), 'p2')).toThrow(DecryptionError);
+  });
+});

@@ -289,6 +289,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vaults/{vaultId}/items/{itemId}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace who this one record is shared with. Vault owner only; recipients must be linked to the owner as nominee or Keeper. */
+        put: operations["putItemShares"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shared-with-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Single records other people shared with the caller, each with its record key sealed to the caller. */
+        get: operations["listSharedWithMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vaults/{vaultId}/shared-files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                fileId: components["parameters"]["FileId"];
+            };
+            cookie?: never;
+        };
+        /** A file attached to a record shared with the caller. */
+        get: operations["getSharedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People the caller can share records with (their nominees, and the Keepers who nominated them). */
+        get: operations["listContacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vaults/{vaultId}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        /** Links to single records for people outside the family. Owner only. */
+        get: operations["listLinks"];
+        put?: never;
+        /** Store a sealed package for an expiring link. The key is only in the link the owner sends, never here. */
+        post: operations["createLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vaults/{vaultId}/links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                linkId: components["parameters"]["LinkId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop a link working now. The sealed package is deleted. */
+        delete: operations["revokeLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                linkId: components["parameters"]["LinkId"];
+            };
+            cookie?: never;
+        };
+        /** Public. Returns the sealed package for a live link; the browser opens it with the key from the link. */
+        get: operations["openLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/verifier-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public key of the verification team. Proof documents are encrypted to it on the device. */
+        get: operations["getVerifierKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vaults/{vaultId}/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A nominee uploads a proof document (death certificate, medical letter), encrypted to the verification team. */
+        post: operations["uploadProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/emergency-requests/{requestId}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["parameters"]["RequestId"];
+            };
+            cookie?: never;
+        };
+        /** The encrypted proof document for a request. Only the verification team's private key opens it. */
+        get: operations["adminGetProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/emergency-requests": {
         parameters: {
             query?: never;
@@ -402,6 +590,11 @@ export interface components {
             layer: components["schemas"]["Layer"];
             item: components["schemas"]["EncryptedItem"];
             fileIds?: components["schemas"]["Id"][];
+            /**
+             * @description Saving a record gives it a new record key, so earlier shares stop working.
+             *     Send the shares again here (sealed to the new key) to keep them; omitted means none.
+             */
+            shares?: components["schemas"]["ItemShareGrant"][];
         };
         StoredItem: {
             id: components["schemas"]["Id"];
@@ -409,6 +602,8 @@ export interface components {
             layer: components["schemas"]["Layer"];
             item: components["schemas"]["EncryptedItem"];
             fileIds: components["schemas"]["Id"][];
+            /** @description User ids this record is shared with. Shown to the vault owner only; empty for others. */
+            sharedWith: components["schemas"]["Id"][];
             /** Format: date-time */
             updatedAt: string;
         };
@@ -462,10 +657,76 @@ export interface components {
             layers: components["schemas"]["Layer"][];
             accessReleased: boolean;
         };
+        ItemShareGrant: {
+            recipientUserId: components["schemas"]["Id"];
+            /** @description The record's own key sealed to the recipient's public key. */
+            wrappedItemKey: components["schemas"]["B64"];
+            /** @description One per attached file, each file key sealed to the recipient. */
+            fileKeys: {
+                fileId: components["schemas"]["Id"];
+                wrappedKey: components["schemas"]["B64"];
+            }[];
+        };
+        SharedRecord: {
+            vaultId: components["schemas"]["Id"];
+            ownerId: components["schemas"]["Id"];
+            item: components["schemas"]["StoredItem"];
+            wrappedItemKey: components["schemas"]["B64"];
+            fileKeys: {
+                fileId: components["schemas"]["Id"];
+                wrappedKey: components["schemas"]["B64"];
+            }[];
+        };
+        Contact: {
+            userId: components["schemas"]["Id"];
+            publicKey: components["schemas"]["B64"];
+            /**
+             * @description my-nominee = someone the caller nominated; my-keeper = someone who nominated the caller.
+             * @enum {string}
+             */
+            relation: "my-nominee" | "my-keeper";
+            /** @description The vault that links the two people. */
+            vaultId: components["schemas"]["Id"];
+            nomineeId: components["schemas"]["Id"];
+        };
+        CreateLinkRequest: {
+            /** @description Chosen by the device, because it is bound into the sealed package. */
+            id: components["schemas"]["Id"];
+            itemId: components["schemas"]["Id"];
+            /** @description Who the link was for ("Sarah Chen, lawyer"), under the vault's layer 1 key. */
+            encryptedLabel: components["schemas"]["EncryptedItem"];
+            package: components["schemas"]["SealedBox"];
+            expiresInDays: number;
+        };
+        SharedLink: {
+            id: components["schemas"]["Id"];
+            vaultId: components["schemas"]["Id"];
+            itemId: components["schemas"]["Id"];
+            encryptedLabel: components["schemas"]["EncryptedItem"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            revokedAt: string | null;
+            openCount: number;
+        };
+        UploadProofRequest: {
+            /** @description Chosen by the device, because it is bound into the ciphertext. */
+            id: components["schemas"]["Id"];
+            /** @description Document key sealed to the verification team's public key. */
+            sealedKey: components["schemas"]["B64"];
+            content: components["schemas"]["SealedBox"];
+        };
+        Proof: components["schemas"]["UploadProofRequest"] & {
+            vaultId: components["schemas"]["Id"];
+            nomineeId: components["schemas"]["Id"];
+            /** Format: date-time */
+            createdAt: string;
+        };
         CreateEmergencyRequest: {
             /** @enum {string} */
             reason: "death" | "hospital" | "incapacity" | "other";
-            /** @description Proof document, encrypted on the device to the verification team's key (not the vault's keys). */
+            /** @description Id of a proof uploaded with uploadProof, encrypted on the device to the verification team's key (not the vault's keys). */
             proofFileId?: components["schemas"]["Id"];
         };
         EmergencyRequest: {
@@ -533,6 +794,7 @@ export interface components {
         ItemId: components["schemas"]["Id"];
         FileId: components["schemas"]["Id"];
         NomineeId: components["schemas"]["Id"];
+        LinkId: components["schemas"]["Id"];
         RequestId: components["schemas"]["Id"];
     };
     requestBodies: never;
@@ -1058,6 +1320,303 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    putItemShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shares: components["schemas"]["ItemShareGrant"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSharedWithMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRecord"][];
+                };
+            };
+        };
+    };
+    getSharedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                fileId: components["parameters"]["FileId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredFile"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contact"][];
+                };
+            };
+        };
+    };
+    listLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLink"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Package too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                linkId: components["parameters"]["LinkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    openLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                linkId: components["parameters"]["LinkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        package: components["schemas"]["SealedBox"];
+                        /** Format: date-time */
+                        expiresAt: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getVerifierKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        publicKey: components["schemas"]["B64"] | null;
+                    };
+                };
+            };
+        };
+    };
+    uploadProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadProofRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        /** Format: date-time */
+                        createdAt: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description File too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["parameters"]["RequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proof"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     adminListEmergencyRequests: {

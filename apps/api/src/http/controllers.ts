@@ -13,13 +13,16 @@ import {
 import type {
   AccountKeyBundle,
   CreateEmergencyRequest,
+  CreateLinkRequest,
   CreateVaultRequest,
+  ItemShareGrant,
   InviteNomineeRequest,
   PutItemRequest,
   UploadFileRequest,
+  UploadProofRequest,
   WrappedLayerKey,
 } from '@familyvault/contract';
-import { CurrentUser, RequireScopes, type AuthUser } from '../auth/auth.js';
+import { CurrentUser, Public, RequireScopes, type AuthUser } from '../auth/auth.js';
 import { ContractBody } from '../contract/validation.js';
 import { VaultService } from '../domain/vault.service.js';
 
@@ -163,6 +166,56 @@ export class VaultsController {
   ) {
     return this.svc.createEmergencyRequest(user.id, vaultId, body);
   }
+
+  @Post(':vaultId/proofs')
+  @RequireScopes('emergency.request')
+  uploadProof(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Body(new ContractBody('UploadProofRequest')) body: UploadProofRequest,
+  ) {
+    return this.svc.uploadProof(user.id, vaultId, body);
+  }
+
+  @Put(':vaultId/items/:itemId/shares')
+  @RequireScopes('share.manage')
+  shareItem(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Param('itemId', uuid) itemId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/items/{itemId}/shares', 'put')) body: { shares: ItemShareGrant[] },
+  ) {
+    return this.svc.putItemShares(user.id, vaultId, itemId, body.shares);
+  }
+
+  @Get(':vaultId/shared-files/:fileId')
+  @RequireScopes('vault.read')
+  sharedFile(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('fileId', uuid) fileId: string) {
+    return this.svc.getSharedFile(user.id, vaultId, fileId);
+  }
+
+  @Get(':vaultId/links')
+  @RequireScopes('share.manage')
+  links(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.listLinks(user.id, vaultId);
+  }
+
+  @Post(':vaultId/links')
+  @RequireScopes('share.manage')
+  createLink(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Body(new ContractBody('CreateLinkRequest')) body: CreateLinkRequest,
+  ) {
+    return this.svc.createLink(user.id, vaultId, body);
+  }
+
+  @Delete(':vaultId/links/:linkId')
+  @HttpCode(204)
+  @RequireScopes('share.manage')
+  revokeLink(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('linkId', uuid) linkId: string) {
+    return this.svc.revokeLink(user.id, vaultId, linkId);
+  }
 }
 
 @Controller('v1')
@@ -174,6 +227,24 @@ export class SharingController {
   @RequireScopes('vault.read')
   accept(@CurrentUser() user: AuthUser, @Param('inviteCode') inviteCode: string) {
     return this.svc.acceptInvite(user.id, inviteCode);
+  }
+
+  @Get('shared-with-me')
+  @RequireScopes('vault.read')
+  sharedWithMe(@CurrentUser() user: AuthUser) {
+    return this.svc.sharedWithMe(user.id);
+  }
+
+  @Get('contacts')
+  @RequireScopes('vault.read')
+  contacts(@CurrentUser() user: AuthUser) {
+    return this.svc.contacts(user.id);
+  }
+
+  @Get('verifier-key')
+  @RequireScopes('emergency.request')
+  verifierKey() {
+    return this.svc.verifierKey();
   }
 
   @Post('emergency-requests/:requestId/cancel')
@@ -203,5 +274,23 @@ export class AdminController {
     body: { decision: 'verified' | 'rejected' },
   ) {
     return this.svc.adminDecide(requestId, body.decision);
+  }
+
+  @Get('emergency-requests/:requestId/proof')
+  @RequireScopes('admin.verify')
+  proof(@Param('requestId', uuid) requestId: string) {
+    return this.svc.adminGetProof(requestId);
+  }
+}
+
+/** Anyone with a link. Returns only a sealed package; the key stays in the link. */
+@Controller('public')
+export class PublicLinksController {
+  constructor(@Inject(VaultService) private readonly svc: VaultService) {}
+
+  @Get('links/:linkId')
+  @Public()
+  open(@Param('linkId', uuid) linkId: string) {
+    return this.svc.openLink(linkId);
   }
 }

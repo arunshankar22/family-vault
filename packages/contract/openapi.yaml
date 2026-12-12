@@ -22,6 +22,7 @@ tags:
   - name: items
   - name: files
   - name: nominees
+  - name: sharing
   - name: emergency
   - name: admin
 
@@ -381,6 +382,230 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/vaults/{vaultId}/items/{itemId}/shares:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/ItemId' }
+    put:
+      tags: [sharing]
+      operationId: putItemShares
+      summary: Replace who this one record is shared with. Vault owner only; recipients must be linked to the owner as nominee or Keeper.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shares]
+              additionalProperties: false
+              properties:
+                shares:
+                  type: array
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/ItemShareGrant' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/shared-with-me:
+    get:
+      tags: [sharing]
+      operationId: listSharedWithMe
+      summary: Single records other people shared with the caller, each with its record key sealed to the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SharedRecord' }
+
+  /v1/vaults/{vaultId}/shared-files/{fileId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [sharing]
+      operationId: getSharedFile
+      summary: A file attached to a record shared with the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/contacts:
+    get:
+      tags: [sharing]
+      operationId: listContacts
+      summary: People the caller can share records with (their nominees, and the Keepers who nominated them).
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Contact' }
+
+  /v1/vaults/{vaultId}/links:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [sharing]
+      operationId: listLinks
+      summary: Links to single records for people outside the family. Owner only.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SharedLink' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [sharing]
+      operationId: createLink
+      summary: Store a sealed package for an expiring link. The key is only in the link the owner sends, never here.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLinkRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: Package too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/links/{linkId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/LinkId' }
+    delete:
+      tags: [sharing]
+      operationId: revokeLink
+      summary: Stop a link working now. The sealed package is deleted.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '204': { description: Revoked }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/links/{linkId}:
+    parameters: [{ $ref: '#/components/parameters/LinkId' }]
+    get:
+      tags: [sharing]
+      operationId: openLink
+      summary: Public. Returns the sealed package for a live link; the browser opens it with the key from the link.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, package, expiresAt]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  package: { $ref: '#/components/schemas/SealedBox' }
+                  expiresAt: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/verifier-key:
+    get:
+      tags: [emergency]
+      operationId: getVerifierKey
+      summary: Public key of the verification team. Proof documents are encrypted to it on the device.
+      security: [{ oauth2: [emergency.request] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    oneOf:
+                      - { $ref: '#/components/schemas/B64' }
+                      - { type: 'null' }
+
+  /v1/vaults/{vaultId}/proofs:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    post:
+      tags: [emergency]
+      operationId: uploadProof
+      summary: A nominee uploads a proof document (death certificate, medical letter), encrypted to the verification team.
+      security: [{ oauth2: [emergency.request] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadProofRequest' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, createdAt]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  createdAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/admin/emergency-requests/{requestId}/proof:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    get:
+      tags: [admin]
+      operationId: adminGetProof
+      summary: The encrypted proof document for a request. Only the verification team's private key opens it.
+      security: [{ oauth2: [admin.verify] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proof' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/admin/emergency-requests:
     get:
       tags: [admin]
@@ -461,6 +686,11 @@ components:
       schema: { $ref: '#/components/schemas/Id' }
     NomineeId:
       name: nomineeId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    LinkId:
+      name: linkId
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
@@ -610,9 +840,16 @@ components:
           type: array
           maxItems: 20
           items: { $ref: '#/components/schemas/Id' }
+        shares:
+          type: array
+          maxItems: 50
+          description: |
+            Saving a record gives it a new record key, so earlier shares stop working.
+            Send the shares again here (sealed to the new key) to keep them; omitted means none.
+          items: { $ref: '#/components/schemas/ItemShareGrant' }
     StoredItem:
       type: object
-      required: [id, vaultId, layer, item, fileIds, updatedAt]
+      required: [id, vaultId, layer, item, fileIds, sharedWith, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         vaultId: { $ref: '#/components/schemas/Id' }
@@ -620,6 +857,10 @@ components:
         item: { $ref: '#/components/schemas/EncryptedItem' }
         fileIds:
           type: array
+          items: { $ref: '#/components/schemas/Id' }
+        sharedWith:
+          type: array
+          description: User ids this record is shared with. Shown to the vault owner only; empty for others.
           items: { $ref: '#/components/schemas/Id' }
         updatedAt: { type: string, format: date-time }
     UploadFileRequest:
@@ -699,6 +940,106 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Layer' }
         accessReleased: { type: boolean }
+    ItemShareGrant:
+      type: object
+      required: [recipientUserId, wrappedItemKey, fileKeys]
+      additionalProperties: false
+      properties:
+        recipientUserId: { $ref: '#/components/schemas/Id' }
+        wrappedItemKey:
+          $ref: '#/components/schemas/B64'
+          description: The record's own key sealed to the recipient's public key.
+        fileKeys:
+          type: array
+          maxItems: 20
+          description: One per attached file, each file key sealed to the recipient.
+          items:
+            type: object
+            required: [fileId, wrappedKey]
+            additionalProperties: false
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              wrappedKey: { $ref: '#/components/schemas/B64' }
+    SharedRecord:
+      type: object
+      required: [vaultId, ownerId, item, wrappedItemKey, fileKeys]
+      properties:
+        vaultId: { $ref: '#/components/schemas/Id' }
+        ownerId: { $ref: '#/components/schemas/Id' }
+        item: { $ref: '#/components/schemas/StoredItem' }
+        wrappedItemKey: { $ref: '#/components/schemas/B64' }
+        fileKeys:
+          type: array
+          items:
+            type: object
+            required: [fileId, wrappedKey]
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              wrappedKey: { $ref: '#/components/schemas/B64' }
+    Contact:
+      type: object
+      required: [userId, publicKey, relation, vaultId, nomineeId]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        publicKey: { $ref: '#/components/schemas/B64' }
+        relation:
+          type: string
+          enum: [my-nominee, my-keeper]
+          description: my-nominee = someone the caller nominated; my-keeper = someone who nominated the caller.
+        vaultId:
+          $ref: '#/components/schemas/Id'
+          description: The vault that links the two people.
+        nomineeId: { $ref: '#/components/schemas/Id' }
+    CreateLinkRequest:
+      type: object
+      required: [id, itemId, encryptedLabel, package, expiresInDays]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Chosen by the device, because it is bound into the sealed package.
+        itemId: { $ref: '#/components/schemas/Id' }
+        encryptedLabel:
+          $ref: '#/components/schemas/EncryptedItem'
+          description: Who the link was for ("Sarah Chen, lawyer"), under the vault's layer 1 key.
+        package: { $ref: '#/components/schemas/SealedBox' }
+        expiresInDays: { type: integer, minimum: 1, maximum: 30 }
+    SharedLink:
+      type: object
+      required: [id, vaultId, itemId, encryptedLabel, createdAt, expiresAt, revokedAt, openCount]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        itemId: { $ref: '#/components/schemas/Id' }
+        encryptedLabel: { $ref: '#/components/schemas/EncryptedItem' }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        openCount: { type: integer }
+    UploadProofRequest:
+      type: object
+      required: [id, sealedKey, content]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Chosen by the device, because it is bound into the ciphertext.
+        sealedKey:
+          $ref: '#/components/schemas/B64'
+          description: Document key sealed to the verification team's public key.
+        content: { $ref: '#/components/schemas/SealedBox' }
+    Proof:
+      allOf:
+        - { $ref: '#/components/schemas/UploadProofRequest' }
+        - type: object
+          required: [vaultId, nomineeId, createdAt]
+          properties:
+            vaultId: { $ref: '#/components/schemas/Id' }
+            nomineeId: { $ref: '#/components/schemas/Id' }
+            createdAt: { type: string, format: date-time }
     CreateEmergencyRequest:
       type: object
       required: [reason]
@@ -707,7 +1048,7 @@ components:
         reason: { type: string, enum: [death, hospital, incapacity, other] }
         proofFileId:
           $ref: '#/components/schemas/Id'
-          description: Proof document, encrypted on the device to the verification team's key (not the vault's keys).
+          description: Id of a proof uploaded with uploadProof, encrypted on the device to the verification team's key (not the vault's keys).
     EmergencyRequest:
       type: object
       required: [id, vaultId, nomineeId, reason, status, verification, createdAt, waitUntil]

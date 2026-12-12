@@ -1,4 +1,4 @@
-import type { AccountKeyBundle, EncryptedItem, Layer } from '@familyvault/contract';
+import type { AccountKeyBundle, EncryptedItem, Layer, SealedBox } from '@familyvault/contract';
 
 /**
  * Repository interface. API services talk only to this, so the database is
@@ -74,6 +74,38 @@ export interface EmergencyRequestRecord {
   cancelledAt: Date | null;
 }
 
+export interface ItemShareRecord {
+  vaultId: string;
+  itemId: string;
+  recipientUserId: string;
+  /** The record's key sealed to the recipient. */
+  wrappedItemKey: string;
+  fileKeys: { fileId: string; wrappedKey: string }[];
+  createdAt: Date;
+}
+
+export interface LinkRecord {
+  id: string;
+  vaultId: string;
+  itemId: string;
+  encryptedLabel: EncryptedItem;
+  /** Sealed with a key that only exists in the link. Deleted on revoke. */
+  package: SealedBox | null;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  openCount: number;
+}
+
+export interface ProofRecord {
+  id: string;
+  vaultId: string;
+  nomineeId: string;
+  sealedKey: string;
+  content: SealedBox;
+  createdAt: Date;
+}
+
 export interface Store {
   /** Runs fn atomically. Sharing and emergency access need this on every adapter. */
   transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T>;
@@ -112,6 +144,21 @@ export interface Store {
   listEmergencyRequests(vaultId: string): Promise<EmergencyRequestRecord[]>;
   listEmergencyRequestsByVerification(verification: Verification): Promise<EmergencyRequestRecord[]>;
   updateEmergencyRequest(req: EmergencyRequestRecord): Promise<void>;
+
+  /** Replaces every share of one record. */
+  replaceItemShares(vaultId: string, itemId: string, shares: ItemShareRecord[]): Promise<void>;
+  listItemShares(vaultId: string): Promise<ItemShareRecord[]>;
+  listSharesForRecipient(userId: string): Promise<ItemShareRecord[]>;
+  /** Removes shares between a vault and one person (when a nominee is removed). */
+  deleteSharesForRecipient(vaultId: string, userId: string): Promise<void>;
+
+  createLink(link: LinkRecord): Promise<void>;
+  getLink(id: string): Promise<LinkRecord | null>;
+  listLinks(vaultId: string): Promise<LinkRecord[]>;
+  updateLink(link: LinkRecord): Promise<void>;
+
+  createProof(proof: ProofRecord): Promise<void>;
+  getProof(id: string): Promise<ProofRecord | null>;
 }
 
 export const STORE = Symbol('Store');

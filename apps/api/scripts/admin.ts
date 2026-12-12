@@ -4,11 +4,29 @@
  *   npm run admin -w @familyvault/api -- list
  *   npm run admin -w @familyvault/api -- verify <requestId>
  *   npm run admin -w @familyvault/api -- reject <requestId>
+ *   npm run admin -w @familyvault/api -- proof <requestId>    (needs VERIFIER_PUBLIC_KEY and VERIFIER_PRIVATE_KEY)
+ *   npm run admin -w @familyvault/api -- keygen               (makes the verification team's key pair)
  */
+import { writeFileSync } from 'node:fs';
+import sodiumLib from 'libsodium-wrappers-sumo';
+import { VaultCrypto, fromBase64, utf8, type Sodium } from '@familyvault/crypto';
+
+async function crypto(): Promise<VaultCrypto> {
+  await sodiumLib.ready;
+  return new VaultCrypto(sodiumLib as unknown as Sodium);
+}
 const API = process.env.API_URL ?? 'http://localhost:3000';
 
 async function main() {
   const [cmd, id] = process.argv.slice(2);
+  if (cmd === 'keygen') {
+    const pair = (await crypto()).createServiceKeyPair();
+    console.log('Server setting (public, safe to share):');
+    console.log(`  VERIFIER_PUBLIC_KEY=${pair.publicKey}`);
+    console.log('Keep this one private, only on the verification team computer (for example in apps/api/.env):');
+    console.log(`  VERIFIER_PRIVATE_KEY=${pair.privateKey}`);
+    return;
+  }
   const tokenRes = await fetch(`${API}/dev/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -39,7 +57,21 @@ async function main() {
     console.log(res.status, await res.text());
     return;
   }
-  console.log('Usage: admin list | verify <requestId> | reject <requestId>');
+  if (cmd === 'proof' && id) {
+    const pub = process.env.VERIFIER_PUBLIC_KEY;
+    const priv = process.env.VERIFIER_PRIVATE_KEY;
+    if (!pub || !priv) throw new Error('Set VERIFIER_PUBLIC_KEY and VERIFIER_PRIVATE_KEY to open proof documents.');
+    const res = await fetch(`${API}/v1/admin/emergency-requests/${id}/proof`, { headers });
+    if (!res.ok) throw new Error(`No proof for that request (${res.status}).`);
+    const proof = (await res.json()) as { id: string; sealedKey: string; content: { nonce: string; ciphertext: string } };
+    const plain = (await crypto()).decryptProof(proof, fromBase64(pub), fromBase64(priv), proof.id);
+    const doc = JSON.parse(utf8.decode(plain)) as { name: string; mime: string; data: string };
+    const out = `proof-${id.slice(0, 8)}-${doc.name.replace(/[^\w.-]+/g, '_')}`;
+    writeFileSync(out, fromBase64(doc.data));
+    console.log(`Saved ${out} (${doc.mime}). Delete it once checked.`);
+    return;
+  }
+  console.log('Usage: admin list | verify <requestId> | reject <requestId> | proof <requestId> | keygen');
 }
 
 main().catch((e) => {
