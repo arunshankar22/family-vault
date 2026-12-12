@@ -13,7 +13,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "api:dev": "npm run start:dev -w @familyvault/api",
     "mobile": "npm run start -w @familyvault/mobile",
-    "db:up": "docker compose up -d postgres"
+    "db:up": "docker compose up -d postgres",
+    "mobile:test-server": "EXPO_PUBLIC_API_URL=https://familyvault-test.fly.dev npm run start -w @familyvault/mobile"
   },
   "engines": {
     "node": ">=22"

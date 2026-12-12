@@ -88,6 +88,17 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
 - The image refuses `DEV_AUTH` when `NODE_ENV=production`. Name-based sign-in is for the synthetic-data prototype only; real sign-in (Google, Apple, Microsoft) replaces it before any real data.
 - Testers type the access code on the welcome screen. Staff check proof with `API_URL=https://... TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- list`.
 
+### Set up the Fly.io test server (one time, about 15 minutes)
+
+1. Install flyctl (`brew install flyctl`), then `fly auth login`.
+2. From the repository root: `fly apps create familyvault-test` (if the name is taken, pick another and change it in `fly.toml` and `apps/mobile/app.json`).
+3. Database in Sydney: `fly mpg create --name familyvault-db --region syd` and choose the smallest plan. Then `fly mpg attach <cluster id> -a familyvault-test`, which sets `DATABASE_URL`. If Managed Postgres isn't offered in `syd`, pick the nearest region it lists.
+4. Secrets (choose your own codes):
+   `fly secrets set -a familyvault-test DEV_AUTH_SECRET=$(openssl rand -hex 32) TEST_ACCESS_CODE=<code for testers> ADMIN_ACCESS_CODE=<long staff-only code>`
+5. First deploy: `fly deploy`. Check `https://familyvault-test.fly.dev/health` shows `{"status":"ok"}`.
+6. Automatic deploys: `fly tokens create deploy -x 999999h`, and save the whole output as the `FLY_API_TOKEN` secret in GitHub (repository Settings, Secrets and variables, Actions). Pushes to `main` or `prototype-v1` that touch the API then deploy by themselves.
+7. Try it from your phone: `npm run mobile:test-server`, open in Expo Go, and type the tester access code on the welcome screen.
+
 ## Tests
 
 ```bash
