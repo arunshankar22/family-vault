@@ -84,6 +84,8 @@ export class ApiClient {
   createVault = (body: CreateVaultRequest) => this.call<Vault>('POST', '/v1/vaults', body);
   getVault = (vaultId: string) => this.call<Vault>('GET', `/v1/vaults/${vaultId}`);
   keyGrants = (vaultId: string) => this.call<KeyGrant[]>('GET', `/v1/vaults/${vaultId}/key-grants`);
+  replaceOwnerGrants = (vaultId: string, grants: WrappedLayerKey[]) =>
+    this.call<void>('PUT', `/v1/vaults/${vaultId}/key-grants`, { grants });
 
   items = (vaultId: string) => this.call<StoredItem[]>('GET', `/v1/vaults/${vaultId}/items`);
   putItem = (vaultId: string, itemId: string, body: PutItemRequest) =>

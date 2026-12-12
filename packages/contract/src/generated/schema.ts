@@ -84,7 +84,11 @@ export interface paths {
         };
         /** Layer keys wrapped to the caller. Owners always get theirs; nominees only after emergency access is released. */
         get: operations["listMyKeyGrants"];
-        put?: never;
+        /**
+         * The owner replaces their own wrapped layer keys, for example re-wrapped with the
+         *     post-quantum hybrid after upgrading the account. The layer keys themselves do not change.
+         */
+        put: operations["replaceOwnerKeyGrants"];
         post?: never;
         delete?: never;
         options?: never;
@@ -543,12 +547,27 @@ export interface components {
             memLimit: number;
         };
         AccountKeyBundle: {
-            /** @enum {integer} */
-            version: 1;
+            /**
+             * @description 1 = X25519 only (early test accounts). 2 = adds the post-quantum key in pq.
+             * @enum {integer}
+             */
+            version: 1 | 2;
             publicKey: components["schemas"]["B64"];
             kdf: components["schemas"]["KdfParams"];
             privateKeyByPassphrase: components["schemas"]["SealedBox"];
             privateKeyByRecoveryKey: components["schemas"]["SealedBox"];
+            pq?: components["schemas"]["PqKeyBundle"];
+        };
+        /**
+         * @description Post-quantum key for sharing: X-Wing, the hybrid of ML-KEM-768 and X25519. The secret
+         *     is a 32-byte seed, locked under the passphrase and the recovery key like the X25519 key.
+         */
+        PqKeyBundle: {
+            /** @enum {string} */
+            alg: "x-wing";
+            publicKey: components["schemas"]["B64"];
+            seedByPassphrase: components["schemas"]["SealedBox"];
+            seedByRecoveryKey: components["schemas"]["SealedBox"];
         };
         EncryptedItem: {
             /** @enum {integer} */
@@ -604,6 +623,8 @@ export interface components {
             fileIds: components["schemas"]["Id"][];
             /** @description User ids this record is shared with. Shown to the vault owner only; empty for others. */
             sharedWith: components["schemas"]["Id"][];
+            /** @description Owner only. A person this is shared with now has a post-quantum key, but their copy of the key was wrapped the older way. */
+            sharesNeedRefresh?: boolean;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -646,6 +667,10 @@ export interface components {
             layers: components["schemas"]["Layer"][];
             encryptedLabel: components["schemas"]["EncryptedItem"];
             publicKey?: components["schemas"]["B64"] | null;
+            /** @description The nominee's post-quantum (X-Wing) public key, when their account has one. */
+            pqPublicKey?: components["schemas"]["B64"] | null;
+            /** @description The nominee now has a post-quantum key but holds layer keys wrapped the older way. The Keeper's device re-wraps them. */
+            needsKeyRefresh?: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -680,6 +705,7 @@ export interface components {
         Contact: {
             userId: components["schemas"]["Id"];
             publicKey: components["schemas"]["B64"];
+            pqPublicKey?: components["schemas"]["B64"] | null;
             /**
              * @description my-nominee = someone the caller nominated; my-keeper = someone who nominated the caller.
              * @enum {string}
@@ -846,7 +872,11 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description A different public key is already registered. Key rotation is not supported in the prototype. */
+            /**
+             * @description A different public key is already registered, or the post-quantum key would be removed
+             *     or replaced. Key rotation is not supported in the prototype; adding a post-quantum key
+             *     to a version 1 account is allowed.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -936,6 +966,44 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    replaceOwnerKeyGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    grants: components["schemas"]["WrappedLayerKey"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not exactly one key per layer. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listItems: {

@@ -6,7 +6,9 @@ import {
   fromBase64,
   toBase64,
   utf8,
+  isPostQuantumWrap,
   type AccountKeyBundle,
+  type AccountSecrets,
   type Layer,
   type LinkPackage,
   type VaultCrypto,
@@ -22,6 +24,7 @@ const K = {
   name: 'fv.name',
   token: 'fv.token',
   accessCode: 'fv.testerAccessCode',
+  /** Version 1 held the X25519 private key alone; version 2 holds JSON with the post-quantum seed too. */
   bioKey: 'fv.privateKey.biometric',
   active: 'fv.activeVault',
 };
@@ -100,6 +103,9 @@ interface SessionValue {
   shared: SharedEntry[];
   busy: boolean;
   biometricsEnabled: boolean;
+  /** A new recovery key to show once, after an early account got its post-quantum key. */
+  newRecoveryKey: string | null;
+  dismissNewRecoveryKey(): void;
 
   signIn(name: string, accessCode?: string): Promise<void>;
   signOut(): Promise<void>;
@@ -152,12 +158,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [shared, setShared] = useState<SharedEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
+  const [newRecoveryKey, setNewRecoveryKey] = useState<string | null>(null);
 
   // Secrets live in refs (memory only) and are dropped on lock.
   const token = useRef<string | null>(null);
   const subject = useRef<string | null>(null);
   const accessCode = useRef<string | null>(null);
-  const keys = useRef<{ publicKey: Uint8Array; privateKey: Uint8Array; bundle: AccountKeyBundle } | null>(null);
+  const keys = useRef<(AccountSecrets & { bundle: AccountKeyBundle }) | null>(null);
   /** Layer keys per vault. */
   const vaultKeys = useRef(new Map<string, Map<Layer, Uint8Array>>());
   /** Ciphertext as stored, needed to re-share a record without decrypting the vault again. */
@@ -168,6 +175,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   statesRef.current = vaultStates;
   const contactsRef = useRef<ContactView[]>([]);
   contactsRef.current = contacts;
+  const grantsForRef = useRef<
+    | ((vc: VaultCrypto, vaultId: string, stored: StoredItem, lks: Map<Layer, Uint8Array>, recipients: string[], cs: ContactView[]) => Promise<ItemShareGrant[]>)
+    | null
+  >(null);
 
   const api = useMemo(
     () =>
@@ -222,7 +233,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (vc: VaultCrypto, vaultId: string, role: 'owner' | 'nominee', nomination: Nomination | null): Promise<VaultState> => {
       const k = keys.current!;
       const grants = await api.keyGrants(vaultId);
-      const lks = new Map(grants.map((g) => [g.layer, vc.unwrapKeyFromSender(g.wrappedKey, k.publicKey, k.privateKey)] as const));
+      const lks = new Map(grants.map((g) => [g.layer, vc.unwrapKeyFromSender(g.wrappedKey, k)] as const));
+      // After the post-quantum upgrade, re-wrap the owner's own layer keys with the hybrid.
+      if (role === 'owner' && k.bundle.pq && grants.some((g) => !isPostQuantumWrap(g.wrappedKey))) {
+        const me = vc.recipientKeys(k.bundle);
+        await api.replaceOwnerGrants(vaultId, [...lks].map(([layer, key]) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(key, me) })));
+      }
       vaultKeys.current.set(vaultId, lks);
       const l1 = lks.get(1);
       const v = await api.getVault(vaultId);
@@ -237,12 +253,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let links: LinkView[] = [];
       if (role === 'owner') {
         let list = await api.nominees(vaultId);
-        // The Keeper's device finishes setup for anyone who accepted: wrap their allowed layer keys to their public key.
-        for (const n of list.filter((x) => x.status === 'accepted' && x.publicKey)) {
-          const wrapped = n.layers.map((layer) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(lks.get(layer)!, n.publicKey!) }));
+        // The Keeper's device finishes setup for anyone who accepted: wrap their allowed layer keys to their
+        // public keys (post-quantum hybrid when they have one). It also re-wraps keys held the older way once
+        // that person's account gets a post-quantum key.
+        const toWrap = list.filter((x) => x.publicKey && (x.status === 'accepted' || x.needsKeyRefresh));
+        for (const n of toWrap) {
+          const to = { publicKey: n.publicKey!, pqPublicKey: n.pqPublicKey ?? null };
+          const wrapped = n.layers.map((layer) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(lks.get(layer)!, to) }));
           await api.putNomineeGrants(vaultId, n.id, wrapped);
         }
-        if (list.some((x) => x.status === 'accepted')) list = await api.nominees(vaultId);
+        if (toWrap.length) list = await api.nominees(vaultId);
         nominees = list.map((n) => ({
           ...n,
           label: l1 ? safe(() => vc.decryptItem<{ name: string; relation: string }>(n.encryptedLabel, l1, labelCtx(vaultId))) : null,
@@ -300,12 +320,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sharedKeys.current = new Map();
       for (const r of incoming) {
         const ctx = { vaultId: r.vaultId, itemId: r.item.id, layer: r.item.layer };
-        const itemKey = safe(() => vc.unwrapKeyFromSender(r.wrappedItemKey, k.publicKey, k.privateKey));
+        const itemKey = safe(() => vc.unwrapKeyFromSender(r.wrappedItemKey, k));
         const content = itemKey && safe(() => vc.decryptItemWithKey<EntryContent>(r.item.item, itemKey, ctx));
         if (!itemKey || !content) continue;
         sharedKeys.current.set(`${r.vaultId}/${r.item.id}`, itemKey);
         for (const fk of r.fileKeys) {
-          const key = safe(() => vc.unwrapKeyFromSender(fk.wrappedKey, k.publicKey, k.privateKey));
+          const key = safe(() => vc.unwrapKeyFromSender(fk.wrappedKey, k));
           if (key) sharedKeys.current.set(`${r.vaultId}/file/${fk.fileId}`, key);
         }
         const from = cs.find((c) => c.userId === r.ownerId);
@@ -317,6 +337,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
       }
       setShared(out);
+
+      // Records shared before someone's post-quantum upgrade: seal their keys again with the hybrid.
+      for (const v of states.filter((x) => x.role === 'owner')) {
+        const lks = vaultKeys.current.get(v.id);
+        const stale = [...rawItems.current.values()].filter((it) => it.vaultId === v.id && it.sharesNeedRefresh);
+        for (const it of stale) {
+          const recipients = it.sharedWith.filter((u) => cs.some((c) => c.userId === u));
+          if (!lks || !recipients.length) continue;
+          await safeAsync(async () => api.putItemShares(v.id, it.id, await grantsForRef.current!(vc, v.id, it, lks, recipients, cs)));
+        }
+      }
     },
     [api, loadOne],
   );
@@ -337,8 +368,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const becomeReady = useCallback(
-    async (privateKey: Uint8Array, bundle: AccountKeyBundle) => {
-      keys.current = { privateKey, publicKey: fromBase64(bundle.publicKey), bundle };
+    async (secrets: AccountSecrets, bundle: AccountKeyBundle) => {
+      keys.current = { ...secrets, bundle };
       const m = await api.me();
       setMe(m);
       await loadAll(m);
@@ -348,6 +379,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   // ---------- account ----------
+
+  /**
+   * Early test accounts (version 1) get their post-quantum key on the next unlock with a
+   * passphrase. That also issues a new recovery key, shown once on the next screen.
+   */
+  const upgrade = useCallback(
+    async (vc: VaultCrypto, secrets: AccountSecrets, bundle: AccountKeyBundle, passphrase: string) => {
+      const up = vc.upgradeToPostQuantum(secrets, bundle, passphrase);
+      await api.putKeys(up.bundle);
+      setNewRecoveryKey(up.recoveryKey);
+      return { secrets: { publicKey: up.publicKey, privateKey: up.privateKey, pqSeed: up.pqSeed }, bundle: up.bundle };
+    },
+    [api],
+  );
 
   const signIn = useCallback(
     (name: string, code?: string) =>
@@ -385,7 +430,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     lock();
-    for (const k of [K.subject, K.name, K.token, K.accessCode, K.active, K.bioKey, `${K.bioKey}.flag`]) {
+    for (const k of [K.subject, K.name, K.token, K.accessCode, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
       await SecureStore.deleteItemAsync(k);
     }
     subject.current = null;
@@ -402,11 +447,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const vc = await getCrypto();
         const created = vc.createAccountKeys(passphrase, kdfForThisDevice);
         await api.putKeys(created.bundle);
-        await becomeReady(created.privateKey, created.bundle);
+        await becomeReady(created, created.bundle);
         return created.recoveryKey;
       }),
     [api, becomeReady, withBusy],
   );
+
+  const enableBiometrics = useCallback(async () => {
+    const k = keys.current;
+    if (!k || !(await LocalAuthentication.hasHardwareAsync()) || !(await LocalAuthentication.isEnrolledAsync())) return false;
+    // The private keys are stored in the Keychain / Keystore behind Face ID or fingerprint.
+    const value = JSON.stringify({ v: 2, privateKey: toBase64(k.privateKey), pqSeed: k.pqSeed ? toBase64(k.pqSeed) : null });
+    await SecureStore.setItemAsync(K.bioKey, value, {
+      requireAuthentication: true,
+      authenticationPrompt: 'Turn on Face ID or fingerprint unlock',
+    });
+    await SecureStore.setItemAsync(`${K.bioKey}.flag`, '1');
+    await SecureStore.setItemAsync(`${K.bioKey}.v`, '2');
+    setBiometricsEnabled(true);
+    return true;
+  }, []);
 
   const unlockWithPassphrase = useCallback(
     (passphrase: string) =>
@@ -414,10 +474,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const vc = await getCrypto();
         const m = me ?? (await api.me());
         if (!m.keys) throw new Error('No keys set up for this account yet.');
-        const privateKey = vc.unlockWithPassphrase(passphrase, m.keys);
-        await becomeReady(privateKey, m.keys);
+        let secrets = vc.unlockWithPassphrase(passphrase, m.keys);
+        let bundle = m.keys;
+        if (!bundle.pq) ({ secrets, bundle } = await upgrade(vc, secrets, bundle, passphrase));
+        await becomeReady(secrets, bundle);
+        // Face ID kept only the older key: save both keys again now that the passphrase was used.
+        if (biometricsEnabled && (await SecureStore.getItemAsync(`${K.bioKey}.v`)) !== '2') await enableBiometrics().catch(() => false);
       }),
-    [api, becomeReady, me, withBusy],
+    [api, becomeReady, biometricsEnabled, enableBiometrics, me, upgrade, withBusy],
   );
 
   const unlockWithRecoveryKey = useCallback(
@@ -426,26 +490,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const vc = await getCrypto();
         const m = me ?? (await api.me());
         if (!m.keys) throw new Error('No keys set up for this account yet.');
-        const privateKey = vc.unlockWithRecoveryKey(recoveryKey, m.keys);
-        const bundle = vc.changePassphrase(privateKey, m.keys, newPassphrase, kdfForThisDevice);
-        await api.putKeys(bundle);
-        await becomeReady(privateKey, bundle);
+        let secrets = vc.unlockWithRecoveryKey(recoveryKey, m.keys);
+        let bundle = vc.changePassphrase(secrets, m.keys, newPassphrase, kdfForThisDevice);
+        if (!bundle.pq) ({ secrets, bundle } = await upgrade(vc, secrets, bundle, newPassphrase));
+        else await api.putKeys(bundle);
+        await becomeReady(secrets, bundle);
       }),
-    [api, becomeReady, me, withBusy],
+    [api, becomeReady, me, upgrade, withBusy],
   );
 
-  const enableBiometrics = useCallback(async () => {
-    const k = keys.current;
-    if (!k || !(await LocalAuthentication.hasHardwareAsync()) || !(await LocalAuthentication.isEnrolledAsync())) return false;
-    // The private key is stored in the Keychain / Keystore behind Face ID or fingerprint.
-    await SecureStore.setItemAsync(K.bioKey, toBase64(k.privateKey), {
-      requireAuthentication: true,
-      authenticationPrompt: 'Turn on Face ID or fingerprint unlock',
-    });
-    await SecureStore.setItemAsync(`${K.bioKey}.flag`, '1');
-    setBiometricsEnabled(true);
-    return true;
-  }, []);
 
   const unlockWithBiometrics = useCallback(async () => {
     const m = me ?? (await api.me());
@@ -456,7 +509,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         authenticationPrompt: 'Unlock your family vault',
       });
       if (!stored) return false;
-      await withBusy(() => becomeReady(fromBase64(stored), m.keys!));
+      const parsed = stored.startsWith('{') ? (JSON.parse(stored) as { privateKey: string; pqSeed: string | null }) : { privateKey: stored, pqSeed: null };
+      // Saved before this account's post-quantum upgrade: the passphrase is needed once to save it again.
+      if (m.keys.pq && !parsed.pqSeed) return false;
+      const secrets: AccountSecrets = {
+        publicKey: fromBase64(m.keys.publicKey),
+        privateKey: fromBase64(parsed.privateKey),
+        pqSeed: parsed.pqSeed ? fromBase64(parsed.pqSeed) : null,
+      };
+      await withBusy(() => becomeReady(secrets, m.keys!));
       return true;
     } catch {
       return false;
@@ -478,7 +539,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       withBusy(async () => {
         const vc = await getCrypto();
         const k = keys.current!;
-        const pk = toBase64(k.publicKey);
+        const pk = vc.recipientKeys(k.bundle);
         const lks = new Map<Layer, Uint8Array>(([1, 2, 3] as Layer[]).map((l) => [l, vc.generateLayerKey()]));
         const v = await api.createVault({
           encryptedName: vc.encryptItem({ name, keeperName: displayName || undefined }, lks.get(1)!, NAME_CTX),
@@ -500,7 +561,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   /** Seal one stored record (and its files) to each recipient. */
   const grantsFor = useCallback(
-    async (vc: VaultCrypto, vaultId: string, stored: StoredItem, lks: Map<Layer, Uint8Array>, recipients: string[]) => {
+    async (
+      vc: VaultCrypto,
+      vaultId: string,
+      stored: StoredItem,
+      lks: Map<Layer, Uint8Array>,
+      recipients: string[],
+      contactList: ContactView[] = contactsRef.current,
+    ) => {
       if (!recipients.length) return [];
       const layerKey = lks.get(stored.layer)!;
       const ctx = { vaultId, itemId: stored.id, layer: stored.layer };
@@ -510,7 +578,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const f = await api.getFile(vaultId, fileId);
         fileKeys.push({ fileId, key: vc.openFileKey(f.file, lks.get(f.layer)!, { ...ctx, layer: f.layer, fileId }) });
       }
-      const people = new Map(contactsRef.current.map((c) => [c.userId, c.publicKey]));
+      const people = new Map(contactList.map((c) => [c.userId, { publicKey: c.publicKey, pqPublicKey: c.pqPublicKey ?? null }]));
       return recipients.map((userId): ItemShareGrant => {
         const pk = people.get(userId);
         if (!pk) throw new Error('That person is no longer linked to you.');
@@ -523,6 +591,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [api],
   );
+  grantsForRef.current = grantsFor;
   const updateMine = useCallback((vaultId: string, fn: (entries: Entry[]) => Entry[]) => {
     setVaultStates((prev) => prev.map((s) => (s.id === vaultId ? { ...s, entries: fn(s.entries) } : s)));
   }, []);
@@ -747,6 +816,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     shared,
     busy,
     biometricsEnabled,
+    newRecoveryKey,
+    dismissNewRecoveryKey: () => setNewRecoveryKey(null),
     signIn,
     signOut,
     createKeys,
@@ -797,6 +868,14 @@ function decryptAll(vc: VaultCrypto, stored: StoredItem[], keys: Map<Layer, Uint
     }
   }
   return out;
+}
+
+async function safeAsync<T>(fn: () => Promise<T>): Promise<T | null> {
+  try {
+    return await fn();
+  } catch {
+    return null;
+  }
 }
 
 function safe<T>(fn: () => T): T | null {

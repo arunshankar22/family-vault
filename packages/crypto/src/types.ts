@@ -23,17 +23,44 @@ export interface SealedBox {
  * Neither secret ever leaves the device.
  */
 export interface AccountKeyBundle {
-  version: 1;
+  /** 1 = X25519 only (early test accounts). 2 = adds the post-quantum key below. */
+  version: 1 | 2;
   publicKey: B64;
   kdf: KdfParams;
   privateKeyByPassphrase: SealedBox;
   privateKeyByRecoveryKey: SealedBox;
+  pq?: PqKeyBundle;
 }
 
-export interface AccountKeys {
-  bundle: AccountKeyBundle;
+/**
+ * Post-quantum key for sharing (version 2 accounts). X-Wing is the hybrid KEM that
+ * combines ML-KEM-768 with X25519: a wrapped key stays safe unless both are broken,
+ * which protects shared keys against "harvest now, decrypt later" by a future
+ * quantum computer. The secret is a 32-byte seed, locked like the X25519 key.
+ */
+export interface PqKeyBundle {
+  alg: 'x-wing';
+  publicKey: B64;
+  seedByPassphrase: SealedBox;
+  seedByRecoveryKey: SealedBox;
+}
+
+/** Someone a key can be shared with: their public keys as the server lists them. */
+export interface RecipientKeys {
+  publicKey: B64;
+  pqPublicKey?: B64 | null;
+}
+
+/** An unlocked account, held in memory only. */
+export interface AccountSecrets {
   publicKey: Uint8Array;
   privateKey: Uint8Array;
+  /** X-Wing seed; null for version 1 accounts that have not been upgraded yet. */
+  pqSeed: Uint8Array | null;
+}
+
+export interface AccountKeys extends AccountSecrets {
+  bundle: AccountKeyBundle;
   /** Human-readable recovery key for the printed recovery kit. Shown once, never sent. */
   recoveryKey: string;
 }

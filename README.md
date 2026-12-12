@@ -9,20 +9,21 @@ An end-to-end encrypted family vault. The **Keeper** records what the family wou
 | Path | What it is |
 | --- | --- |
 | `packages/contract` | OpenAPI 3.1 spec (`openapi.yaml`), the single source of truth, plus generated TypeScript types |
-| `packages/crypto` | Client-side encryption core: Argon2id, XChaCha20-Poly1305, sealed-box key sharing, recovery keys |
+| `packages/crypto` | Client-side encryption core: Argon2id, XChaCha20-Poly1305, post-quantum hybrid key sharing (X-Wing: ML-KEM-768 + X25519), recovery keys |
 | `apps/api` | NestJS API with pluggable storage (PostgreSQL or in-memory) and pluggable file storage. Holds ciphertext only |
 | `apps/mobile` | Expo (React Native) app for iOS and Android, styled with the 3S Tech / AdElevate theme |
 
 ## How the security model works
 
 ```
-passphrase --Argon2id--> key --> account private key  (also locked by the printed recovery key)
-layer key (one per vault for each of layers 1, 2 and 3) --sealed to--> each member's public key
+passphrase --Argon2id--> key --> account private keys  (also locked by the printed recovery key)
+layer key (one per vault for each of layers 1, 2 and 3) --X-Wing hybrid--> each member's public keys
 item key (one per record) --locked by--> layer key
 record JSON (title, category, notes...) --locked by--> item key, bound to vault, item and layer
 ```
 
 * The server stores public keys, wrapped keys and ciphertext. Titles, categories and institution names are encrypted too.
+* **Post-quantum sharing.** Every account has an X25519 key and an X-Wing key (ML-KEM-768 combined with X25519). Keys shared with family, single records shared both ways, and proof documents for the verification team are wrapped with X-Wing, so they stay safe unless both ML-KEM and X25519 are broken. This guards against "harvest now, decrypt later". Accounts made by early test builds (bundle version 1) still work: they get their X-Wing key on the next passphrase unlock, along with a new recovery key, and other phones then re-wrap the keys they hold for them.
 * **Nominees join in advance.** When a nominee accepts, the Keeper's phone seals the allowed layer keys to the nominee's public key. The server holds those sealed keys.
 * **Emergency release** needs all three: a nominee request, a staff proof check (`admin.verify` scope), and the end of the waiting period (72 hours after a death, 168 hours otherwise). The Keeper is notified and can cancel at any time before release. Staff can release keys but never read them.
 * Layers map to separate keys, so releasing layer 1 does not expose layer 3.
@@ -104,7 +105,7 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
    **Data residency:** Fly's Sydney region is closing and no longer takes new Managed Postgres clusters, so the test server lives in Singapore. That is acceptable only for synthetic data. Before any real user data, the API and database must move to an Australian host (for example AWS ap-southeast-2).
 4. Secrets (choose your own codes):
    `fly secrets set -a familyvault-test DEV_AUTH_SECRET=$(openssl rand -hex 32) TEST_ACCESS_CODE=<code for testers> ADMIN_ACCESS_CODE=<long staff-only code>`
-   For proof uploads, run `npm run admin -w @familyvault/api -- keygen`, then `fly secrets set -a familyvault-test VERIFIER_PUBLIC_KEY=<public key>`. Keep the private key on your own computer only.
+   For proof uploads, run `npm run admin -w @familyvault/api -- keygen`, then `fly secrets set -a familyvault-test VERIFIER_PUBLIC_KEY=<public key>`. Keep the private key on your own computer only. New verifier keys are X-Wing; an older X25519 verifier key keeps working until you replace it.
 5. First deploy: `fly deploy`. Check `https://familyvault-test.fly.dev/health` shows `{"status":"ok"}`.
 6. Automatic deploys: `fly tokens create deploy -x 999999h`, and save the whole output as the `FLY_API_TOKEN` secret in GitHub (repository Settings, Secrets and variables, Actions). Pushes to `main` or `prototype-v1` that touch the API then deploy by themselves.
 7. Try it from your phone: `npm run mobile:test-server`, open in Expo Go, and type the tester access code on the welcome screen.

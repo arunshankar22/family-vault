@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { EmergencyRequest } from '@familyvault/contract';
-import { Banner, Button, Card, Choice, ErrorText, Header, Icon, Pill, Screen, T } from '../components/ui';
+import { Banner, Button, Card, Choice, ErrorText, Header, Icon, LockNote, Pill, Screen, T } from '../components/ui';
 import { useSession, type ProofFile } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
@@ -92,6 +92,7 @@ export default function RequestAccess() {
 
       <View style={{ gap: space.sm }}>
         <T variant="section">2. Upload supporting document</T>
+        <LockNote text="Locked on this phone so only our verification team can open it." />
         {proof ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <Icon name={proof.mime.startsWith('image/') ? 'image' : 'description'} />

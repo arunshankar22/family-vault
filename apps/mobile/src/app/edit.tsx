@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
-import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, Screen, SectionTitle, T } from '../components/ui';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, T } from '../components/ui';
 import { linked } from '../features/selectors';
 import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { newId } from '../lib/ids';
@@ -159,6 +159,7 @@ export default function Edit() {
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Details" trailing="Optional" />
+        <LockNote />
         {fields.map((f, i) => (
           <Card key={i} style={{ gap: space.md }}>
             <Field label="Label" value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} placeholder="Policy number" />
@@ -220,6 +221,7 @@ export default function Edit() {
           placeholder={'Call the bereavement team\nSend the death certificate and will\nAsk for the estate account form'}
           hint="One step per line."
         />
+        <LockNote text="Locked on this phone. Family can open these only after proof and a waiting period you can cancel." />
       </Card>
 
       <Banner text="Prototype: use made-up details only." tone="gold" icon="science" />

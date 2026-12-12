@@ -68,6 +68,17 @@ export class VaultsController {
     return this.svc.myKeyGrants(user.id, vaultId);
   }
 
+  @Put(':vaultId/key-grants')
+  @RequireScopes('share.manage')
+  @HttpCode(204)
+  async replaceGrants(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/key-grants', 'put')) body: { grants: WrappedLayerKey[] },
+  ) {
+    await this.svc.replaceOwnerKeyGrants(user.id, vaultId, body.grants);
+  }
+
   @Get(':vaultId/items')
   @RequireScopes('vault.read')
   items(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {

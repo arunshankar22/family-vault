@@ -57,7 +57,10 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: A different public key is already registered. Key rotation is not supported in the prototype.
+          description: |
+            A different public key is already registered, or the post-quantum key would be removed
+            or replaced. Key rotation is not supported in the prototype; adding a post-quantum key
+            to a version 1 account is allowed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -117,6 +120,35 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/KeyGrant' }
         '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [vaults]
+      operationId: replaceOwnerKeyGrants
+      summary: |
+        The owner replaces their own wrapped layer keys, for example re-wrapped with the
+        post-quantum hybrid after upgrading the account. The layer keys themselves do not change.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grants]
+              additionalProperties: false
+              properties:
+                grants:
+                  type: array
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Not exactly one key per layer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /v1/vaults/{vaultId}/items:
     parameters: [{ $ref: '#/components/parameters/VaultId' }]
@@ -763,11 +795,27 @@ components:
       required: [version, publicKey, kdf, privateKeyByPassphrase, privateKeyByRecoveryKey]
       additionalProperties: false
       properties:
-        version: { type: integer, enum: [1] }
+        version:
+          type: integer
+          enum: [1, 2]
+          description: 1 = X25519 only (early test accounts). 2 = adds the post-quantum key in pq.
         publicKey: { $ref: '#/components/schemas/B64' }
         kdf: { $ref: '#/components/schemas/KdfParams' }
         privateKeyByPassphrase: { $ref: '#/components/schemas/SealedBox' }
         privateKeyByRecoveryKey: { $ref: '#/components/schemas/SealedBox' }
+        pq: { $ref: '#/components/schemas/PqKeyBundle' }
+    PqKeyBundle:
+      type: object
+      description: |
+        Post-quantum key for sharing: X-Wing, the hybrid of ML-KEM-768 and X25519. The secret
+        is a 32-byte seed, locked under the passphrase and the recovery key like the X25519 key.
+      required: [alg, publicKey, seedByPassphrase, seedByRecoveryKey]
+      additionalProperties: false
+      properties:
+        alg: { type: string, enum: [x-wing] }
+        publicKey: { $ref: '#/components/schemas/B64' }
+        seedByPassphrase: { $ref: '#/components/schemas/SealedBox' }
+        seedByRecoveryKey: { $ref: '#/components/schemas/SealedBox' }
     EncryptedItem:
       type: object
       required: [version, wrappedItemKey, content]
@@ -862,6 +910,9 @@ components:
           type: array
           description: User ids this record is shared with. Shown to the vault owner only; empty for others.
           items: { $ref: '#/components/schemas/Id' }
+        sharesNeedRefresh:
+          type: boolean
+          description: Owner only. A person this is shared with now has a post-quantum key, but their copy of the key was wrapped the older way.
         updatedAt: { type: string, format: date-time }
     UploadFileRequest:
       type: object
@@ -928,6 +979,14 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/B64' }
             - { type: 'null' }
+        pqPublicKey:
+          description: The nominee's post-quantum (X-Wing) public key, when their account has one.
+          oneOf:
+            - { $ref: '#/components/schemas/B64' }
+            - { type: 'null' }
+        needsKeyRefresh:
+          type: boolean
+          description: The nominee now has a post-quantum key but holds layer keys wrapped the older way. The Keeper's device re-wraps them.
         createdAt: { type: string, format: date-time }
     Nomination:
       type: object
@@ -982,6 +1041,10 @@ components:
       properties:
         userId: { $ref: '#/components/schemas/Id' }
         publicKey: { $ref: '#/components/schemas/B64' }
+        pqPublicKey:
+          oneOf:
+            - { $ref: '#/components/schemas/B64' }
+            - { type: 'null' }
         relation:
           type: string
           enum: [my-nominee, my-keeper]

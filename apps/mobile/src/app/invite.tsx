@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import type { Layer } from '@familyvault/crypto';
-import { Banner, Button, Card, ErrorText, Field, Header, Icon, Screen, T } from '../components/ui';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, LockNote, Screen, T } from '../components/ui';
 import { formatDateTime } from '../lib/format';
 import { LAYER_LABELS } from '../lib/model';
 import { inviteMessage } from '../lib/invite-message';
@@ -79,6 +79,7 @@ export default function Invite() {
       <Card style={{ gap: space.lg }}>
         <Field label="Their name" value={name} onChangeText={setName} placeholder="Priya" autoCapitalize="words" />
         <Field label="Who they are to you" value={relation} onChangeText={setRelation} placeholder="Wife" autoCapitalize="sentences" />
+        <LockNote text="Their name is locked on this phone too. We never see it." />
       </Card>
       <View style={{ gap: space.md }}>
         <T variant="section">What they can see after an emergency</T>

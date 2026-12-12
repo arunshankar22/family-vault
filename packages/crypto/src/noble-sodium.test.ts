@@ -45,13 +45,16 @@ describe('noble fallback is byte-compatible with libsodium', () => {
     const keeperVc = new VaultCrypto(native);
     const nomineeVc = new VaultCrypto(noble);
     const nominee = nomineeVc.createAccountKeys('nominee family passphrase', FAST);
-    expect(keeperVc.unlockWithPassphrase('nominee family passphrase', nominee.bundle)).toEqual(nominee.privateKey);
+    expect(keeperVc.unlockWithPassphrase('nominee family passphrase', nominee.bundle).pqSeed).toEqual(nominee.pqSeed);
 
     const layerKey = keeperVc.generateLayerKey();
     const ctx = { vaultId: 'v', itemId: 'i', layer: 1 as const };
     const item = keeperVc.encryptItem({ title: 'NRMA Home' }, layerKey, ctx);
-    const wrapped = keeperVc.wrapKeyForRecipient(layerKey, nominee.bundle.publicKey);
-    const opened = nomineeVc.unwrapKeyFromSender(wrapped, nominee.publicKey, nominee.privateKey);
-    expect(nomineeVc.decryptItem(item, opened, ctx)).toEqual({ title: 'NRMA Home' });
+    // Post-quantum hybrid wrap, and the classic one for version 1 accounts.
+    for (const to of [keeperVc.recipientKeys(nominee.bundle), nominee.bundle.publicKey]) {
+      const wrapped = keeperVc.wrapKeyForRecipient(layerKey, to);
+      const opened = nomineeVc.unwrapKeyFromSender(wrapped, nominee);
+      expect(nomineeVc.decryptItem(item, opened, ctx)).toEqual({ title: 'NRMA Home' });
+    }
   });
 });

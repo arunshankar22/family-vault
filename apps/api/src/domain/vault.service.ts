@@ -89,6 +89,10 @@ export class VaultService {
     if (user.keys && user.keys.publicKey !== keys.publicKey) {
       throw new ConflictException('A different key is already registered for this account.');
     }
+    // A post-quantum key can be added to a version 1 account, but never removed or swapped.
+    if (user.keys?.pq && user.keys.pq.publicKey !== keys.pq?.publicKey) {
+      throw new ConflictException('The post-quantum key for this account cannot be removed or replaced.');
+    }
     await this.store.setUserKeys(userId, keys);
   }
 
@@ -125,6 +129,16 @@ export class VaultService {
       .map((g) => ({ vaultId: g.vaultId, layer: g.layer, wrappedKey: g.wrappedKey }));
   }
 
+  /** The owner re-wraps their own layer keys (for example after the post-quantum upgrade). */
+  async replaceOwnerKeyGrants(userId: string, vaultId: string, grants: WrappedLayerKey[]): Promise<void> {
+    await this.ownerAccess(userId, vaultId);
+    assertOneGrantPerLayer(grants, ALL_LAYERS);
+    await this.store.transaction(async (tx) => {
+      await tx.deleteKeyGrants(vaultId, userId);
+      await tx.putKeyGrants(grants.map((g) => ({ ...g, vaultId, recipientUserId: userId })));
+    });
+  }
+
   // ---------- items ----------
 
   async listItems(userId: string, vaultId: string): Promise<StoredItem[]> {
@@ -133,7 +147,17 @@ export class VaultService {
     const items = await this.store.listItems(vaultId, layers);
     if (access.role !== 'owner') return items.map((i) => toStoredItem(i));
     const shares = await this.store.listItemShares(vaultId);
-    return items.map((i) => toStoredItem(i, shares.filter((x) => x.itemId === i.id).map((x) => x.recipientUserId)));
+    const pqUsers = new Set<string>();
+    for (const id of new Set(shares.map((x) => x.recipientUserId))) {
+      if ((await this.store.getUser(id))?.keys?.pq) pqUsers.add(id);
+    }
+    return items.map((i) => {
+      const mine = shares.filter((x) => x.itemId === i.id);
+      const stale = mine.some(
+        (x) => pqUsers.has(x.recipientUserId) && [x.wrappedItemKey, ...x.fileKeys.map((f) => f.wrappedKey)].some((w) => !isPostQuantumWrap(w)),
+      );
+      return { ...toStoredItem(i, mine.map((x) => x.recipientUserId)), sharesNeedRefresh: stale };
+    });
   }
 
   async putItem(userId: string, vaultId: string, itemId: string, body: PutItemRequest): Promise<StoredItem> {
@@ -382,14 +406,14 @@ export class VaultService {
       for (const n of await this.store.listNominees(v.id)) {
         if (!n.userId || n.status === 'invited') continue;
         const u = await this.store.getUser(n.userId);
-        if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, relation: 'my-nominee', vaultId: v.id, nomineeId: n.id });
+        if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, pqPublicKey: u.keys.pq?.publicKey ?? null, relation: 'my-nominee', vaultId: v.id, nomineeId: n.id });
       }
     }
     for (const n of await this.store.listNominationsForUser(userId)) {
       if (n.status === 'invited') continue;
       const v = await this.store.getVault(n.vaultId);
       const u = v && (await this.store.getUser(v.ownerId));
-      if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, relation: 'my-keeper', vaultId: n.vaultId, nomineeId: n.id });
+      if (u?.keys) out.push({ userId: u.id, publicKey: u.keys.publicKey, pqPublicKey: u.keys.pq?.publicKey ?? null, relation: 'my-keeper', vaultId: n.vaultId, nomineeId: n.id });
     }
     return out;
   }
@@ -548,6 +572,8 @@ export class VaultService {
 
   private async toNominee(n: NomineeRecord, store: Store = this.store): Promise<Nominee> {
     const user = n.userId ? await store.getUser(n.userId) : null;
+    const pqPublicKey = user?.keys?.pq?.publicKey ?? null;
+    const grants = pqPublicKey && n.status === 'ready' ? await store.listKeyGrants(n.vaultId, n.userId!) : [];
     return {
       id: n.id,
       vaultId: n.vaultId,
@@ -555,6 +581,8 @@ export class VaultService {
       layers: n.layers,
       encryptedLabel: n.encryptedLabel,
       publicKey: user?.keys?.publicKey ?? null,
+      pqPublicKey,
+      needsKeyRefresh: grants.some((g) => !isPostQuantumWrap(g.wrappedKey)),
       createdAt: n.createdAt.toISOString(),
     };
   }
@@ -593,6 +621,13 @@ function assertOneGrantPerLayer(grants: WrappedLayerKey[], expected: Layer[]) {
     throw new ConflictException(`Send exactly one key for each of layers ${want.join(', ')}.`);
   }
 }
+
+/**
+ * Post-quantum hybrid wraps start with the bytes "FVQ" + version (base64url "RlZR")
+ * and carry a 1120-byte X-Wing ciphertext. The format is not secret; the server only
+ * uses it to tell a Keeper's device which wrapped keys are still the older kind.
+ */
+export const isPostQuantumWrap = (wrapped: string) => wrapped.startsWith('RlZR') && wrapped.length > 1500;
 
 const hashCode = (code: string) => createHash('sha256').update(code).digest('hex');
 

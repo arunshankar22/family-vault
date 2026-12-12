@@ -1,22 +1,20 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { View } from 'react-native';
 import { MIN_PASSPHRASE_LENGTH } from '@familyvault/crypto';
 import { Brand } from '../components/brand';
+import { RecoveryKit } from '../components/recovery-kit';
 import { Banner, Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
 import { useSession } from '../lib/session';
-import { useTheme } from '../theme/theme';
-import { fonts, space } from '../theme/tokens';
+import { space } from '../theme/tokens';
 
 /** Create the account's keys on this phone, then show the printable recovery kit once. */
 export default function Setup() {
   const { createKeys, enableBiometrics, busy, displayName } = useSession();
-  const { colors } = useTheme();
   const [pass, setPass] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
   const create = async () => {
     setError(null);
@@ -35,42 +33,12 @@ export default function Setup() {
 
   if (recoveryKey) {
     return (
-      <Screen>
-        <Brand />
-        <T variant="display" accessibilityRole="header">
-          Your recovery kit
-        </T>
-        <T variant="bodyLarge" muted>
-          If you forget your passphrase, this key is the only way back in. We can&apos;t reset it for you, because we
-          can&apos;t read your vault. Print it or write it down, and keep it with your will.
-        </T>
-        <Card style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
-          <T variant="label" color={colors.onBrandGold}>
-            Recovery key for {displayName || 'your vault'}
-          </T>
-          <T
-            variant="bodyLarge"
-            color={colors.onBrandGold}
-            style={{ fontFamily: fonts.bodySemiBold, letterSpacing: 1, fontVariant: ['tabular-nums'] }}
-            accessibilityRole="text"
-          >
-            {recoveryKey}
-          </T>
-        </Card>
-        <Button
-          label="Save or print a copy"
-          variant="secondary"
-          icon="print"
-          onPress={() => Share.share({ message: `FamilyVault recovery key\n\n${recoveryKey}\n\nKeep this somewhere safe and offline.` })}
-        />
-        <Button
-          label={saved ? 'I have saved it' : 'Tap once you have saved it'}
-          variant={saved ? 'primary' : 'secondary'}
-          icon={saved ? 'check' : undefined}
-          onPress={() => setSaved(true)}
-        />
-        <Button label="Continue" icon="arrow-forward" onPress={finish} disabled={!saved} />
-      </Screen>
+      <RecoveryKit
+        recoveryKey={recoveryKey}
+        name={displayName}
+        intro="If you forget your passphrase, this key is the only way back in. We can't reset it for you, because we can't read your vault. Print it or write it down, and keep it with your will."
+        onContinue={finish}
+      />
     );
   }
 

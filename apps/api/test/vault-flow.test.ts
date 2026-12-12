@@ -5,7 +5,7 @@ import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import sodiumLib from 'libsodium-wrappers-sumo';
-import { VaultCrypto, fromBase64 as vc_fromB64, type AccountKeys, type Layer, type Sodium } from '@familyvault/crypto';
+import { VaultCrypto, isPostQuantumWrap, type AccountKeyBundle, type AccountKeys, type Layer, type RecipientKeys, type Sodium } from '@familyvault/crypto';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config.js';
 import { LogNotifier } from '../src/domain/notifier.js';
@@ -139,7 +139,7 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
         encryptedName: vc.encryptItem({ name: 'Shankar family' }, layerKeys.get(1)!, { vaultId: 'name', itemId: tempId, layer: 1 }),
         ownerGrants: [1, 2, 3].map((l) => ({
           layer: l,
-          wrappedKey: vc.wrapKeyForRecipient(layerKeys.get(l as Layer)!, keeper.bundle.publicKey),
+          wrappedKey: vc.wrapKeyForRecipient(layerKeys.get(l as Layer)!, vc.recipientKeys(keeper.bundle)),
         })),
       })
       .expect(201);
@@ -174,8 +174,9 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     await api(nomineeT).post(`/v1/invites/${inv.body.inviteCode}/accept`).expect(409);
 
     const list = await api(keeperT).get(`/v1/vaults/${vaultId}/nominees`).expect(200);
-    const pk = list.body[0].publicKey;
-    expect(pk).toBe(nominee.bundle.publicKey);
+    const pk: RecipientKeys = { publicKey: list.body[0].publicKey, pqPublicKey: list.body[0].pqPublicKey };
+    expect(pk).toEqual(vc.recipientKeys(nominee.bundle));
+    expect(list.body[0].needsKeyRefresh).toBe(false);
 
     // Sending layer 3 to a nominee only allowed 1 and 2 is refused.
     const wrap = (l: Layer) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(layerKeys.get(l)!, pk) });
@@ -192,7 +193,7 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     expect(grants.map((g: any) => g.layer)).toEqual([1]);
     const items = (await api(nomineeT).get(`/v1/vaults/${vaultId}/items`).expect(200)).body;
     expect(items.map((i: any) => i.id)).toEqual([item1]);
-    const layer1 = vc.unwrapKeyFromSender(grants[0].wrappedKey, nominee.publicKey, nominee.privateKey);
+    const layer1 = vc.unwrapKeyFromSender(grants[0].wrappedKey, nominee);
     expect(vc.decryptItem<any>(items[0].item, layer1, { vaultId, itemId: item1, layer: 1 }).title).toBe('NRMA Home');
     await api(nomineeT).put(`/v1/vaults/${vaultId}/items/${randomUUID()}`).send({
       layer: 1,
@@ -231,7 +232,7 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     await api(nomineeT).get(`/v1/admin/emergency-requests/${r.body.id}/proof`).expect(403);
     const proof = (await api(adminT).get(`/v1/admin/emergency-requests/${r.body.id}/proof`).expect(200)).body;
     expect(
-      vc.decryptProof(proof, vc_fromB64(team.publicKey), vc_fromB64(team.privateKey), proofId),
+      vc.decryptProof(proof, team, proofId),
     ).toEqual(proofBytes);
     expect(new Date(r.body.waitUntil).getTime() - now.getTime()).toBe(72 * 3_600_000);
     await api(nomineeT).post(`/v1/vaults/${vaultId}/emergency-requests`).send({ reason: 'death' }).expect(409);
@@ -250,7 +251,7 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     const items = (await api(nomineeT).get(`/v1/vaults/${vaultId}/items`).expect(200)).body;
     expect(items.map((i: any) => i.id)).toEqual([item1]); // layer 3 stays hidden
 
-    const layer1 = vc.unwrapKeyFromSender(grants[0].wrappedKey, nominee.publicKey, nominee.privateKey);
+    const layer1 = vc.unwrapKeyFromSender(grants[0].wrappedKey, nominee);
     const plain = vc.decryptItem<any>(items[0].item, layer1, { vaultId, itemId: item1, layer: 1 });
     expect(plain.title).toBe('NRMA Home');
 
@@ -304,7 +305,7 @@ describe(`Two-way sharing and outside-family links (${DB_URL ? 'postgres' : 'mem
       .post('/v1/vaults')
       .send({
         encryptedName: vc.encryptItem({ name }, keys.get(1)!, { vaultId: 'vault', itemId: 'vault-name', layer: 1 }),
-        ownerGrants: [1, 2, 3].map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(keys.get(l as Layer)!, acc.bundle.publicKey) })),
+        ownerGrants: [1, 2, 3].map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(keys.get(l as Layer)!, vc.recipientKeys(acc.bundle)) })),
       })
       .expect(201);
     return { t, acc, vaultId: v.body.id as string };
@@ -338,30 +339,30 @@ describe(`Two-way sharing and outside-family links (${DB_URL ? 'postgres' : 'mem
 
     const keeperUserId = (await api(keeperT).get('/v1/me').expect(200)).body.userId;
     const strangerUserId = (await api(strangerT).get('/v1/me').expect(200)).body.userId;
-    const grant = (userId: string, pk: string) => ({
+    const grant = (userId: string, pk: RecipientKeys) => ({
       recipientUserId: userId,
       wrappedItemKey: vc.wrapKeyForRecipient(vc.openItemKey(item, nKeys.get(2)!, ctx), pk),
       fileKeys: [{ fileId, wrappedKey: vc.wrapKeyForRecipient(vc.openFileKey(file, nKeys.get(2)!, fctx), pk) }],
     });
     // Only linked people, and every attached file needs a key.
-    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`).send({ shares: [grant(strangerUserId, stranger.bundle.publicKey)] }).expect(403);
+    await api(nomineeT).put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`).send({ shares: [grant(strangerUserId, vc.recipientKeys(stranger.bundle))] }).expect(403);
     await api(nomineeT)
       .put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`)
-      .send({ shares: [{ ...grant(keeperUserId, keeper.bundle.publicKey), fileKeys: [] }] })
+      .send({ shares: [{ ...grant(keeperUserId, vc.recipientKeys(keeper.bundle)), fileKeys: [] }] })
       .expect(400);
     const shared = await api(nomineeT)
       .put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`)
-      .send({ shares: [grant(keeperUserId, keeper.bundle.publicKey)] })
+      .send({ shares: [grant(keeperUserId, vc.recipientKeys(keeper.bundle))] })
       .expect(200);
     expect(shared.body.sharedWith).toEqual([keeperUserId]);
     await api(keeperT).put(`/v1/vaults/${nomineeVault}/items/${itemId}/shares`).send({ shares: [] }).expect(404);
 
     const list = (await api(keeperT).get('/v1/shared-with-me').expect(200)).body;
     expect(list).toHaveLength(1);
-    const k = vc.unwrapKeyFromSender(list[0].wrappedItemKey, keeper.publicKey, keeper.privateKey);
+    const k = vc.unwrapKeyFromSender(list[0].wrappedItemKey, keeper);
     expect(vc.decryptItemWithKey<any>(list[0].item.item, k, ctx).title).toBe('My super login');
     const f = (await api(keeperT).get(`/v1/vaults/${nomineeVault}/shared-files/${fileId}`).expect(200)).body;
-    const fk = vc.unwrapKeyFromSender(list[0].fileKeys[0].wrappedKey, keeper.publicKey, keeper.privateKey);
+    const fk = vc.unwrapKeyFromSender(list[0].fileKeys[0].wrappedKey, keeper);
     expect(vc.decryptFileWithKey(f.file, fk, fctx)).toEqual(fileBytes);
 
     // The Keeper still cannot see the nominee's vault itself, and strangers get nothing.
@@ -417,5 +418,128 @@ describe(`Two-way sharing and outside-family links (${DB_URL ? 'postgres' : 'mem
     await api(keeperT).del(`/v1/vaults/${keeperVault}/nominees/${nominees[0].id}`).expect(204);
     expect((await api(keeperT).get('/v1/contacts').expect(200)).body).toEqual([]);
     expect((await api(nomineeT).get('/v1/contacts').expect(200)).body).toEqual([]);
+  });
+});
+
+describe(`post-quantum upgrade of an early test account (${DB_URL ? 'postgres' : 'memory'})`, () => {
+  const PASS = 'an early tester passphrase';
+  let keeperT: string, oldT: string;
+  let keeper: AccountKeys;
+  let old: { bundle: AccountKeyBundle; publicKey: Uint8Array; privateKey: Uint8Array; pqSeed: null };
+  let keeperVault: string, oldVault: string, nomineeId: string;
+  const kKeys = new Map<Layer, Uint8Array>();
+  const oKeys = new Map<Layer, Uint8Array>();
+  const itemId = randomUUID();
+
+  it('an early (version 1) account is a nominee and gets the older kind of wrapped keys', async () => {
+    keeperT = await token('pq-keeper');
+    keeper = vc.createAccountKeys('pq keeper passphrase', FAST);
+    await api(keeperT).put('/v1/me/keys').send(keeper.bundle).expect(204);
+    for (const l of [1, 2, 3] as Layer[]) kKeys.set(l, vc.generateLayerKey());
+    keeperVault = (
+      await api(keeperT)
+        .post('/v1/vaults')
+        .send({
+          encryptedName: vc.encryptItem({ name: 'k' }, kKeys.get(1)!, { vaultId: 'vault', itemId: 'vault-name', layer: 1 }),
+          ownerGrants: [1, 2, 3].map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(kKeys.get(l as Layer)!, vc.recipientKeys(keeper.bundle)) })),
+        })
+        .expect(201)
+    ).body.id;
+
+    oldT = await token('pq-early');
+    const made = vc.createAccountKeys(PASS, FAST);
+    const { pq: _pq, ...v1 } = made.bundle;
+    old = { bundle: { ...v1, version: 1 }, publicKey: made.publicKey, privateKey: made.privateKey, pqSeed: null };
+    await api(oldT).put('/v1/me/keys').send(old.bundle).expect(204);
+    // Their own vault, with layer keys wrapped the older way.
+    for (const l of [1, 2, 3] as Layer[]) oKeys.set(l, vc.generateLayerKey());
+    oldVault = (
+      await api(oldT)
+        .post('/v1/vaults')
+        .send({
+          encryptedName: vc.encryptItem({ name: 'o' }, oKeys.get(1)!, { vaultId: 'vault', itemId: 'vault-name', layer: 1 }),
+          ownerGrants: [1, 2, 3].map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(oKeys.get(l as Layer)!, vc.recipientKeys(old.bundle)) })),
+        })
+        .expect(201)
+    ).body.id;
+
+    const label = vc.encryptItem({ name: 'E' }, kKeys.get(1)!, { vaultId: keeperVault, itemId: 'label', layer: 1 });
+    const inv = await api(keeperT).post(`/v1/vaults/${keeperVault}/nominees`).send({ layers: [1], encryptedLabel: label }).expect(201);
+    nomineeId = inv.body.nominee.id;
+    await api(oldT).post(`/v1/invites/${inv.body.inviteCode}/accept`).expect(200);
+    const n = (await api(keeperT).get(`/v1/vaults/${keeperVault}/nominees`).expect(200)).body[0];
+    expect(n.pqPublicKey).toBeNull();
+    const wrapped = vc.wrapKeyForRecipient(kKeys.get(1)!, { publicKey: n.publicKey, pqPublicKey: n.pqPublicKey });
+    expect(isPostQuantumWrap(wrapped)).toBe(false);
+    await api(keeperT).put(`/v1/vaults/${keeperVault}/nominees/${nomineeId}/grants`).send({ grants: [{ layer: 1, wrappedKey: wrapped }] }).expect(200);
+
+    // The Keeper shares a record with them, also the older way.
+    const ctx = { vaultId: keeperVault, itemId, layer: 2 as Layer };
+    const item = vc.encryptItem({ title: 'Super login' }, kKeys.get(2)!, ctx);
+    const oldUserId = (await api(oldT).get('/v1/me').expect(200)).body.userId;
+    await api(keeperT)
+      .put(`/v1/vaults/${keeperVault}/items/${itemId}`)
+      .send({
+        layer: 2,
+        item,
+        shares: [{ recipientUserId: oldUserId, wrappedItemKey: vc.wrapKeyForRecipient(vc.openItemKey(item, kKeys.get(2)!, ctx), old.bundle.publicKey), fileKeys: [] }],
+      })
+      .expect(200);
+    const items = (await api(keeperT).get(`/v1/vaults/${keeperVault}/items`).expect(200)).body;
+    expect(items[0].sharesNeedRefresh).toBe(false);
+  });
+
+  it('the server takes the upgraded bundle, but refuses removing or swapping the post-quantum key', async () => {
+    const unlocked = vc.unlockWithPassphrase(PASS, old.bundle);
+    const up = vc.upgradeToPostQuantum(unlocked, old.bundle, PASS);
+    await api(oldT).put('/v1/me/keys').send(up.bundle).expect(204);
+    await api(oldT).put('/v1/me/keys').send(old.bundle).expect(409);
+    const other = vc.createAccountKeys('some other passphrase', FAST);
+    await api(oldT).put('/v1/me/keys').send({ ...up.bundle, pq: other.bundle.pq }).expect(409);
+    old = { ...old, bundle: up.bundle };
+    (old as any).pqSeed = up.pqSeed;
+  });
+
+  it('the Keeper sees which keys to re-wrap, and re-wraps them with the hybrid', async () => {
+    let n = (await api(keeperT).get(`/v1/vaults/${keeperVault}/nominees`).expect(200)).body[0];
+    expect(n).toMatchObject({ needsKeyRefresh: true, pqPublicKey: old.bundle.pq!.publicKey });
+    const to: RecipientKeys = { publicKey: n.publicKey, pqPublicKey: n.pqPublicKey };
+    await api(keeperT)
+      .put(`/v1/vaults/${keeperVault}/nominees/${nomineeId}/grants`)
+      .send({ grants: [{ layer: 1, wrappedKey: vc.wrapKeyForRecipient(kKeys.get(1)!, to) }] })
+      .expect(200);
+    n = (await api(keeperT).get(`/v1/vaults/${keeperVault}/nominees`).expect(200)).body[0];
+    expect(n.needsKeyRefresh).toBe(false);
+    const g = (await api(oldT).get(`/v1/vaults/${keeperVault}/key-grants`).expect(200)).body[0];
+    expect(isPostQuantumWrap(g.wrappedKey)).toBe(true);
+    expect(vc.unwrapKeyFromSender(g.wrappedKey, old as any)).toEqual(kKeys.get(1));
+
+    // Record shares too.
+    let items = (await api(keeperT).get(`/v1/vaults/${keeperVault}/items`).expect(200)).body;
+    expect(items[0].sharesNeedRefresh).toBe(true);
+    const ctx = { vaultId: keeperVault, itemId, layer: 2 as Layer };
+    const key = vc.openItemKey(items[0].item, kKeys.get(2)!, ctx);
+    await api(keeperT)
+      .put(`/v1/vaults/${keeperVault}/items/${itemId}/shares`)
+      .send({ shares: [{ recipientUserId: items[0].sharedWith[0], wrappedItemKey: vc.wrapKeyForRecipient(key, to), fileKeys: [] }] })
+      .expect(200);
+    items = (await api(keeperT).get(`/v1/vaults/${keeperVault}/items`).expect(200)).body;
+    expect(items[0].sharesNeedRefresh).toBe(false);
+  });
+
+  it('the upgraded account re-wraps its own layer keys', async () => {
+    const send = (layers: Layer[]) =>
+      api(oldT)
+        .put(`/v1/vaults/${oldVault}/key-grants`)
+        .send({ grants: layers.map((l) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(oKeys.get(l)!, vc.recipientKeys(old.bundle)) })) });
+    await send([1, 2]).expect(409);
+    await api(keeperT).put(`/v1/vaults/${oldVault}/key-grants`).send({ grants: [] }).expect(404);
+    await send([1, 2, 3]).expect(204);
+    const grants = (await api(oldT).get(`/v1/vaults/${oldVault}/key-grants`).expect(200)).body;
+    expect(grants).toHaveLength(3);
+    for (const g of grants) {
+      expect(isPostQuantumWrap(g.wrappedKey)).toBe(true);
+      expect(vc.unwrapKeyFromSender(g.wrappedKey, old as any)).toEqual(oKeys.get(g.layer));
+    }
   });
 });

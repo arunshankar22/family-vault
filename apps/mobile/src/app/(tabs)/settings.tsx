@@ -27,6 +27,15 @@ export default function Settings() {
 
       <ListGroup>
         <ListRow
+          icon="verified-user"
+          title="How we protect you"
+          subtitle="Only you and the people you choose can open your vault"
+          onPress={() => router.push('/protection')}
+        />
+      </ListGroup>
+
+      <ListGroup>
+        <ListRow
           icon="folder-shared"
           title="Your vaults"
           subtitle={

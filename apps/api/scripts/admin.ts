@@ -64,7 +64,7 @@ async function main() {
     const res = await fetch(`${API}/v1/admin/emergency-requests/${id}/proof`, { headers });
     if (!res.ok) throw new Error(`No proof for that request (${res.status}).`);
     const proof = (await res.json()) as { id: string; sealedKey: string; content: { nonce: string; ciphertext: string } };
-    const plain = (await crypto()).decryptProof(proof, fromBase64(pub), fromBase64(priv), proof.id);
+    const plain = (await crypto()).decryptProof(proof, { publicKey: pub, privateKey: priv }, proof.id);
     const doc = JSON.parse(utf8.decode(plain)) as { name: string; mime: string; data: string };
     const out = `proof-${id.slice(0, 8)}-${doc.name.replace(/[^\w.-]+/g, '_')}`;
     writeFileSync(out, fromBase64(doc.data));

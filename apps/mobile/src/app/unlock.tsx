@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Brand } from '../components/brand';
-import { Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
+import { Button, Card, ErrorText, Field, LockNote, Screen, T } from '../components/ui';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
@@ -49,6 +49,7 @@ export default function Unlock() {
       ) : null}
       <Card style={{ gap: space.lg }}>
         <Field label="Passphrase" value={pass} onChangeText={setPass} secureTextEntry autoComplete="current-password" onSubmitEditing={go} />
+        <LockNote text="Your passphrase never leaves this phone. We can't see it, so we can't reset it." />
         <ErrorText error={error} />
         <Button
           label="Unlock"

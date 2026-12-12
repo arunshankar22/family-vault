@@ -17,11 +17,11 @@ import { ThemeProvider, useTheme } from '../theme/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start'];
+const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start', 'new-recovery-kit'];
 
 /** Sends the user to the screen that matches where they are: signed out, setting up, locked or in the vault. */
 function Gate() {
-  const { status, vault, lock } = useSession();
+  const { status, vault, lock, newRecoveryKey } = useSession();
   const segments = useSegments();
   const { colors, dark } = useTheme();
   const here = segments[0] ?? '';
@@ -29,15 +29,16 @@ function Gate() {
   useEffect(() => {
     if (status === 'loading') return;
     SplashScreen.hideAsync();
-    const go = (to: '/welcome' | '/setup' | '/unlock' | '/start' | '/home') => {
+    const go = (to: '/welcome' | '/setup' | '/unlock' | '/start' | '/home' | '/new-recovery-kit') => {
       if (`/${here}` !== to) router.replace(to);
     };
-    if (status === 'signedOut') go('/welcome');
+    if (status === 'ready' && newRecoveryKey) go('/new-recovery-kit');
+    else if (status === 'signedOut') go('/welcome');
     else if (status === 'needsKeys') here !== 'setup' && go('/setup');
     else if (status === 'locked') here !== 'recover' && go('/unlock');
     else if (status === 'ready' && !vault) here !== 'setup' && go('/start');
     else if (status === 'ready' && vault && AUTH_SCREENS.includes(here) && here !== 'setup') go('/home');
-  }, [status, vault, here]);
+  }, [status, vault, here, newRecoveryKey]);
 
   // Lock when the app goes to the background; keys never persist in memory unattended.
   useEffect(() => {

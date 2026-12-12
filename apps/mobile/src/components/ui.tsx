@@ -345,6 +345,19 @@ export function Banner({ text, tone = 'muted', icon = 'info-outline' }: { text: 
   );
 }
 
+/** A small lock line under a sensitive field: what happens to it, in plain words. */
+export function LockNote({ text = 'Locked on this phone before it is saved. Only you and the people you choose can open it.' }: { text?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }} accessibilityRole="text">
+      <Icon name="lock" size={14} color={colors.brandPrimary} />
+      <T variant="caption" color={colors.inkSecondary} style={{ flex: 1 }}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
 export function ErrorText({ error }: { error: string | null }) {
   const { colors } = useTheme();
   if (!error) return null;
