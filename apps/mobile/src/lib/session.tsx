@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { EmergencyRequest, Me, Nominee, StoredItem } from '@familyvault/contract';
 import { fromBase64, toBase64, type AccountKeyBundle, type Layer, type VaultCrypto } from '@familyvault/crypto';
 import { ApiClient, devSignIn } from './api';
-import { getCrypto } from './crypto';
+import { getCrypto, kdfForThisDevice } from './crypto';
 import type { Attachment, Entry, EntryContent } from './model';
 import { newId } from './ids';
 
@@ -245,7 +245,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (passphrase: string) =>
       withBusy(async () => {
         const vc = await getCrypto();
-        const created = vc.createAccountKeys(passphrase);
+        const created = vc.createAccountKeys(passphrase, kdfForThisDevice);
         await api.putKeys(created.bundle);
         await becomeReady(created.privateKey, created.bundle);
         return created.recoveryKey;
@@ -272,7 +272,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const m = me ?? (await api.me());
         if (!m.keys) throw new Error('No keys set up for this account yet.');
         const privateKey = vc.unlockWithRecoveryKey(recoveryKey, m.keys);
-        const bundle = vc.changePassphrase(privateKey, m.keys, newPassphrase);
+        const bundle = vc.changePassphrase(privateKey, m.keys, newPassphrase, kdfForThisDevice);
         await api.putKeys(bundle);
         await becomeReady(privateKey, bundle);
       }),

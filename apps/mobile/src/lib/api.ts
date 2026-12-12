@@ -19,8 +19,19 @@ import type {
   WrappedLayerKey,
 } from '@familyvault/contract';
 
-export const API_URL: string =
-  process.env.EXPO_PUBLIC_API_URL ?? (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'http://localhost:3000';
+/**
+ * Where the API lives. Order: EXPO_PUBLIC_API_URL, then (in development) the same
+ * computer that serves the app bundle, so a phone on the same Wi-Fi finds the API
+ * on port 3000 without any setup, then app.json's extra.apiUrl.
+ */
+function resolveApiUrl(): string {
+  if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
+  const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (__DEV__ && devHost) return `http://${devHost}:3000`;
+  return (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'http://localhost:3000';
+}
+
+export const API_URL: string = resolveApiUrl();
 
 export class ApiError extends Error {
   constructor(

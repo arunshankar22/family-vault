@@ -8,6 +8,7 @@ import {
   fromRecoveryKey,
   toBase64,
   toRecoveryKey,
+  utf8,
   type Sodium,
 } from './index';
 
@@ -22,6 +23,12 @@ beforeAll(async () => {
 });
 
 describe('encoding', () => {
+  it('UTF-8 matches the platform encoder, including emoji and Tamil', () => {
+    const text = 'Amma’s note: நன்றி 🙏 é';
+    expect(utf8.encode(text)).toEqual(new Uint8Array(Buffer.from(text, 'utf8')));
+    expect(utf8.decode(utf8.encode(text))).toBe(text);
+  });
+
   it('round-trips base64url for every length', () => {
     for (let n = 0; n < 40; n++) {
       const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 37 + n) & 0xff);

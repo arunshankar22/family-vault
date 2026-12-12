@@ -47,7 +47,27 @@ cd apps/mobile
 npx expo run:ios                  # or: npx expo run:android
 ```
 
-The app uses native libsodium (`react-native-libsodium`), so it needs a **development build**. Expo Go will not work. To point the app at another API host (for example a real phone on your Wi-Fi), set `EXPO_PUBLIC_API_URL=http://<your-ip>:3000`.
+Development builds use native libsodium (`react-native-libsodium`). Expo Go uses the JavaScript fallback described above. To point the app at another API host (for example a real phone on your Wi-Fi), set `EXPO_PUBLIC_API_URL=http://<your-ip>:3000`.
+
+### Test on your phone with Expo Go (quickest)
+
+Install **Expo Go** from the App Store or Google Play. Your phone and computer must be on the same Wi-Fi.
+
+```bash
+# Terminal 1: the API (in-memory store, no Docker needed)
+npm install
+npm run build:packages
+cp apps/api/.env.example apps/api/.env
+npm run api:dev
+
+# Terminal 2: the app
+cd apps/mobile
+npx expo start
+```
+
+Scan the QR code with the iPhone Camera app, or from inside Expo Go on Android. The app finds the API automatically on your computer's port 3000. If the phone can't connect, allow Node through your computer's firewall, or set `EXPO_PUBLIC_API_URL=http://<your-computer-ip>:3000` before `npx expo start`. On a network that blocks devices from seeing each other, use `npx expo start --tunnel` (the API still needs to be reachable).
+
+In Expo Go the app uses a pure-JavaScript version of the encryption (`@noble` libraries). Tests check that it is byte-for-byte compatible with libsodium. Its passphrase step is lighter (Argon2id, 16 MB) because JavaScript is slower. Development and store builds use native libsodium. Face ID unlock does not work in Expo Go, so use your passphrase there.
 
 ### Try the full emergency flow
 
