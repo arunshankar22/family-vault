@@ -109,6 +109,15 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
 6. Automatic deploys: `fly tokens create deploy -x 999999h`, and save the whole output as the `FLY_API_TOKEN` secret in GitHub (repository Settings, Secrets and variables, Actions). Pushes to `main` or `prototype-v1` that touch the API then deploy by themselves.
 7. Try it from your phone: `npm run mobile:test-server`, open in Expo Go, and type the tester access code on the welcome screen.
 
+### Publish the app for testers (Expo Go, no laptop needed)
+
+The app is published with EAS Update to the `preview` channel, pointed at the hosted test server. Testers open one link in Expo Go.
+
+1. Create a free account at expo.dev, then on your Mac: `cd apps/mobile && npx eas-cli@latest login && npx eas-cli@latest init`. This adds the project id to `app.json`. Keep `runtimeVersion` as `{ "policy": "sdkVersion" }` (Expo Go needs it). Commit and push.
+2. First publish from your Mac: `EXPO_PUBLIC_API_URL=https://familyvault-test.fly.dev npx eas-cli@latest update --channel preview --environment preview --message "First tester build"`.
+3. Open in Expo Go: `exp://u.expo.dev/<project id>?channel-name=preview&runtime-version=exposdk:58.0.0`, or the QR code under the update on expo.dev (Preview button).
+4. Automatic publishing: create a token at expo.dev (Account settings, Access tokens) and save it as the `EXPO_TOKEN` GitHub secret. Every push that changes the app then publishes, and the run summary shows the Expo Go link.
+
 ## Tests
 
 ```bash

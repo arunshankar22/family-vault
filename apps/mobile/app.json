@@ -50,6 +50,14 @@
     },
     "extra": {
       "apiUrl": "https://familyvault-test.fly.dev"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

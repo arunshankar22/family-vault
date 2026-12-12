@@ -1,0 +1,60 @@
+name: Publish app for testers (EAS Update)
+
+# Publishes the app to the "preview" channel so testers open it in Expo Go,
+# pointed at the hosted test server. Needs the EXPO_TOKEN repository secret and
+# the Expo project id in apps/mobile/app.json (from `eas init`).
+on:
+  push:
+    branches: [main, prototype-v1]
+    paths: ['apps/mobile/**', 'packages/crypto/**', 'packages/contract/**', 'package-lock.json']
+  workflow_dispatch:
+
+concurrency: expo-update
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check setup
+        id: setup
+        run: |
+          PROJECT_ID=$(node -p "require('./apps/mobile/app.json').expo.extra?.eas?.projectId ?? ''")
+          if [ -z "$EXPO_TOKEN" ] || [ -z "$PROJECT_ID" ]; then
+            echo "::notice::Add the EXPO_TOKEN secret and run 'eas init' in apps/mobile to turn on tester updates."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "project_id=$PROJECT_ID" >> "$GITHUB_OUTPUT"
+          fi
+          POLICY=$(node -p "require('./apps/mobile/app.json').expo.runtimeVersion?.policy ?? ''")
+          if [ "$POLICY" != "sdkVersion" ]; then echo "::error::runtimeVersion must be { policy: sdkVersion } for Expo Go"; exit 1; fi
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.setup.outputs.ready == 'true'
+        run: npm ci
+      - uses: expo/expo-github-action@v8
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish update
+        if: steps.setup.outputs.ready == 'true'
+        working-directory: apps/mobile
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'Manual publish' }}
+        run: |
+          APP=$(grep -E "^app *=" ../../fly.toml | sed -E "s/.*'(.*)'.*/\1/")
+          export EXPO_PUBLIC_API_URL="https://$APP.fly.dev"
+          eas update --channel preview --environment preview --non-interactive --message "$(echo "$COMMIT_MESSAGE" | head -1 | cut -c1-200)"
+      - name: Link for testers
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          SDK=$(node -p "require('expo/package.json').version.split('.')[0]")
+          LINK="exp://u.expo.dev/${{ steps.setup.outputs.project_id }}?channel-name=preview&runtime-version=exposdk:${SDK}.0.0"
+          echo "Open in Expo Go: $LINK" | tee -a "$GITHUB_STEP_SUMMARY"
