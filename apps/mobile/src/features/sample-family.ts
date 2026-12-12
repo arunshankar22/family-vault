@@ -1,0 +1,124 @@
+import { useCallback } from 'react';
+import type { Layer } from '@familyvault/crypto';
+import { newId } from '../lib/ids';
+import type { EntryContent, RecordContent } from '../lib/model';
+import { useSession } from '../lib/session';
+import { summaryOf } from './selectors';
+
+/** Synthetic Australian family for demos. Every name, number and phone here is made up. */
+const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; transfer?: string[] }> = [
+  {
+    record: {
+      category: 'insurance',
+      title: 'NRMA Home & Contents',
+      provider: 'NRMA Insurance',
+      noteToFamily: 'Priya is already a joint policyholder. Paid yearly from the CommBank everyday account. Do not cancel while the house is occupied.',
+      fields: [
+        { label: 'Policy number', value: 'HOM-9921-4829', secret: true },
+        { label: 'Cover amount', value: '$920,000' },
+        { label: 'Renewal date', value: '14 Oct 2027' },
+      ],
+      contacts: [{ name: 'NRMA Claims', role: 'Insurer', phone: '132 132', why: 'Keep home and car cover active' }],
+    },
+    signIn: "NRMA sends a code to Dad's phone (0412 ••• 890), or use Priya's joint login.",
+    transfer: ['Call NRMA and say you are handling the estate', 'Send the death certificate', 'Ask to move the policy into Priya’s name'],
+  },
+  {
+    record: {
+      category: 'insurance',
+      title: 'Life cover through super',
+      provider: 'AustralianSuper',
+      fields: [{ label: 'Cover', value: 'Death and TPD, $650,000' }],
+      noteToFamily: 'Priya and the kids are the binding nominated beneficiaries.',
+    },
+    transfer: ['Call AustralianSuper on 1300 300 273', 'Ask for a death benefit claim pack', 'Send the certificate and will'],
+  },
+  {
+    record: {
+      category: 'banking',
+      title: 'Everyday and savings accounts',
+      provider: 'Commonwealth Bank',
+      fields: [
+        { label: 'BSB', value: '062-000' },
+        { label: 'Account', value: '1234 5678', secret: true },
+      ],
+      noteToFamily: 'Bills come out of the everyday account. The savings account has three months of expenses.',
+    },
+    signIn: 'NetBank login with a code to my phone. Priya is an authorised signatory on the savings account.',
+    transfer: ['Call the CommBank bereavement team on 13 22 21', 'Use their estate process rather than my login'],
+  },
+  {
+    record: { category: 'investments', title: 'Super', provider: 'AustralianSuper', fields: [{ label: 'Member number', value: '7654 3210', secret: true }] },
+  },
+  {
+    record: {
+      category: 'property',
+      title: 'Family home, Parramatta',
+      provider: 'Westpac (mortgage)',
+      fields: [{ label: 'Title reference', value: 'Folio 12/345678' }],
+      noteToFamily: 'The original title is with Sarah Chen. Mortgage protection insurance covers the loan.',
+    },
+  },
+  { record: { category: 'bills', title: 'Electricity and gas', provider: 'Origin Energy', fields: [{ label: 'Paid', value: 'Monthly, direct debit from CommBank' }] } },
+  { record: { category: 'bills', title: 'Afterpay', provider: 'Afterpay', fields: [], noteToFamily: 'Two small purchases left. Cancel after the last payment.' } },
+  {
+    record: {
+      category: 'overseas',
+      title: 'SBI savings account, Chennai',
+      provider: 'State Bank of India',
+      fields: [{ label: 'Branch', value: 'T. Nagar' }],
+      contacts: [{ name: 'Ravi Shankar', role: 'Brother in Chennai', phone: '+91 98400 00000', why: 'Can visit the branch in person' }],
+      noteToFamily: 'Amma is the nominee on this account.',
+    },
+  },
+  {
+    record: {
+      category: 'digital',
+      title: 'Main Google account',
+      provider: 'Google',
+      fields: [{ label: 'Legacy setting', value: 'Inactive Account Manager is set to Priya' }],
+    },
+  },
+  {
+    record: {
+      category: 'documents',
+      title: 'Will and power of attorney',
+      provider: 'Chen & Co Lawyers',
+      fields: [],
+      noteToFamily: 'Sarah holds the originals. Copies are in the blue folder in the study.',
+      contacts: [{ name: 'Sarah Chen', role: 'Family lawyer', phone: '02 9000 1234', why: 'Holds the original will' }],
+    },
+  },
+];
+
+export function useSampleFamily() {
+  const { saveEntry, refresh, entries } = useSession();
+  return useCallback(async () => {
+    const save = (c: EntryContent, layer: Layer, id?: string) => saveEntry(c, layer, id);
+    await save(
+      {
+        kind: 'summary',
+        callFirst: [
+          { name: 'Sarah Chen', role: 'Lawyer', phone: '02 9000 1234', why: 'Holds the original will and power of attorney' },
+          { name: 'NRMA Claims', role: 'Insurer', phone: '132 132', why: 'Keep home and car cover active' },
+          { name: 'Rajesh Patel', role: 'Accountant', phone: '02 9000 5678', why: 'Australian and India tax filings' },
+        ],
+        firstWeek: [
+          { title: 'Call Sarah Chen for the original will', detail: 'A digital copy is saved under Documents.' },
+          { title: "Keep Dad's mobile number active", detail: 'Banks send a text code to his phone.' },
+          { title: 'Call the CommBank bereavement team', detail: 'Use their estate route rather than his login.' },
+          { title: 'Tell AustralianSuper', detail: 'Life cover is paid through super.' },
+        ],
+      },
+      1,
+      summaryOf(entries)?.id,
+    );
+    for (const r of RECORDS) {
+      const id = newId();
+      await save({ kind: 'record', ...r.record }, 1, id);
+      if (r.signIn) await save({ kind: 'access', parentId: id, signIn: r.signIn }, 2);
+      if (r.transfer) await save({ kind: 'transfer', parentId: id, steps: r.transfer }, 3);
+    }
+    await refresh();
+  }, [entries, refresh, saveEntry]);
+}

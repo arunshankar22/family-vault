@@ -1,0 +1,143 @@
+import { router } from 'expo-router';
+import type { ComponentProps } from 'react';
+import { ScrollView, View } from 'react-native';
+import { Brand, SmallButton } from '../components/brand';
+import { Banner, Button, Card, Icon, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../components/ui';
+import { timeAgo } from '../lib/format';
+import { CATEGORIES } from '../lib/model';
+import { useSession } from '../lib/session';
+import { useTheme } from '../theme/theme';
+import { radius, space } from '../theme/tokens';
+import { categoryStats, summaryOf } from './selectors';
+
+/** Pricing idea from the requirements: the base plan covers the Keeper plus 2 nominees. */
+const INCLUDED_NOMINEES = 2;
+
+/** Keeper's vault: completeness, nominees, quick capture and the guided checklist. */
+export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'] }) {
+  const { vault, entries, nominees, displayName, requests } = useSession();
+  const { colors } = useTheme();
+  const stats = categoryStats(entries);
+  const done = stats.filter((s) => s.count > 0).length;
+  const summary = summaryOf(entries);
+  const essentialsDone = done + (summary ? 1 : 0);
+  const essentialsTotal = CATEGORIES.length + 1;
+  const pct = Math.round((essentialsDone / essentialsTotal) * 100);
+  const ready = nominees.filter((n) => n.status === 'ready');
+  const spotsLeft = Math.max(0, INCLUDED_NOMINEES - nominees.length);
+  const waiting = requests.filter((r) => r.status === 'waiting');
+
+  return (
+    <Screen refreshControl={refreshControl}>
+      <Brand
+        title={vault?.name ?? 'Your vault'}
+        subtitle={`Keeper mode · ${displayName}`}
+        right={<SmallButton label="Preview" onPress={() => router.push('/preview')} />}
+      />
+
+      {waiting.map((r) => (
+        <Card key={r.id} style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
+          <Pill label="Needs your attention" tone="gold" icon="notifications-active" />
+          <T variant="title" color={colors.onBrandGold}>
+            Someone has asked for emergency access
+          </T>
+          <T variant="body" color={colors.onBrandGold}>
+            If you are well and did not expect this, stop it now. Nothing is shared until the waiting period ends.
+          </T>
+          <Button label="Review request" onPress={() => router.push('/family')} />
+        </Card>
+      ))}
+
+      <View style={{ gap: space.md }}>
+        <T variant="display" accessibilityRole="header">
+          Your family vault
+        </T>
+        <Card style={{ gap: space.md }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <T variant="title">{pct}% complete</T>
+            <T variant="caption" muted>
+              {essentialsDone} of {essentialsTotal} essentials
+            </T>
+          </View>
+          <View
+            style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 100, now: pct }}
+          >
+            <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.brandPrimary }} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
+            <Icon name="lock-outline" size={16} />
+            <T variant="caption" muted style={{ flex: 1 }}>
+              End-to-end encrypted. Only you and your nominees hold keys.
+            </T>
+          </View>
+        </Card>
+      </View>
+
+      <Card style={{ gap: space.md }}>
+        <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
+          <Icon name="group-add" size={26} />
+          <View style={{ flex: 1, gap: space.xs }}>
+            <T variant="rowTitle">
+              {nominees.length === 0
+                ? 'No nominees yet'
+                : `${nominees.length} nominee${nominees.length > 1 ? 's' : ''} set · ${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left in your plan`}
+            </T>
+            {nominees.length > 0 ? (
+              <T variant="caption" muted>
+                {nominees.map((n) => (n.label ? `${n.label.name} (${n.label.relation})` : 'Nominee')).join(' and ')}
+                {ready.length < nominees.length ? ' · waiting for someone to accept' : ''}
+              </T>
+            ) : null}
+          </View>
+        </View>
+        {ready.length === 0 ? (
+          <Banner
+            tone="gold"
+            icon="warning-amber"
+            text="Without an invited nominee, nobody can open your vault. Add a family member while you are well."
+          />
+        ) : null}
+        <Button
+          label={nominees.length ? 'Invite backup nominee' : 'Invite a nominee'}
+          variant={nominees.length ? 'secondary' : 'primary'}
+          icon={nominees.length ? 'person-add' : 'arrow-forward'}
+          onPress={() => router.push('/invite')}
+        />
+      </Card>
+
+      <ListGroup>
+        <ListRow
+          icon="photo-camera"
+          title="Snap a policy or certificate"
+          subtitle="Encrypted on this phone before upload"
+          onPress={() => router.push({ pathname: '/edit', params: { camera: '1' } })}
+        />
+        <ListRow
+          icon="flag"
+          title="Emergency summary"
+          subtitle={summary ? `Who to call first and the first week · updated ${timeAgo(summary.updatedAt)}` : 'Start here: who to call first, and what to do in week one'}
+          onPress={() => router.push('/summary')}
+          right={summary ? undefined : <Pill label="Start" tone="gold" />}
+        />
+      </ListGroup>
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title="Guided checklist" trailing="One line is enough" />
+        <ListGroup>
+          {stats.map((s) => (
+            <ListRow
+              key={s.id}
+              icon={s.count ? 'check-circle' : 'radio-button-unchecked'}
+              iconColor={s.count ? colors.brandPrimary : colors.inkSecondary}
+              title={s.title}
+              subtitle={s.count ? `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}` : CATEGORIES.find((c) => c.id === s.id)!.example}
+              onPress={() => (s.count ? router.push(`/category/${s.id}`) : router.push({ pathname: '/edit', params: { category: s.id } }))}
+            />
+          ))}
+        </ListGroup>
+      </View>
+    </Screen>
+  );
+}

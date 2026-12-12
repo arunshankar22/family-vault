@@ -1,0 +1,43 @@
+import { router } from 'expo-router';
+import { View } from 'react-native';
+import { Card, ListGroup, ListRow, Screen, T } from '../../components/ui';
+import { CATEGORIES } from '../../lib/model';
+import { useSession } from '../../lib/session';
+import { space } from '../../theme/tokens';
+
+export default function Add() {
+  const { vault } = useSession();
+  if (vault?.role !== 'owner') {
+    return (
+      <Screen>
+        <T variant="display">Add</T>
+        <Card muted>
+          <T variant="body" muted>
+            Only the vault owner adds records.
+          </T>
+        </Card>
+      </Screen>
+    );
+  }
+  return (
+    <Screen>
+      <View style={{ gap: space.sm }}>
+        <T variant="display" accessibilityRole="header">
+          Add to your vault
+        </T>
+        <T variant="bodyLarge" muted>
+          One line is enough to start. You can add details later.
+        </T>
+      </View>
+      <ListGroup>
+        <ListRow icon="photo-camera" title="Snap a policy or certificate" onPress={() => router.push({ pathname: '/edit', params: { camera: '1' } })} />
+        <ListRow icon="flag" title="Emergency summary" subtitle="Who to call first" onPress={() => router.push('/summary')} />
+      </ListGroup>
+      <ListGroup>
+        {CATEGORIES.map((c) => (
+          <ListRow key={c.id} icon={c.icon} title={c.title} subtitle={c.example} onPress={() => router.push({ pathname: '/edit', params: { category: c.id } })} />
+        ))}
+      </ListGroup>
+    </Screen>
+  );
+}

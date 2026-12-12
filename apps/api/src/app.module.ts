@@ -1,0 +1,44 @@
+import 'reflect-metadata';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthGuard } from './auth/auth.js';
+import { CONFIG, type AppConfig } from './config.js';
+import { CLOCK, VaultService, type Clock } from './domain/vault.service.js';
+import { LogNotifier, NOTIFIER, type Notifier } from './domain/notifier.js';
+import { AccountController, AdminController, SharingController, VaultsController } from './http/controllers.js';
+import { DevTokenController } from './http/dev-token.controller.js';
+import { BLOB_STORAGE, type BlobStorage } from './store/blob-storage.js';
+import { STORE, type Store } from './store/store.js';
+
+export interface AppDeps {
+  config: AppConfig;
+  store: Store;
+  blobs: BlobStorage;
+  notifier?: Notifier;
+  clock?: Clock;
+}
+
+@Module({})
+export class AppModule {
+  static create(deps: AppDeps): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [
+        AccountController,
+        VaultsController,
+        SharingController,
+        AdminController,
+        ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),
+      ],
+      providers: [
+        { provide: CONFIG, useValue: deps.config },
+        { provide: STORE, useValue: deps.store },
+        { provide: BLOB_STORAGE, useValue: deps.blobs },
+        { provide: NOTIFIER, useValue: deps.notifier ?? new LogNotifier() },
+        { provide: CLOCK, useValue: deps.clock ?? (() => new Date()) },
+        VaultService,
+        { provide: APP_GUARD, useClass: AuthGuard },
+      ],
+    };
+  }
+}

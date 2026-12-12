@@ -1,0 +1,38 @@
+import { CATEGORIES, type CategoryId, type Entry, type RecordContent, type SummaryContent } from '../lib/model';
+
+export const records = (entries: Entry[]) =>
+  entries.filter((e): e is Entry<RecordContent> => e.content.kind === 'record');
+
+export const summaryOf = (entries: Entry[]) =>
+  entries.find((e): e is Entry<SummaryContent> => e.content.kind === 'summary') ?? null;
+
+export const linked = (entries: Entry[], parentId: string, kind: 'access' | 'transfer') =>
+  entries.find((e) => e.content.kind === kind && 'parentId' in e.content && e.content.parentId === parentId) ?? null;
+
+export interface CategoryStat {
+  id: CategoryId;
+  title: string;
+  icon: string;
+  count: number;
+  subtitle: string;
+  lastUpdated: string | null;
+}
+
+export function categoryStats(entries: Entry[]): CategoryStat[] {
+  const recs = records(entries);
+  return CATEGORIES.map((c) => {
+    const items = recs.filter((r) => r.content.category === c.id);
+    const providers = [...new Set(items.map((i) => i.content.provider || i.content.title))];
+    const last = items.map((i) => i.updatedAt).sort().at(-1) ?? null;
+    return {
+      id: c.id,
+      title: c.title,
+      icon: c.icon,
+      count: items.length,
+      subtitle: providers.slice(0, 2).join(' · ') + (providers.length > 2 ? ` +${providers.length - 2}` : ''),
+      lastUpdated: last,
+    };
+  });
+}
+
+export const lastUpdated = (entries: Entry[]) => entries.map((e) => e.updatedAt).sort().at(-1) ?? null;

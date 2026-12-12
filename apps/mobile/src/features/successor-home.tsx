@@ -1,0 +1,137 @@
+import { router } from 'expo-router';
+import type { ComponentProps } from 'react';
+import { Linking, ScrollView, View } from 'react-native';
+import { Brand, SmallButton } from '../components/brand';
+import { Button, Card, Icon, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../components/ui';
+import { timeAgo } from '../lib/format';
+import { useSession } from '../lib/session';
+import { useTheme } from '../theme/theme';
+import { space } from '../theme/tokens';
+import { categoryStats, lastUpdated, records, summaryOf } from './selectors';
+
+/**
+ * The Successor's home (3S Tech / AdElevate layout): greeting, record count,
+ * the "Start here" triage card, and a single-column, one-handed list of records.
+ * The Keeper sees the same screen through Preview.
+ */
+export function SuccessorHome({
+  refreshControl,
+  preview,
+}: {
+  refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'];
+  preview?: boolean;
+}) {
+  const { vault, entries, displayName } = useSession();
+  const { colors } = useTheme();
+  const stats = categoryStats(entries).filter((s) => s.count > 0);
+  const total = records(entries).length;
+  const summary = summaryOf(entries);
+  const firstCall = summary?.content.callFirst.find((c) => c.phone);
+  const updated = lastUpdated(entries);
+  const open = vault?.openLayers ?? [];
+  const missing = [2, 3].filter((l) => !open.includes(l as 2 | 3));
+
+  return (
+    <Screen refreshControl={refreshControl}>
+      <Brand
+        title={vault?.name ?? 'Family vault'}
+        subtitle={`Layer ${open.join(' & ')} · Verified on device`}
+        right={preview ? <SmallButton label="Keeper" onPress={() => router.back()} /> : undefined}
+      />
+
+      <View style={{ gap: space.md }}>
+        <T variant="display" accessibilityRole="header">
+          {preview ? 'This is what your family will see' : `Hi ${displayName}, here is what your family prepared`}
+        </T>
+        <View
+          style={{
+            backgroundColor: colors.surfaceMuted,
+            borderRadius: 12,
+            paddingHorizontal: space.lg,
+            paddingVertical: space.md,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: space.md,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flex: 1 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brandPrimary }} />
+            <T variant="label">
+              {total} record{total === 1 ? '' : 's'} ready · Layer {open.join(' & ')}
+            </T>
+          </View>
+          {updated ? (
+            <T variant="caption" muted>
+              Updated {timeAgo(updated)}
+            </T>
+          ) : null}
+        </View>
+      </View>
+
+      <Card style={{ gap: space.lg }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md }}>
+          <View style={{ flex: 1, gap: space.xs }}>
+            <T variant="eyebrow" color={colors.brandPrimary}>
+              Start here
+            </T>
+            <T variant="title">First-week guide and urgent calls</T>
+          </View>
+          <Pill label="Priority" tone="gold" />
+        </View>
+        <T variant="body" muted>
+          We&apos;re sorry you&apos;re going through this. Start with the calls below. Everything else can wait.
+        </T>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button label="Open guide" icon="arrow-forward" onPress={() => router.push('/start-here')} style={{ flex: 1 }} />
+          {firstCall ? (
+            <Button
+              label={`Call ${firstCall.role.toLowerCase() || firstCall.name.split(' ')[0]}`}
+              variant="secondary"
+              icon="call"
+              onPress={() => Linking.openURL(`tel:${firstCall.phone!.replace(/\s/g, '')}`)}
+              style={{ flex: 1 }}
+            />
+          ) : null}
+        </View>
+      </Card>
+
+      <View style={{ gap: 10 }}>
+        <SectionTitle title="Family records" trailing={`${stats.length} categor${stats.length === 1 ? 'y' : 'ies'}`} />
+        {stats.length ? (
+          <ListGroup>
+            {stats.map((s) => (
+              <ListRow
+                key={s.id}
+                icon={s.icon}
+                title={s.title}
+                subtitle={`${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}`}
+                onPress={() => router.push(`/category/${s.id}`)}
+              />
+            ))}
+          </ListGroup>
+        ) : (
+          <Card muted>
+            <T variant="body" muted>
+              No records yet.
+            </T>
+          </Card>
+        )}
+      </View>
+
+      {missing.length ? (
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Icon name="verified-user" size={26} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T variant="rowTitle">Need sign-in steps or transfer packs?</T>
+            <T variant="caption" muted>
+              {preview
+                ? `Layer ${missing.join(' & ')} stays hidden from nominees you did not choose for it.`
+                : `Layer ${missing.join(' & ')} was not shared with you. Ask the family lawyer if you need it.`}
+            </T>
+          </View>
+        </Card>
+      ) : null}
+    </Screen>
+  );
+}

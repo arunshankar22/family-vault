@@ -1,0 +1,45 @@
+{
+  "name": "@familyvault/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FamilyVault coordination API. Stores ciphertext, public keys and wrapped keys only.",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && cp src/store/schema.sql dist/store/schema.sql",
+    "start": "node dist/main.js",
+    "start:dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "admin": "tsx scripts/admin.ts"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.3",
+    "@swc/core": "^1.16.30",
+    "@types/express": "^5.0.6",
+    "@types/libsodium-wrappers-sumo": "^0.7.8",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "libsodium-wrappers-sumo": "^0.8.4",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "unplugin-swc": "^2.0.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "@familyvault/crypto": "0.1.0"
+  },
+  "dependencies": {
+    "@familyvault/contract": "0.1.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "yaml": "^2.9.1"
+  },
+  "type": "module"
+}

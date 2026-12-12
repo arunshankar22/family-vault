@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "FamilyVault",
+    "slug": "familyvault",
+    "version": "0.1.0",
+    "scheme": "familyvault",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.familyvault.prototype",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock your family vault with Face ID.",
+        "NSCameraUsageDescription": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+      }
+    },
+    "android": {
+      "package": "com.familyvault.prototype",
+      "adaptiveIcon": {
+        "backgroundColor": "#006B4F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock your family vault with Face ID."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "http://localhost:3000"
+    }
+  }
+}

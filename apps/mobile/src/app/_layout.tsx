@@ -1,0 +1,77 @@
+// Deep imports so only the six weights we use are bundled.
+import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
+import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
+import { Geist_700Bold } from '@expo-google-fonts/geist/700Bold';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { useFonts } from 'expo-font';
+import { Stack, router, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SessionProvider, useSession } from '../lib/session';
+import { ThemeProvider, useTheme } from '../theme/theme';
+
+SplashScreen.preventAutoHideAsync();
+
+const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start'];
+
+/** Sends the user to the screen that matches where they are: signed out, setting up, locked or in the vault. */
+function Gate() {
+  const { status, vault, lock } = useSession();
+  const segments = useSegments();
+  const { colors, dark } = useTheme();
+  const here = segments[0] ?? '';
+
+  useEffect(() => {
+    if (status === 'loading') return;
+    SplashScreen.hideAsync();
+    const go = (to: '/welcome' | '/setup' | '/unlock' | '/start' | '/home') => {
+      if (`/${here}` !== to) router.replace(to);
+    };
+    if (status === 'signedOut') go('/welcome');
+    else if (status === 'needsKeys') here !== 'setup' && go('/setup');
+    else if (status === 'locked') here !== 'recover' && go('/unlock');
+    else if (status === 'ready' && !vault) here !== 'setup' && go('/start');
+    else if (status === 'ready' && vault && AUTH_SCREENS.includes(here) && here !== 'setup') go('/home');
+  }, [status, vault, here]);
+
+  // Lock when the app goes to the background; keys never persist in memory unattended.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background' && status === 'ready') lock();
+    });
+    return () => sub.remove();
+  }, [status, lock]);
+
+  return (
+    <>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }} />
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [loaded] = useFonts({
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+  });
+  if (!loaded) return null;
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <SessionProvider>
+          <Gate />
+        </SessionProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

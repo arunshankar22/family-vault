@@ -1,0 +1,21 @@
+{
+  "name": "family-vault",
+  "private": true,
+  "version": "0.1.0",
+  "description": "End-to-end encrypted family vault (prototype, synthetic data only)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build -w @familyvault/contract -w @familyvault/crypto",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "api:dev": "npm run start:dev -w @familyvault/api",
+    "mobile": "npm run start -w @familyvault/mobile",
+    "db:up": "docker compose up -d postgres"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

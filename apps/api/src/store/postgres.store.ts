@@ -1,0 +1,259 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
+import type { AccountKeyBundle, Layer } from '@familyvault/contract';
+import type {
+  EmergencyRequestRecord,
+  FileRecord,
+  ItemRecord,
+  KeyGrantRecord,
+  NomineeRecord,
+  Store,
+  UserRecord,
+  Verification,
+  VaultRecord,
+} from './store.js';
+
+type Queryable = pg.Pool | pg.PoolClient;
+type Row = Record<string, any>;
+
+const SCHEMA_SQL = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
+
+/** PostgreSQL adapter (default). */
+export class PostgresStore implements Store {
+  constructor(
+    private readonly db: Queryable,
+    private readonly pool?: pg.Pool,
+  ) {}
+
+  static async connect(connectionString: string): Promise<PostgresStore> {
+    const pool = new pg.Pool({ connectionString, max: 10 });
+    await pool.query(SCHEMA_SQL);
+    return new PostgresStore(pool, pool);
+  }
+
+  async close(): Promise<void> {
+    await this.pool?.end();
+  }
+
+  async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
+    if (!this.pool) return fn(this); // already inside a transaction
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+      const result = await fn(new PostgresStore(client));
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async rows(sql: string, params: unknown[] = []): Promise<Row[]> {
+    return (await this.db.query(sql, params)).rows;
+  }
+
+  async findOrCreateUser(authSubject: string): Promise<UserRecord> {
+    const [row] = await this.rows(
+      `INSERT INTO users (id, auth_subject) VALUES ($1, $2)
+       ON CONFLICT (auth_subject) DO UPDATE SET auth_subject = EXCLUDED.auth_subject
+       RETURNING *`,
+      [randomUUID(), authSubject],
+    );
+    return toUser(row);
+  }
+  async getUser(id: string) {
+    const [row] = await this.rows('SELECT * FROM users WHERE id = $1', [id]);
+    return row ? toUser(row) : null;
+  }
+  async setUserKeys(id: string, keys: AccountKeyBundle) {
+    await this.rows('UPDATE users SET keys = $2 WHERE id = $1', [id, keys]);
+  }
+
+  async createVault(v: VaultRecord) {
+    await this.rows('INSERT INTO vaults (id, owner_id, encrypted_name, created_at) VALUES ($1, $2, $3, $4)', [
+      v.id,
+      v.ownerId,
+      v.encryptedName,
+      v.createdAt,
+    ]);
+  }
+  async getVault(id: string) {
+    const [row] = await this.rows('SELECT * FROM vaults WHERE id = $1', [id]);
+    return row ? toVault(row) : null;
+  }
+  async listVaultsByOwner(ownerId: string) {
+    return (await this.rows('SELECT * FROM vaults WHERE owner_id = $1 ORDER BY created_at', [ownerId])).map(toVault);
+  }
+
+  async putKeyGrants(grants: KeyGrantRecord[]) {
+    for (const g of grants) {
+      await this.rows(
+        `INSERT INTO key_grants (vault_id, layer, recipient_user_id, wrapped_key) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (vault_id, recipient_user_id, layer) DO UPDATE SET wrapped_key = EXCLUDED.wrapped_key`,
+        [g.vaultId, g.layer, g.recipientUserId, g.wrappedKey],
+      );
+    }
+  }
+  async listKeyGrants(vaultId: string, recipientUserId: string) {
+    const rows = await this.rows(
+      'SELECT * FROM key_grants WHERE vault_id = $1 AND recipient_user_id = $2 ORDER BY layer',
+      [vaultId, recipientUserId],
+    );
+    return rows.map((r) => ({
+      vaultId: r.vault_id,
+      layer: r.layer as Layer,
+      recipientUserId: r.recipient_user_id,
+      wrappedKey: r.wrapped_key,
+    }));
+  }
+  async deleteKeyGrants(vaultId: string, recipientUserId: string) {
+    await this.rows('DELETE FROM key_grants WHERE vault_id = $1 AND recipient_user_id = $2', [vaultId, recipientUserId]);
+  }
+
+  async putItem(i: ItemRecord) {
+    await this.rows(
+      `INSERT INTO items (vault_id, id, layer, item, file_ids, updated_at) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (vault_id, id) DO UPDATE
+       SET layer = EXCLUDED.layer, item = EXCLUDED.item, file_ids = EXCLUDED.file_ids, updated_at = EXCLUDED.updated_at`,
+      [i.vaultId, i.id, i.layer, i.item, i.fileIds, i.updatedAt],
+    );
+  }
+  async getItem(vaultId: string, id: string) {
+    const [row] = await this.rows('SELECT * FROM items WHERE vault_id = $1 AND id = $2', [vaultId, id]);
+    return row ? toItem(row) : null;
+  }
+  async listItems(vaultId: string, layers: Layer[]) {
+    if (layers.length === 0) return [];
+    const rows = await this.rows(
+      'SELECT * FROM items WHERE vault_id = $1 AND layer = ANY($2::smallint[]) ORDER BY updated_at',
+      [vaultId, layers],
+    );
+    return rows.map(toItem);
+  }
+  async deleteItem(vaultId: string, id: string) {
+    const res = await this.db.query('DELETE FROM items WHERE vault_id = $1 AND id = $2', [vaultId, id]);
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async putFile(f: FileRecord) {
+    await this.rows(
+      'INSERT INTO files (vault_id, id, layer, size_bytes, created_at) VALUES ($1, $2, $3, $4, $5)',
+      [f.vaultId, f.id, f.layer, f.sizeBytes, f.createdAt],
+    );
+  }
+  async getFile(vaultId: string, id: string) {
+    const [r] = await this.rows('SELECT * FROM files WHERE vault_id = $1 AND id = $2', [vaultId, id]);
+    return r
+      ? { id: r.id, vaultId: r.vault_id, layer: r.layer as Layer, sizeBytes: r.size_bytes, createdAt: r.created_at }
+      : null;
+  }
+
+  async createNominee(n: NomineeRecord) {
+    await this.rows(
+      `INSERT INTO nominees (id, vault_id, status, layers, encrypted_label, invite_code_hash, invite_expires_at, user_id, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [n.id, n.vaultId, n.status, n.layers, n.encryptedLabel, n.inviteCodeHash, n.inviteExpiresAt, n.userId, n.createdAt],
+    );
+  }
+  async getNominee(vaultId: string, id: string) {
+    const [r] = await this.rows('SELECT * FROM nominees WHERE vault_id = $1 AND id = $2', [vaultId, id]);
+    return r ? toNominee(r) : null;
+  }
+  async findNomineeByInviteHash(hash: string) {
+    const [r] = await this.rows('SELECT * FROM nominees WHERE invite_code_hash = $1', [hash]);
+    return r ? toNominee(r) : null;
+  }
+  async findNomineeByUser(vaultId: string, userId: string) {
+    const [r] = await this.rows('SELECT * FROM nominees WHERE vault_id = $1 AND user_id = $2', [vaultId, userId]);
+    return r ? toNominee(r) : null;
+  }
+  async listNominees(vaultId: string) {
+    return (await this.rows('SELECT * FROM nominees WHERE vault_id = $1 ORDER BY created_at', [vaultId])).map(toNominee);
+  }
+  async listNominationsForUser(userId: string) {
+    return (await this.rows('SELECT * FROM nominees WHERE user_id = $1 ORDER BY created_at', [userId])).map(toNominee);
+  }
+  async updateNominee(n: NomineeRecord) {
+    await this.rows('UPDATE nominees SET status = $2, layers = $3, user_id = $4 WHERE id = $1', [
+      n.id,
+      n.status,
+      n.layers,
+      n.userId,
+    ]);
+  }
+  async deleteNominee(vaultId: string, id: string) {
+    await this.rows('DELETE FROM nominees WHERE vault_id = $1 AND id = $2', [vaultId, id]);
+  }
+
+  async createEmergencyRequest(r: EmergencyRequestRecord) {
+    await this.rows(
+      `INSERT INTO emergency_requests
+         (id, vault_id, nominee_id, reason, proof_file_id, verification, verified_at, created_at, wait_until, cancelled_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [r.id, r.vaultId, r.nomineeId, r.reason, r.proofFileId, r.verification, r.verifiedAt, r.createdAt, r.waitUntil, r.cancelledAt],
+    );
+  }
+  async getEmergencyRequest(id: string) {
+    const [r] = await this.rows('SELECT * FROM emergency_requests WHERE id = $1', [id]);
+    return r ? toRequest(r) : null;
+  }
+  async listEmergencyRequests(vaultId: string) {
+    return (await this.rows('SELECT * FROM emergency_requests WHERE vault_id = $1 ORDER BY created_at', [vaultId])).map(
+      toRequest,
+    );
+  }
+  async listEmergencyRequestsByVerification(v: Verification) {
+    return (
+      await this.rows('SELECT * FROM emergency_requests WHERE verification = $1 ORDER BY created_at', [v])
+    ).map(toRequest);
+  }
+  async updateEmergencyRequest(r: EmergencyRequestRecord) {
+    await this.rows(
+      'UPDATE emergency_requests SET verification = $2, verified_at = $3, cancelled_at = $4 WHERE id = $1',
+      [r.id, r.verification, r.verifiedAt, r.cancelledAt],
+    );
+  }
+}
+
+const toUser = (r: Row): UserRecord => ({ id: r.id, authSubject: r.auth_subject, keys: r.keys, createdAt: r.created_at });
+const toVault = (r: Row): VaultRecord => ({
+  id: r.id,
+  ownerId: r.owner_id,
+  encryptedName: r.encrypted_name,
+  createdAt: r.created_at,
+});
+const toItem = (r: Row): ItemRecord => ({
+  id: r.id,
+  vaultId: r.vault_id,
+  layer: r.layer,
+  item: r.item,
+  fileIds: r.file_ids ?? [],
+  updatedAt: r.updated_at,
+});
+const toNominee = (r: Row): NomineeRecord => ({
+  id: r.id,
+  vaultId: r.vault_id,
+  status: r.status,
+  layers: r.layers,
+  encryptedLabel: r.encrypted_label,
+  inviteCodeHash: r.invite_code_hash,
+  inviteExpiresAt: r.invite_expires_at,
+  userId: r.user_id,
+  createdAt: r.created_at,
+});
+const toRequest = (r: Row): EmergencyRequestRecord => ({
+  id: r.id,
+  vaultId: r.vault_id,
+  nomineeId: r.nominee_id,
+  reason: r.reason,
+  proofFileId: r.proof_file_id,
+  verification: r.verification,
+  verifiedAt: r.verified_at,
+  createdAt: r.created_at,
+  waitUntil: r.wait_until,
+  cancelledAt: r.cancelled_at,
+});

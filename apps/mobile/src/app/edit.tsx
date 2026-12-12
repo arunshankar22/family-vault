@@ -1,0 +1,231 @@
+import { File } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, Screen, SectionTitle, T } from '../components/ui';
+import { linked } from '../features/selectors';
+import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
+import { newId } from '../lib/ids';
+import { useSession } from '../lib/session';
+import { useTheme } from '../theme/theme';
+import { radius, space } from '../theme/tokens';
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Add or edit a record. One line is enough; every other field is optional. */
+export default function Edit() {
+  const params = useLocalSearchParams<{ id?: string; category?: CategoryId; camera?: string }>();
+  const { entries, saveEntry, deleteEntry, uploadPhoto } = useSession();
+  const { colors } = useTheme();
+  const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
+  const access = existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null;
+  const transfer = existing ? (linked(entries, existing.id, 'transfer') as Entry<TransferContent> | null) : null;
+
+  const itemId = useMemo(() => existing?.id ?? newId(), [existing?.id]);
+  const [category, setCategory] = useState<CategoryId>(existing?.content.category ?? params.category ?? 'insurance');
+  const [title, setTitle] = useState(existing?.content.title ?? '');
+  const [provider, setProvider] = useState(existing?.content.provider ?? '');
+  const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
+  const [fields, setFields] = useState<FieldT[]>(existing?.content.fields ?? []);
+  const [signIn, setSignIn] = useState(access?.content.signIn ?? '');
+  const [steps, setSteps] = useState(transfer?.content.steps.join('\n') ?? '');
+  const [attachments, setAttachments] = useState<Attachment[]>(existing?.content.attachments ?? []);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cat = categoryById(category);
+
+  const addPhoto = async (source: 'camera' | 'library') => {
+    setError(null);
+    try {
+      const perm =
+        source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return setError('FamilyVault needs permission to add a photo. You can change this in Settings.');
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
+      const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (res.canceled || !res.assets[0]) return;
+      const asset = res.assets[0];
+      const bytes = await new File(asset.uri).bytes();
+      if (bytes.length > MAX_PHOTO_BYTES) return setError('That photo is over 5 MB. Try again a little further away.');
+      setSaving(true);
+      const name = asset.fileName ?? `${cat.title} photo ${attachments.length + 1}.jpg`;
+      const a = await uploadPhoto(bytes, 1, itemId, name, asset.mimeType ?? 'image/jpeg');
+      setAttachments((prev) => [...prev, a]);
+      if (!title) setTitle(`${cat.title} document`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (params.camera === '1' && !existing) addPhoto('camera');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      const content: RecordContent = {
+        kind: 'record',
+        category,
+        title: title.trim(),
+        provider: provider.trim() || undefined,
+        noteToFamily: note.trim() || undefined,
+        fields: fields.filter((f) => f.label.trim() && f.value.trim()),
+        attachments,
+      };
+      await saveEntry(content, 1, itemId, attachments.map((a) => a.fileId));
+      if (signIn.trim()) await saveEntry({ kind: 'access', parentId: itemId, signIn: signIn.trim() }, 2, access?.id);
+      else if (access) await deleteEntry(access.id);
+      const stepList = steps.split('\n').map((s) => s.trim()).filter(Boolean);
+      if (stepList.length) await saveEntry({ kind: 'transfer', parentId: itemId, steps: stepList }, 3, transfer?.id);
+      else if (transfer) await deleteEntry(transfer.id);
+      router.back();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = () =>
+    Alert.alert('Delete this record?', 'Your family will no longer see it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          for (const e of [access, transfer, existing]) if (e) await deleteEntry(e.id);
+          router.replace('/home');
+        },
+      },
+    ]);
+
+  return (
+    <Screen>
+      <Header title={existing ? 'Edit record' : 'Add a record'} />
+
+      <View style={{ gap: space.sm }}>
+        <T variant="label">What is it?</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          {CATEGORIES.map((c) => {
+            const on = c.id === category;
+            return (
+              <Pressable
+                key={c.id}
+                onPress={() => setCategory(c.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                style={{
+                  minHeight: 40,
+                  paddingHorizontal: space.md,
+                  borderRadius: radius.button,
+                  borderWidth: 1,
+                  borderColor: on ? colors.brandPrimary : colors.hairline,
+                  backgroundColor: on ? colors.surfaceMuted : colors.surface,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: space.xs,
+                }}
+              >
+                <Icon name={c.icon} size={16} color={on ? colors.brandPrimary : colors.inkSecondary} />
+                <T variant="label" color={on ? colors.brandPrimary : colors.inkPrimary}>
+                  {c.title}
+                </T>
+              </Pressable>
+            );
+          })}
+        </View>
+        <T variant="caption" muted>
+          {cat.why}
+        </T>
+      </View>
+
+      <Card style={{ gap: space.lg }}>
+        <Field label="In one line" value={title} onChangeText={setTitle} placeholder={cat.example} />
+        <Field label="Provider (optional)" value={provider} onChangeText={setProvider} placeholder="NRMA Insurance" />
+        <Field
+          label="Note to my family (optional)"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          placeholder="Paid yearly from the CommBank account. Don't cancel while the house is occupied."
+          hint="Plain words, as if you were telling them in person."
+        />
+      </Card>
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title="Details" trailing="Optional" />
+        {fields.map((f, i) => (
+          <Card key={i} style={{ gap: space.md }}>
+            <Field label="Label" value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} placeholder="Policy number" />
+            <Field label="Value" value={f.value} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))} />
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <Button
+                label={f.secret ? 'Hidden until tapped' : 'Always shown'}
+                variant="secondary"
+                icon={f.secret ? 'visibility-off' : 'visibility'}
+                onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))}
+                style={{ flex: 1 }}
+              />
+              <Button label="Remove" variant="danger" onPress={() => setFields(fields.filter((_, j) => j !== i))} />
+            </View>
+          </Card>
+        ))}
+        <Button label="Add a detail" variant="secondary" icon="add" onPress={() => setFields([...fields, { label: '', value: '', secret: false }])} />
+      </View>
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title="Photos and documents" trailing="Encrypted on this phone" />
+        {attachments.length ? (
+          <ListGroup>
+            {attachments.map((a) => (
+              <ListRow
+                key={a.fileId}
+                icon="description"
+                title={a.name}
+                subtitle={`${Math.ceil(a.sizeBytes / 1024)} KB`}
+                right={
+                  <Pressable onPress={() => setAttachments(attachments.filter((x) => x.fileId !== a.fileId))} accessibilityLabel={`Remove ${a.name}`} hitSlop={10}>
+                    <Icon name="close" color={colors.inkSecondary} />
+                  </Pressable>
+                }
+              />
+            ))}
+          </ListGroup>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button label="Take photo" variant="secondary" icon="photo-camera" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
+          <Button label="From library" variant="secondary" icon="photo-library" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
+        </View>
+      </View>
+
+      <Card style={{ gap: space.lg }}>
+        <Field
+          label="How to sign in (layer 2, optional)"
+          value={signIn}
+          onChangeText={setSignIn}
+          multiline
+          placeholder="A code goes to my phone (0412 ••• 890). Priya also has her own joint login."
+          hint="Shared only with nominees you allow for layer 2, and only after an emergency is confirmed. Never type a password here."
+        />
+        <Field
+          label="Take over or transfer (layer 3, optional)"
+          value={steps}
+          onChangeText={setSteps}
+          multiline
+          placeholder={'Call the bereavement team\nSend the death certificate and will\nAsk for the estate account form'}
+          hint="One step per line."
+        />
+      </Card>
+
+      <Banner text="Prototype: use made-up details only." tone="gold" icon="science" />
+      <ErrorText error={error} />
+      <Button label={existing ? 'Save changes' : 'Save record'} onPress={save} loading={saving} disabled={!title.trim()} />
+      {existing ? <Button label="Delete record" variant="danger" icon="delete-outline" onPress={remove} /> : null}
+    </Screen>
+  );
+}

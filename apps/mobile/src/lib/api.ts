@@ -1,0 +1,105 @@
+import Constants from 'expo-constants';
+import type {
+  AccountKeyBundle,
+  CreateEmergencyRequest,
+  CreateVaultRequest,
+  EmergencyRequest,
+  InviteNomineeRequest,
+  KeyGrant,
+  Me,
+  Nomination,
+  Nominee,
+  NomineeInvitation,
+  PutItemRequest,
+  StoredFile,
+  StoredFileRef,
+  StoredItem,
+  UploadFileRequest,
+  Vault,
+  WrappedLayerKey,
+} from '@familyvault/contract';
+
+export const API_URL: string =
+  process.env.EXPO_PUBLIC_API_URL ?? (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? 'http://localhost:3000';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type TokenSource = () => Promise<string>;
+
+/** Typed client for the OpenAPI contract. Every payload it sends is already ciphertext. */
+export class ApiClient {
+  constructor(
+    private readonly getToken: TokenSource,
+    private readonly refreshToken: TokenSource,
+  ) {}
+
+  private async call<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+    const res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${await this.getToken()}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 401 && retry) {
+      await this.refreshToken();
+      return this.call(method, path, body, false);
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => null);
+      throw new ApiError(res.status, err?.message ?? `Something went wrong (${res.status}).`);
+    }
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  }
+
+  me = () => this.call<Me>('GET', '/v1/me');
+  putKeys = (bundle: AccountKeyBundle) => this.call<void>('PUT', '/v1/me/keys', bundle);
+
+  createVault = (body: CreateVaultRequest) => this.call<Vault>('POST', '/v1/vaults', body);
+  getVault = (vaultId: string) => this.call<Vault>('GET', `/v1/vaults/${vaultId}`);
+  keyGrants = (vaultId: string) => this.call<KeyGrant[]>('GET', `/v1/vaults/${vaultId}/key-grants`);
+
+  items = (vaultId: string) => this.call<StoredItem[]>('GET', `/v1/vaults/${vaultId}/items`);
+  putItem = (vaultId: string, itemId: string, body: PutItemRequest) =>
+    this.call<StoredItem>('PUT', `/v1/vaults/${vaultId}/items/${itemId}`, body);
+  deleteItem = (vaultId: string, itemId: string) => this.call<void>('DELETE', `/v1/vaults/${vaultId}/items/${itemId}`);
+
+  uploadFile = (vaultId: string, body: UploadFileRequest) => this.call<StoredFileRef>('POST', `/v1/vaults/${vaultId}/files`, body);
+  getFile = (vaultId: string, fileId: string) => this.call<StoredFile>('GET', `/v1/vaults/${vaultId}/files/${fileId}`);
+
+  nominees = (vaultId: string) => this.call<Nominee[]>('GET', `/v1/vaults/${vaultId}/nominees`);
+  inviteNominee = (vaultId: string, body: InviteNomineeRequest) =>
+    this.call<NomineeInvitation>('POST', `/v1/vaults/${vaultId}/nominees`, body);
+  removeNominee = (vaultId: string, nomineeId: string) =>
+    this.call<void>('DELETE', `/v1/vaults/${vaultId}/nominees/${nomineeId}`);
+  putNomineeGrants = (vaultId: string, nomineeId: string, grants: WrappedLayerKey[]) =>
+    this.call<Nominee>('PUT', `/v1/vaults/${vaultId}/nominees/${nomineeId}/grants`, { grants });
+  acceptInvite = (code: string) => this.call<Nomination>('POST', `/v1/invites/${encodeURIComponent(code)}/accept`);
+
+  emergencyRequests = (vaultId: string) => this.call<EmergencyRequest[]>('GET', `/v1/vaults/${vaultId}/emergency-requests`);
+  requestEmergency = (vaultId: string, body: CreateEmergencyRequest) =>
+    this.call<EmergencyRequest>('POST', `/v1/vaults/${vaultId}/emergency-requests`, body);
+  cancelEmergency = (requestId: string) => this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/cancel`);
+}
+
+/**
+ * Prototype sign-in. Stands in for "Sign in with Google, Apple or Microsoft"
+ * through the authorization server (Authorization Code + PKCE), which comes with the MVP.
+ */
+export async function devSignIn(subject: string): Promise<string> {
+  const res = await fetch(`${API_URL}/dev/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject }),
+  });
+  if (!res.ok) throw new ApiError(res.status, 'Could not sign in. Is the API running with DEV_AUTH=true?');
+  return (await res.json()).accessToken;
+}

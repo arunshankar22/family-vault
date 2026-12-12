@@ -1,0 +1,402 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { router } from 'expo-router';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../theme/theme';
+import { fonts, radius, space, touch, type } from '../theme/tokens';
+
+export type IconName = ComponentProps<typeof MaterialIcons>['name'];
+
+export function Icon({ name, size = 22, color }: { name: string; size?: number; color?: string }) {
+  const { colors } = useTheme();
+  return <MaterialIcons name={name as IconName} size={size} color={color ?? colors.brandPrimary} accessible={false} />;
+}
+
+export function T({
+  variant = 'body',
+  muted,
+  color,
+  style,
+  children,
+  ...rest
+}: {
+  variant?: keyof typeof type;
+  muted?: boolean;
+  color?: string;
+  style?: StyleProp<TextStyle>;
+  children: ReactNode;
+  numberOfLines?: number;
+  accessibilityRole?: 'header' | 'text' | 'link';
+  onPress?: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Text
+      {...rest}
+      maxFontSizeMultiplier={2}
+      style={[type[variant], { color: color ?? (muted ? colors.inkSecondary : colors.inkPrimary) }, style]}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** Scrollable page with the 20 px side margin; optional bottom padding for the tab bar. */
+export function Screen({
+  children,
+  padTop = true,
+  refreshControl,
+}: {
+  children: ReactNode;
+  padTop?: boolean;
+  refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'];
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.canvas }}
+      contentContainerStyle={{
+        paddingHorizontal: space.page,
+        paddingTop: padTop ? insets.top + space.xl : space.lg,
+        paddingBottom: insets.bottom + space.xxxl,
+        gap: space.xl,
+      }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={refreshControl}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** Inner-screen header: back arrow top-left, title always visible. */
+export function Header({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.headerRow}>
+      <Pressable
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        hitSlop={8}
+        style={[styles.iconButton, { backgroundColor: colors.surface, borderColor: colors.hairline }]}
+      >
+        <Icon name="arrow-back" color={colors.inkPrimary} />
+      </Pressable>
+      <View style={{ flex: 1 }}>
+        <T variant="title" accessibilityRole="header">
+          {title}
+        </T>
+        {subtitle ? (
+          <T variant="caption" muted>
+            {subtitle}
+          </T>
+        ) : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function Card({ children, style, muted }: { children: ReactNode; style?: StyleProp<ViewStyle>; muted?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.card,
+        muted
+          ? { backgroundColor: colors.surfaceMuted, borderColor: 'transparent' }
+          : { backgroundColor: colors.surface, borderColor: colors.hairline },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  icon,
+  disabled,
+  loading,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary' | 'danger';
+  icon?: string;
+  disabled?: boolean;
+  loading?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  const bg = variant === 'primary' ? colors.brandPrimary : variant === 'danger' ? colors.dangerSoft : colors.surfaceMuted;
+  const fg = variant === 'primary' ? colors.onBrandPrimary : variant === 'danger' ? colors.danger : colors.inkPrimary;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: pressed && variant === 'primary' ? colors.brandHover : bg, opacity: disabled ? 0.5 : 1 },
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {icon && variant !== 'primary' ? <Icon name={icon} size={18} color={variant === 'danger' ? fg : colors.brandPrimary} /> : null}
+          <Text maxFontSizeMultiplier={1.6} style={[type.label, { fontFamily: fonts.bodySemiBold, color: fg }]}>
+            {label}
+          </Text>
+          {icon && variant === 'primary' ? <Icon name={icon} size={18} color={fg} /> : null}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function Pill({ label, tone = 'brand', icon }: { label: string; tone?: 'brand' | 'gold' | 'muted' | 'success' | 'warning'; icon?: string }) {
+  const { colors } = useTheme();
+  const map = {
+    brand: [colors.surfaceMuted, colors.brandPrimary],
+    gold: [colors.brandGoldSoft, colors.onBrandGold],
+    muted: [colors.surfaceMuted, colors.inkSecondary],
+    success: [colors.successSoft, colors.success],
+    warning: [colors.warningSoft, colors.warning],
+  } as const;
+  const [bg, fg] = map[tone];
+  return (
+    <View style={[styles.pill, { backgroundColor: bg }]}>
+      {icon ? <Icon name={icon} size={14} color={fg} /> : null}
+      <Text maxFontSizeMultiplier={1.6} style={[type.caption, { fontFamily: fonts.bodyMedium, color: fg }]}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Row inside a grouped list card. */
+export function ListRow({
+  icon,
+  title,
+  subtitle,
+  onPress,
+  right,
+  iconColor,
+}: {
+  icon?: string;
+  title: string;
+  subtitle?: string;
+  onPress?: () => void;
+  right?: ReactNode;
+  iconColor?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceMuted }]}
+    >
+      {icon ? <Icon name={icon} color={iconColor} /> : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T variant="rowTitle" numberOfLines={2}>
+          {title}
+        </T>
+        {subtitle ? (
+          <T variant="caption" muted numberOfLines={2}>
+            {subtitle}
+          </T>
+        ) : null}
+      </View>
+      {right ?? (onPress ? <Icon name="chevron-right" size={20} color={colors.inkSecondary} /> : null)}
+    </Pressable>
+  );
+}
+
+export function ListGroup({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  const items = (Array.isArray(children) ? children.flat() : [children]).filter(Boolean);
+  return (
+    <View style={[styles.card, styles.group, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
+      {items.map((child, i) => (
+        <View key={i} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: colors.hairline } : null}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function SectionTitle({ title, trailing }: { title: string; trailing?: string }) {
+  return (
+    <View style={styles.sectionTitle}>
+      <T variant="section" accessibilityRole="header">
+        {title}
+      </T>
+      {trailing ? (
+        <T variant="caption" muted>
+          {trailing}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** The Keeper's plain-language note, in the soft gold card. */
+export function NoteToFamily({ from, text }: { from: string; text: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.card, { backgroundColor: colors.brandGoldSoft, borderColor: 'transparent', gap: space.sm }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Icon name="format-quote" color={colors.onBrandGold} />
+        <T variant="label" color={colors.onBrandGold}>
+          {from}&apos;s note to family
+        </T>
+      </View>
+      <T variant="bodyLarge" color={colors.onBrandGold}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
+export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: space.sm }}>
+      <T variant="label">{label}</T>
+      <TextInput
+        placeholderTextColor={colors.inkSecondary}
+        maxFontSizeMultiplier={2}
+        {...props}
+        style={[
+          type.body,
+          styles.input,
+          { color: colors.inkPrimary, backgroundColor: colors.surface, borderColor: colors.hairline },
+          props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: space.md },
+        ]}
+      />
+      {hint ? (
+        <T variant="caption" muted>
+          {hint}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** A value hidden until tapped, with a clear Show / Hide action. */
+export function SecretValue({ value, masked }: { value: string; masked: string }) {
+  const [shown, setShown] = useState(false);
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={() => setShown((s) => !s)}
+      accessibilityRole="button"
+      accessibilityLabel={shown ? `${value}. Hide` : 'Hidden. Show'}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min }}
+    >
+      <T variant="rowTitle" style={{ fontVariant: ['tabular-nums'] }}>
+        {shown ? value : masked}
+      </T>
+      <Icon name={shown ? 'visibility-off' : 'visibility'} size={18} />
+      <T variant="label" color={colors.brandPrimary}>
+        {shown ? 'Hide' : 'Show'}
+      </T>
+    </Pressable>
+  );
+}
+
+export function Banner({ text, tone = 'muted', icon = 'info-outline' }: { text: string; tone?: 'muted' | 'gold' | 'danger'; icon?: string }) {
+  const { colors } = useTheme();
+  const [bg, fg] =
+    tone === 'gold' ? [colors.brandGoldSoft, colors.onBrandGold] : tone === 'danger' ? [colors.dangerSoft, colors.danger] : [colors.surfaceMuted, colors.inkSecondary];
+  return (
+    <View style={[styles.banner, { backgroundColor: bg }]} accessibilityRole="text">
+      <Icon name={icon} size={18} color={fg} />
+      <T variant="caption" color={fg} style={{ flex: 1 }}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
+export function ErrorText({ error }: { error: string | null }) {
+  const { colors } = useTheme();
+  if (!error) return null;
+  return (
+    <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }} accessibilityLiveRegion="polite">
+      <Icon name="error-outline" size={18} color={colors.danger} />
+      <T variant="caption" color={colors.danger} style={{ flex: 1 }}>
+        {error}
+      </T>
+    </View>
+  );
+}
+
+export const styles = StyleSheet.create({
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  iconButton: {
+    width: touch.min,
+    height: touch.min,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  card: { borderRadius: radius.card, borderWidth: 1, padding: space.page },
+  group: { padding: 0, overflow: 'hidden' },
+  button: {
+    minHeight: touch.button,
+    borderRadius: radius.button,
+    paddingHorizontal: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: space.xs,
+    borderRadius: radius.button,
+  },
+  row: {
+    minHeight: 64,
+    paddingHorizontal: space.lg,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  input: { minHeight: touch.min, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.lg },
+  banner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.card, alignItems: 'flex-start' },
+});

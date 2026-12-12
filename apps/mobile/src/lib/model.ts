@@ -1,0 +1,117 @@
+import type { Layer } from '@familyvault/crypto';
+
+/**
+ * Everything in this file is plaintext that only ever exists on a device.
+ * It is encrypted with @familyvault/crypto before it reaches the API.
+ */
+
+export type CategoryId =
+  | 'banking'
+  | 'insurance'
+  | 'investments'
+  | 'property'
+  | 'bills'
+  | 'children'
+  | 'care'
+  | 'overseas'
+  | 'digital'
+  | 'documents';
+
+export interface Category {
+  id: CategoryId;
+  title: string;
+  icon: string; // MaterialIcons name
+  /** Why it matters, shown to the Keeper while adding. */
+  why: string;
+  /** Prompt for a one-line entry. */
+  example: string;
+}
+
+export const CATEGORIES: Category[] = [
+  { id: 'banking', title: 'Banking', icon: 'account-balance', why: 'Your family will need to know which banks to call and whether they are already authorised.', example: 'Everyday account with CommBank' },
+  { id: 'insurance', title: 'Insurance', icon: 'health-and-safety', why: 'Your family will need this to make a claim and keep cover active.', example: 'Home insurance with NRMA' },
+  { id: 'investments', title: 'Investments and super', icon: 'savings', why: 'Super and investments often have nominated beneficiaries and their own claim steps.', example: 'Super with AustralianSuper' },
+  { id: 'property', title: 'Property', icon: 'home-work', why: 'Titles, mortgages and agents are hard to find without a starting point.', example: 'Home mortgage with Westpac' },
+  { id: 'bills', title: 'Household bills', icon: 'receipt-long', why: 'Bills keep running. Your family needs to know what to pay, cancel or transfer.', example: 'Electricity with Origin Energy' },
+  { id: 'children', title: "Children's assets", icon: 'child-care', why: 'Guardians need to know what they can do now and what transfers to the child later.', example: 'Education fund for Anika' },
+  { id: 'care', title: 'Care plans', icon: 'volunteer-activism', why: 'A guardian should be able to follow the plan from day one.', example: "Dev's therapy routine" },
+  { id: 'overseas', title: 'Overseas assets', icon: 'public', why: 'Records in another country are the hardest to trace after a loss.', example: 'SBI savings account in Chennai' },
+  { id: 'digital', title: 'Core digital accounts', icon: 'devices', why: 'Email and cloud accounts unlock almost everything else.', example: 'Main Google account (Inactive Account Manager set)' },
+  { id: 'documents', title: 'Key documents', icon: 'folder-open', why: 'Wills, powers of attorney and IDs are needed by lawyers and banks.', example: 'Will held by Sarah Chen, lawyer' },
+];
+
+export const categoryById = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)!;
+
+export interface Contact {
+  name: string;
+  role: string;
+  phone?: string;
+  why?: string;
+}
+
+export interface Field {
+  label: string;
+  value: string;
+  /** Hidden until the reader taps Show. */
+  secret?: boolean;
+}
+
+export interface Attachment {
+  fileId: string;
+  name: string;
+  mime: string;
+  sizeBytes: number;
+}
+
+/** Layer 1: what and where. */
+export interface RecordContent {
+  kind: 'record';
+  category: CategoryId;
+  title: string;
+  provider?: string;
+  summary?: string;
+  noteToFamily?: string;
+  fields: Field[];
+  contacts?: Contact[];
+  attachments?: Attachment[];
+}
+
+/** Layer 2: how to get in. Linked to a layer 1 record. */
+export interface AccessContent {
+  kind: 'access';
+  parentId: string;
+  signIn: string;
+}
+
+/** Layer 3: take over or transfer. Linked to a layer 1 record. */
+export interface TransferContent {
+  kind: 'transfer';
+  parentId: string;
+  steps: string[];
+}
+
+/** Layer 1: the single-page emergency summary that onboarding starts with. */
+export interface SummaryContent {
+  kind: 'summary';
+  callFirst: Contact[];
+  firstWeek: Array<{ title: string; detail?: string }>;
+}
+
+export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent;
+
+export interface Entry<T extends EntryContent = EntryContent> {
+  id: string;
+  layer: Layer;
+  content: T;
+  fileIds: string[];
+  updatedAt: string;
+}
+
+export const LAYER_LABELS: Record<Layer, { short: string; badge: string }> = {
+  1: { short: 'What and where', badge: 'Visible to family' },
+  2: { short: 'How to get in', badge: 'Needs verification' },
+  3: { short: 'Take over or transfer', badge: 'Released after emergency' },
+};
+
+/** "Essentials" used for the Keeper's completeness meter. */
+export const ESSENTIALS: CategoryId[] = CATEGORIES.map((c) => c.id);
