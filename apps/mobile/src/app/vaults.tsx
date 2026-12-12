@@ -57,7 +57,7 @@ export default function Vaults() {
 
       <Card style={{ gap: space.lg }}>
         <T variant="title">Someone else invited me</T>
-        <Field label="Invite code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
+        <Field label="Personal invite code" hint="From the message the Keeper sent you. Not the tester access code." value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
         <Button label="Accept invite" variant="secondary" onPress={run(() => acceptInvite(code))} loading={busy} disabled={code.trim().length < 8} />
       </Card>
       <ErrorText error={error} />

@@ -83,6 +83,8 @@ interface SessionValue {
   status: Status;
   /** Why the person was sent back to sign in, if it was not their choice. */
   signInNotice: string | null;
+  /** The test server's shared code this phone signed in with, to pass on in invites. */
+  testerAccessCode: string | null;
   displayName: string;
   me: Me | null;
   /** The vault being looked at now. */
@@ -731,6 +733,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value: SessionValue = {
     status,
     signInNotice,
+    testerAccessCode: accessCode.current,
     displayName,
     me,
     vault: active ? pick(active) : null,

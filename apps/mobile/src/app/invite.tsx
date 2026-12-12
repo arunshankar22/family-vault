@@ -4,13 +4,14 @@ import type { Layer } from '@familyvault/crypto';
 import { Banner, Button, Card, ErrorText, Field, Header, Icon, Screen, T } from '../components/ui';
 import { formatDateTime } from '../lib/format';
 import { LAYER_LABELS } from '../lib/model';
+import { inviteMessage } from '../lib/invite-message';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { fonts, radius, space } from '../theme/tokens';
 
 /** Invite a nominee while you are well. Their access is set up now and released only in an emergency. */
 export default function Invite() {
-  const { inviteNominee } = useSession();
+  const { inviteNominee, testerAccessCode, displayName } = useSession();
   const { colors } = useTheme();
   const [name, setName] = useState('');
   const [relation, setRelation] = useState('');
@@ -41,7 +42,7 @@ export default function Invite() {
       <Screen>
         <Header title="Invite ready" />
         <T variant="bodyLarge">
-          Give {name} this code in person or by message. They download FamilyVault, choose &quot;Someone invited me&quot; and enter it.
+          Give {name} this code in person or by message. The message also carries the tester access code and how to open the app, so they have everything in one place.
         </T>
         <Card style={{ gap: space.sm, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
           <T variant="label" color={colors.onBrandGold}>
@@ -59,7 +60,7 @@ export default function Invite() {
           icon="send"
           onPress={() =>
             Share.share({
-              message: `I've added you as a trusted contact in FamilyVault. Install the app, choose "Someone invited me" and enter this code: ${result.code}`,
+              message: inviteMessage({ from: displayName || 'A family member', inviteCode: result.code, testerCode: testerAccessCode }),
             })
           }
         />

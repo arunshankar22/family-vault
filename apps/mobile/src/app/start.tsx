@@ -46,7 +46,7 @@ export default function Start() {
             Enter the code they gave you. You won&apos;t see their records today. They stay locked until you need them.
           </T>
         </View>
-        <Field label="Invite code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
+        <Field label="Personal invite code" hint="From the message the Keeper sent you. Not the tester access code." value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
         <Button label="Accept invite" variant="secondary" onPress={run(() => acceptInvite(code))} loading={busy} disabled={code.trim().length < 8} />
       </Card>
       <ErrorText error={error} />
