@@ -63,17 +63,9 @@ export class MemoryBlobStorage implements BlobStorage {
 
 /** Stores encrypted files in PostgreSQL. Useful on hosts without a persistent disk. Ciphertext only. */
 export class PostgresBlobStorage implements BlobStorage {
-  private ready: Promise<unknown>;
-  constructor(private readonly pool: pg.Pool) {
-    this.ready = pool.query(
-      `CREATE TABLE IF NOT EXISTS blobs (
-         vault_id uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
-         id uuid NOT NULL,
-         body jsonb NOT NULL,
-         PRIMARY KEY (vault_id, id)
-       )`,
-    );
-  }
+  // The blobs table is created with the rest of the schema (schema.sql), under the schema lock.
+  private ready: Promise<unknown> = Promise.resolve();
+  constructor(private readonly pool: pg.Pool) {}
   async put(vaultId: string, fileId: string, file: EncryptedItem) {
     await this.ready;
     await this.pool.query('INSERT INTO blobs (vault_id, id, body) VALUES ($1, $2, $3)', [vaultId, fileId, file]);

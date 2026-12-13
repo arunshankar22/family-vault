@@ -128,3 +128,11 @@ CREATE TABLE IF NOT EXISTS push_tokens (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS push_tokens_user_idx ON push_tokens(user_id);
+
+-- Encrypted files when BLOB_STORE=postgres (and files saved before switching to a bucket).
+CREATE TABLE IF NOT EXISTS blobs (
+  vault_id uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  id uuid NOT NULL,
+  body jsonb NOT NULL,
+  PRIMARY KEY (vault_id, id)
+);
