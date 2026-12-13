@@ -49,7 +49,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://familyvault-test.fly.dev"
+      "apiUrl": "https://familyvault-test.fly.dev",
+      "eas": {
+        "projectId": "7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
+      }
     },
     "runtimeVersion": {
       "policy": "sdkVersion"
@@ -57,7 +60,8 @@
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
     }
   }
 }
