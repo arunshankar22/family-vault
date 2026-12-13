@@ -377,6 +377,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vaults/{vaultId}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        /** The Keeper's inactivity check-in settings and where the current cycle stands. Owner only. */
+        get: operations["getCheckIn"];
+        /**
+         * Turn the inactivity check-in on or off and set how often. If the Keeper misses a check-in,
+         *     they get reminders first; after the grace period every ready nominee gets an emergency request
+         *     with its usual waiting period, which the Keeper can cancel. Layers 2 and 3 still need verified proof.
+         *     Saving counts as a check-in.
+         */
+        put: operations["putCheckIn"];
+        /** I'm OK. Starts a new cycle, and cancels emergency requests that a missed check-in started and that are still waiting. */
+        post: operations["checkIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vaults/{vaultId}/nominees/{nomineeId}/waiting-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                nomineeId: components["parameters"]["NomineeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** The Keeper sets how long this nominee waits after any emergency request, during which the Keeper can cancel. null uses the standard period. */
+        put: operations["putNomineeWaitingPeriod"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/emergency-requests/{requestId}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["parameters"]["RequestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The nominee adds a proof document to their open request (for example one a missed check-in started). */
+        post: operations["attachEmergencyProof"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vaults/{vaultId}/items/{itemId}/shares": {
         parameters: {
             query?: never;
@@ -765,6 +830,8 @@ export interface components {
             pqPublicKey?: components["schemas"]["B64"] | null;
             /** @description The nominee now has a post-quantum key but holds layer keys wrapped the older way. The Keeper's device re-wraps them. */
             needsKeyRefresh?: boolean;
+            /** @description This nominee's waiting period after an emergency request, set by the Keeper. null = the standard period. */
+            waitHours?: number | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -849,12 +916,33 @@ export interface components {
             /** @description Id of a proof uploaded with uploadProof, encrypted on the device to the verification team's key (not the vault's keys). */
             proofFileId?: components["schemas"]["Id"];
         };
+        CheckInSettings: {
+            enabled: boolean;
+            /** @description How often the Keeper must check in. The server sets its own minimum (a day in production, minutes on the test server). */
+            intervalHours: number;
+            /** @description After a missed check-in, how long the Keeper gets reminders before nominees are alerted. */
+            graceHours: number;
+        };
+        CheckIn: components["schemas"]["CheckInSettings"] & {
+            /**
+             * @description ok = before the due time; due = missed, reminding the Keeper; alerted = nominees alerted and emergency requests started.
+             * @enum {string}
+             */
+            state: "off" | "ok" | "due" | "alerted";
+            lastCheckInAt: string | null;
+            dueAt: string | null;
+            alertAt: string | null;
+            /** @description Shortest interval */
+            minHours: number;
+            /** @description The standard waiting period when a nominee has none of their own. */
+            defaultWaitHours?: number;
+        };
         EmergencyRequest: {
             id: components["schemas"]["Id"];
             vaultId: components["schemas"]["Id"];
             nomineeId: components["schemas"]["Id"];
             /** @enum {string} */
-            reason: "death" | "hospital" | "incapacity" | "other";
+            reason: "death" | "hospital" | "incapacity" | "other" | "inactivity";
             proofFileId?: components["schemas"]["Id"] | null;
             /**
              * @description waiting = waiting period running or proof not yet checked; released = keys available to the nominee.
@@ -1621,6 +1709,155 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description Already released or cancelled. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCheckIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings and state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckIn"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putCheckIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckInSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckIn"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    checkIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checked in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckIn"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putNomineeWaitingPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                nomineeId: components["parameters"]["NomineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    waitHours: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Nominee"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    attachEmergencyProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["parameters"]["RequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    proofFileId: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description Attached */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is no longer waiting. */
             409: {
                 headers: {
                     [name: string]: unknown;

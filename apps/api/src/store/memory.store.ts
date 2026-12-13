@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  CheckInRecord,
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
@@ -29,6 +30,7 @@ export class MemoryStore implements Store {
   private shares: ItemShareRecord[] = [];
   private links = new Map<string, LinkRecord>();
   private proofs = new Map<string, ProofRecord>();
+  private checkIns = new Map<string, CheckInRecord>();
   private lock: Promise<unknown> = Promise.resolve();
 
   async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
@@ -162,6 +164,17 @@ export class MemoryStore implements Store {
     this.requests.set(r.id, clone(r));
   }
 
+  async getCheckIn(vaultId: string) {
+    const c = this.checkIns.get(vaultId);
+    return c ? clone(c) : null;
+  }
+  async putCheckIn(c: CheckInRecord) {
+    this.checkIns.set(c.vaultId, clone(c));
+  }
+  async listEnabledCheckIns() {
+    return [...this.checkIns.values()].filter((c) => c.enabled).map(clone);
+  }
+
   async replaceItemShares(vaultId: string, itemId: string, shares: ItemShareRecord[]) {
     this.shares = this.shares.filter((x) => !(x.vaultId === vaultId && x.itemId === itemId)).concat(clone(shares));
   }
@@ -209,6 +222,7 @@ export class MemoryStore implements Store {
       shares: this.shares,
       links: [...this.links],
       proofs: [...this.proofs],
+      checkIns: [...this.checkIns],
     });
   }
   private restore(s: ReturnType<MemoryStore['snapshot']>) {
@@ -222,5 +236,6 @@ export class MemoryStore implements Store {
     this.shares = s.shares;
     this.links = new Map(s.links);
     this.proofs = new Map(s.proofs);
+    this.checkIns = new Map(s.checkIns);
   }
 }

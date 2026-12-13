@@ -6,6 +6,10 @@
 export interface Notifier {
   emergencyRequested(event: { vaultId: string; ownerId: string; requestId: string; waitUntil: Date }): Promise<void>;
   emergencyCancelled(event: { vaultId: string; nomineeUserId: string | null; requestId: string }): Promise<void>;
+  /** The Keeper missed a check-in: remind them before anyone else is told. */
+  checkInMissed(event: { vaultId: string; ownerId: string; alertAt: Date }): Promise<void>;
+  /** The grace period passed: tell a nominee that an emergency request was started for them. */
+  inactivityAlert(event: { vaultId: string; nomineeUserId: string; requestId: string }): Promise<void>;
 }
 
 export const NOTIFIER = Symbol('Notifier');
@@ -19,5 +23,13 @@ export class LogNotifier implements Notifier {
   async emergencyCancelled(e: { vaultId: string; nomineeUserId: string | null; requestId: string }) {
     this.sent.push({ type: 'emergencyCancelled', ...e });
     console.log(`[notify] nominee ${e.nomineeUserId}: request ${e.requestId} was cancelled by the Keeper`);
+  }
+  async checkInMissed(e: { vaultId: string; ownerId: string; alertAt: Date }) {
+    this.sent.push({ type: 'checkInMissed', ...e });
+    console.log(`[notify] owner ${e.ownerId}: check-in missed on vault ${e.vaultId}; family will be alerted at ${e.alertAt.toISOString()}`);
+  }
+  async inactivityAlert(e: { vaultId: string; nomineeUserId: string; requestId: string }) {
+    this.sent.push({ type: 'inactivityAlert', ...e });
+    console.log(`[notify] nominee ${e.nomineeUserId}: the Keeper of vault ${e.vaultId} has not checked in; request ${e.requestId} started`);
   }
 }

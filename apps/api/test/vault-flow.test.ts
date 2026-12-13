@@ -32,6 +32,7 @@ const config: AppConfig = {
   },
   blobStore: 'disk',
   emergency: { waitHours: 168, waitHoursDeath: 72 },
+  checkIn: { minHours: 24, sweepSeconds: 0 },
   inviteTtlHours: 168,
   maxFileBytes: 1024 * 1024,
   verifierPublicKey: null, // set in beforeAll

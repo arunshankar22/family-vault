@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  CheckInRecord,
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
@@ -31,7 +32,15 @@ export class PostgresStore implements Store {
 
   static async connect(connectionString: string): Promise<PostgresStore> {
     const pool = new pg.Pool({ connectionString, max: 10 });
-    await pool.query(SCHEMA_SQL);
+    // One schema update at a time, even when several servers (or test files) start together.
+    const client = await pool.connect();
+    try {
+      await client.query('SELECT pg_advisory_lock(727274)');
+      await client.query(SCHEMA_SQL);
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(727274)').catch(() => undefined);
+      client.release();
+    }
     return new PostgresStore(pool, pool);
   }
 
@@ -162,9 +171,9 @@ export class PostgresStore implements Store {
 
   async createNominee(n: NomineeRecord) {
     await this.rows(
-      `INSERT INTO nominees (id, vault_id, status, layers, encrypted_label, invite_code_hash, invite_expires_at, user_id, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [n.id, n.vaultId, n.status, n.layers, n.encryptedLabel, n.inviteCodeHash, n.inviteExpiresAt, n.userId, n.createdAt],
+      `INSERT INTO nominees (id, vault_id, status, layers, encrypted_label, invite_code_hash, invite_expires_at, user_id, created_at, wait_hours)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [n.id, n.vaultId, n.status, n.layers, n.encryptedLabel, n.inviteCodeHash, n.inviteExpiresAt, n.userId, n.createdAt, n.waitHours],
     );
   }
   async getNominee(vaultId: string, id: string) {
@@ -186,11 +195,12 @@ export class PostgresStore implements Store {
     return (await this.rows('SELECT * FROM nominees WHERE user_id = $1 ORDER BY created_at', [userId])).map(toNominee);
   }
   async updateNominee(n: NomineeRecord) {
-    await this.rows('UPDATE nominees SET status = $2, layers = $3, user_id = $4 WHERE id = $1', [
+    await this.rows('UPDATE nominees SET status = $2, layers = $3, user_id = $4, wait_hours = $5 WHERE id = $1', [
       n.id,
       n.status,
       n.layers,
       n.userId,
+      n.waitHours,
     ]);
   }
   async deleteNominee(vaultId: string, id: string) {
@@ -224,6 +234,23 @@ export class PostgresStore implements Store {
       'UPDATE emergency_requests SET verification = $2, verified_at = $3, cancelled_at = $4 WHERE id = $1',
       [r.id, r.verification, r.verifiedAt, r.cancelledAt],
     );
+  }
+
+  async getCheckIn(vaultId: string) {
+    const [r] = await this.rows('SELECT * FROM check_ins WHERE vault_id = $1', [vaultId]);
+    return r ? toCheckIn(r) : null;
+  }
+  async putCheckIn(c: CheckInRecord) {
+    await this.rows(
+      `INSERT INTO check_ins (vault_id, enabled, interval_hours, grace_hours, last_check_in_at, reminded_at, triggered_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (vault_id) DO UPDATE SET enabled = $2, interval_hours = $3, grace_hours = $4,
+         last_check_in_at = $5, reminded_at = $6, triggered_at = $7`,
+      [c.vaultId, c.enabled, c.intervalHours, c.graceHours, c.lastCheckInAt, c.remindedAt, c.triggeredAt],
+    );
+  }
+  async listEnabledCheckIns() {
+    return (await this.rows('SELECT * FROM check_ins WHERE enabled')).map(toCheckIn);
   }
 
   async replaceItemShares(vaultId: string, itemId: string, shares: ItemShareRecord[]) {
@@ -329,7 +356,17 @@ const toNominee = (r: Row): NomineeRecord => ({
   inviteCodeHash: r.invite_code_hash,
   inviteExpiresAt: r.invite_expires_at,
   userId: r.user_id,
+  waitHours: r.wait_hours == null ? null : Number(r.wait_hours),
   createdAt: r.created_at,
+});
+const toCheckIn = (r: Row): CheckInRecord => ({
+  vaultId: r.vault_id,
+  enabled: r.enabled,
+  intervalHours: Number(r.interval_hours),
+  graceHours: Number(r.grace_hours),
+  lastCheckInAt: r.last_check_in_at,
+  remindedAt: r.reminded_at,
+  triggeredAt: r.triggered_at,
 });
 const toRequest = (r: Row): EmergencyRequestRecord => ({
   id: r.id,

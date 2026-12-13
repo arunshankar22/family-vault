@@ -4,13 +4,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import type { EmergencyRequest } from '@familyvault/contract';
+import type { CreateEmergencyRequest } from '@familyvault/contract';
 import { Banner, Button, Card, Choice, ErrorText, Header, Icon, LockNote, Pill, Screen, T } from '../components/ui';
 import { useSession, type ProofFile } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 
-const REASONS: Array<{ id: EmergencyRequest['reason']; label: string; detail: string }> = [
+const REASONS: Array<{ id: CreateEmergencyRequest['reason']; label: string; detail: string }> = [
   { id: 'death', label: 'Death of the Keeper', detail: 'Faster release with a death certificate' },
   { id: 'hospital', label: 'Hospital or incapacity', detail: 'A letter from the hospital or doctor helps' },
   { id: 'incapacity', label: 'They can no longer manage their affairs', detail: 'A power of attorney or medical letter helps' },
@@ -19,9 +19,11 @@ const REASONS: Array<{ id: EmergencyRequest['reason']; label: string; detail: st
 
 /** Emergency access request (design: emergency_access_request). */
 export default function RequestAccess() {
-  const { requestEmergency, proofUploadAvailable, vault, nominees, me } = useSession();
+  const { requestEmergency, proofUploadAvailable, vault, nominees, me, requests } = useSession();
+  // A missed check-in may already have started a request: then only the proof is needed.
+  const open = requests.find((r) => r.status === 'waiting');
   const { colors } = useTheme();
-  const [reason, setReason] = useState<EmergencyRequest['reason'] | null>(null);
+  const [reason, setReason] = useState<CreateEmergencyRequest['reason'] | null>(null);
   const [proof, setProof] = useState<ProofFile | null>(null);
   const [canUpload, setCanUpload] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -57,11 +59,11 @@ export default function RequestAccess() {
   };
 
   const send = async () => {
-    if (!reason) return;
+    if (!reason && !open) return;
     setSaving(true);
     setError(null);
     try {
-      await requestEmergency(reason, proof);
+      await requestEmergency(reason ?? 'other', proof);
       router.replace('/home');
     } catch (e) {
       setError((e as Error).message);
@@ -83,15 +85,23 @@ export default function RequestAccess() {
         </T>
       </View>
 
-      <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-        <T variant="section">1. Why do you need access?</T>
-        {REASONS.map((r) => (
-          <Choice key={r.id} title={r.label} subtitle={r.detail} selected={reason === r.id} onPress={() => setReason(r.id)} />
-        ))}
-      </View>
+      {open ? (
+        <Banner
+          tone="gold"
+          icon="notifications-active"
+          text={`${keeper} has not checked in, so access was started automatically. Add a supporting document so our team can check it while the waiting period runs.`}
+        />
+      ) : (
+        <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
+          <T variant="section">1. Why do you need access?</T>
+          {REASONS.map((r) => (
+            <Choice key={r.id} title={r.label} subtitle={r.detail} selected={reason === r.id} onPress={() => setReason(r.id)} />
+          ))}
+        </View>
+      )}
 
       <View style={{ gap: space.sm }}>
-        <T variant="section">2. Upload supporting document</T>
+        <T variant="section">{open ? 'Upload supporting document' : '2. Upload supporting document'}</T>
         <LockNote text="Locked on this phone so only our verification team can open it." />
         {proof ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
@@ -154,7 +164,12 @@ export default function RequestAccess() {
       </Card>
 
       <ErrorText error={error} />
-      <Button label="Submit access request" onPress={send} loading={saving} disabled={!reason} />
+      <Button
+        label={open ? 'Send document' : 'Submit access request'}
+        onPress={send}
+        loading={saving}
+        disabled={open ? !proof : !reason}
+      />
     </Screen>
   );
 }

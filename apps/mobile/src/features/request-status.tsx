@@ -27,13 +27,17 @@ export function RequestStatus() {
           tone={open.verification === 'verified' ? 'success' : 'gold'}
           icon="schedule"
         />
-        <T variant="title">Your request is in progress</T>
+        <T variant="title">{open.reason === 'inactivity' ? `${vault?.keeperName ?? 'The Keeper'} has not checked in` : 'Your request is in progress'}</T>
         <T variant="body" muted>
-          We&apos;ve let the Keeper know, in case this is a mistake. If nobody stops it, Layer {locked.join(' & ')} unlocks on
-          this phone after {formatDateTime(open.waitUntil)}.
+          {open.reason === 'inactivity'
+            ? `They missed their regular check-ins, so emergency access was started for you automatically. If they are fine, they can stop it by opening the app. Otherwise Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}, once our team has checked a supporting document.`
+            : `We've let the Keeper know, in case this is a mistake. If nobody stops it, Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}.`}
         </T>
+        {open.reason === 'inactivity' && !open.proofFileId && locked.length ? (
+          <Button label="Add a supporting document" icon="upload-file" onPress={() => router.push('/request-access')} />
+        ) : null}
         <View style={{ gap: space.sm }}>
-          <Step done label="You asked for access" />
+          <Step done label={open.reason === 'inactivity' ? 'Missed check-ins started this' : 'You asked for access'} />
           <Step done={open.verification === 'verified'} label="Our team checks the proof document" />
           <Step done={false} label={`Waiting period ends ${formatDateTime(open.waitUntil)}`} />
         </View>

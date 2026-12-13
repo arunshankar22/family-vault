@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Brand, SmallButton } from '../components/brand';
 import { Banner, Button, Card, Icon, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../components/ui';
-import { timeAgo } from '../lib/format';
+import { formatDateTime, timeAgo } from '../lib/format';
 import { CATEGORIES } from '../lib/model';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
@@ -18,7 +18,7 @@ const INCLUDED_NOMINEES = 2;
 
 /** Keeper's vault: completeness, nominees, quick capture and the guided checklist. */
 export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'] }) {
-  const { vault, entries, nominees, displayName, requests } = useSession();
+  const { vault, entries, nominees, displayName, requests, checkIn, checkInNow } = useSession();
   const { colors } = useTheme();
   const stats = categoryStats(entries);
   const done = stats.filter((s) => s.count > 0).length;
@@ -45,16 +45,27 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
 
       <SearchLink />
 
+      {checkIn?.state === 'due' && !waiting.length ? (
+        <Card style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
+          <Pill label="Check-in missed" tone="gold" icon="event-busy" />
+          <T variant="body" color={colors.onBrandGold}>
+            Let your family know you are OK, or they will be alerted{checkIn.alertAt ? ` at ${formatDateTime(checkIn.alertAt)}` : ''}.
+          </T>
+          <Button label="I'm OK, check in now" icon="check" onPress={() => void checkInNow()} />
+        </Card>
+      ) : null}
+
       {waiting.map((r) => (
         <Card key={r.id} style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
           <Pill label="Needs your attention" tone="gold" icon="notifications-active" />
           <T variant="title" color={colors.onBrandGold}>
-            Someone has asked for emergency access
+            {r.reason === 'inactivity' ? 'You missed your check-ins, so your family was alerted' : 'Someone has asked for emergency access'}
           </T>
           <T variant="body" color={colors.onBrandGold}>
             If you are well and did not expect this, stop it now. Nothing is shared until the waiting period ends.
           </T>
-          <Button label="Review request" onPress={() => router.push('/family')} />
+          {r.reason === 'inactivity' ? <Button label="I'm OK, check in now" icon="check" onPress={() => void checkInNow()} /> : null}
+          <Button label="Review request" variant={r.reason === 'inactivity' ? 'secondary' : 'primary'} onPress={() => router.push('/family')} />
         </Card>
       ))}
 

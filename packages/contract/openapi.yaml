@@ -527,6 +527,122 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/vaults/{vaultId}/check-in:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [emergency]
+      operationId: getCheckIn
+      summary: The Keeper's inactivity check-in settings and where the current cycle stands. Owner only.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: Settings and state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [emergency]
+      operationId: putCheckIn
+      summary: |
+        Turn the inactivity check-in on or off and set how often. If the Keeper misses a check-in,
+        they get reminders first; after the grace period every ready nominee gets an emergency request
+        with its usual waiting period, which the Keeper can cancel. Layers 2 and 3 still need verified proof.
+        Saving counts as a check-in.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInSettings' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [emergency]
+      operationId: checkIn
+      summary: "I'm OK. Starts a new cycle, and cancels emergency requests that a missed check-in started and that are still waiting."
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: Checked in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/nominees/{nomineeId}/waiting-period:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/NomineeId' }
+    put:
+      tags: [nominees]
+      operationId: putNomineeWaitingPeriod
+      summary: The Keeper sets how long this nominee waits after any emergency request, during which the Keeper can cancel. null uses the standard period.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [waitHours]
+              additionalProperties: false
+              properties:
+                waitHours:
+                  oneOf:
+                    - { type: number, minimum: 0.01, maximum: 720 }
+                    - { type: 'null' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Nominee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/emergency-requests/{requestId}/proof:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      tags: [emergency]
+      operationId: attachEmergencyProof
+      summary: The nominee adds a proof document to their open request (for example one a missed check-in started).
+      security: [{ oauth2: [emergency.request] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proofFileId]
+              additionalProperties: false
+              properties:
+                proofFileId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Attached
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The request is no longer waiting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /v1/vaults/{vaultId}/items/{itemId}/shares:
     parameters:
       - { $ref: '#/components/parameters/VaultId' }
@@ -1114,6 +1230,11 @@ components:
         needsKeyRefresh:
           type: boolean
           description: The nominee now has a post-quantum key but holds layer keys wrapped the older way. The Keeper's device re-wraps them.
+        waitHours:
+          description: This nominee's waiting period after an emergency request, set by the Keeper. null = the standard period.
+          oneOf:
+            - { type: number }
+            - { type: 'null' }
         createdAt: { type: string, format: date-time }
     Nomination:
       type: object
@@ -1239,6 +1360,46 @@ components:
         proofFileId:
           $ref: '#/components/schemas/Id'
           description: Id of a proof uploaded with uploadProof, encrypted on the device to the verification team's key (not the vault's keys).
+    CheckInSettings:
+      type: object
+      required: [enabled, intervalHours, graceHours]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        intervalHours:
+          type: number
+          minimum: 0.01
+          maximum: 8760
+          description: How often the Keeper must check in. The server sets its own minimum (a day in production, minutes on the test server).
+        graceHours:
+          type: number
+          minimum: 0.01
+          maximum: 720
+          description: After a missed check-in, how long the Keeper gets reminders before nominees are alerted.
+    CheckIn:
+      allOf:
+        - { $ref: '#/components/schemas/CheckInSettings' }
+        - type: object
+          required: [state, lastCheckInAt, dueAt, alertAt, minHours]
+          properties:
+            state:
+              type: string
+              enum: [off, ok, due, alerted]
+              description: ok = before the due time; due = missed, reminding the Keeper; alerted = nominees alerted and emergency requests started.
+            lastCheckInAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            dueAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            alertAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            minHours: { type: number, description: Shortest interval, grace or waiting period this server accepts. }
+            defaultWaitHours: { type: number, description: The standard waiting period when a nominee has none of their own. }
     EmergencyRequest:
       type: object
       required: [id, vaultId, nomineeId, reason, status, verification, createdAt, waitUntil]
@@ -1246,7 +1407,8 @@ components:
         id: { $ref: '#/components/schemas/Id' }
         vaultId: { $ref: '#/components/schemas/Id' }
         nomineeId: { $ref: '#/components/schemas/Id' }
-        reason: { type: string, enum: [death, hospital, incapacity, other] }
+        reason: { type: string, enum: [death, hospital, incapacity, other, inactivity] }
+          # inactivity = started by the server after the Keeper missed a check-in
         proofFileId:
           oneOf:
             - { $ref: '#/components/schemas/Id' }

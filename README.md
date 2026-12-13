@@ -121,6 +121,16 @@ The app is published with EAS Update to the `preview` channel, pointed at the ho
 
 Without the `EXPO_TOKEN` secret the workflow fails with a clear error instead of skipping. Keep `runtimeVersion` as `{ "policy": "sdkVersion" }` (Expo Go needs it).
 
+## Inactivity check-in
+
+The Keeper can turn on a regular check-in (Family > Inactivity check-in). Opening the app counts as checking in.
+
+1. When a check-in is missed, the Keeper's phone reminds them (local notifications) and the server logs a reminder.
+2. After the grace period, every ready nominee gets an emergency request (reason `inactivity`) with their own waiting period, which the Keeper sets per nominee (Family > tap a nominee). Checking in cancels those requests while they are still waiting.
+3. Release still needs the usual rules: our team verifies a supporting document, and the waiting period ends without the Keeper cancelling.
+
+The server looks for missed check-ins every `CHECKIN_SWEEP_SECONDS` (60). `CHECKIN_MIN_HOURS` is the shortest interval, grace or waiting period allowed: 24 by default, `0.05` (3 minutes) on the test server so it can be tried quickly.
+
 ## File storage
 
 Photos and PDFs are encrypted on the phone. The server only ever stores ciphertext, and it keeps track of which files exist and who may open them.

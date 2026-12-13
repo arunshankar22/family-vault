@@ -1,6 +1,8 @@
 import Constants from 'expo-constants';
 import type {
   AccountKeyBundle,
+  CheckIn,
+  CheckInSettings,
   Contact,
   CreateEmergencyRequest,
   CreateLinkRequest,
@@ -144,6 +146,14 @@ export class ApiClient {
   requestEmergency = (vaultId: string, body: CreateEmergencyRequest) =>
     this.call<EmergencyRequest>('POST', `/v1/vaults/${vaultId}/emergency-requests`, body);
   cancelEmergency = (requestId: string) => this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/cancel`);
+  attachProof = (requestId: string, proofFileId: string) =>
+    this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/proof`, { proofFileId });
+
+  getCheckIn = (vaultId: string) => this.call<CheckIn>('GET', `/v1/vaults/${vaultId}/check-in`);
+  putCheckIn = (vaultId: string, body: CheckInSettings) => this.call<CheckIn>('PUT', `/v1/vaults/${vaultId}/check-in`, body);
+  checkIn = (vaultId: string) => this.call<CheckIn>('POST', `/v1/vaults/${vaultId}/check-in`);
+  setNomineeWait = (vaultId: string, nomineeId: string, waitHours: number | null) =>
+    this.call<Nominee>('PUT', `/v1/vaults/${vaultId}/nominees/${nomineeId}/waiting-period`, { waitHours });
   verifierKey = () => this.call<{ publicKey: string | null }>('GET', '/v1/verifier-key');
   uploadProof = (vaultId: string, body: UploadProofRequest) =>
     this.call<{ id: string; createdAt: string }>('POST', `/v1/vaults/${vaultId}/proofs`, body);

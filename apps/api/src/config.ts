@@ -28,6 +28,12 @@ export interface AppConfig {
     /** Shorter wait when the reason is death (proof is still checked before release). */
     waitHoursDeath: number;
   };
+  checkIn: {
+    /** Shortest check-in interval, grace or per-nominee wait accepted (a day in production, minutes on the test server). */
+    minHours: number;
+    /** How often the server looks for missed check-ins. 0 turns the timer off (tests call the sweep directly). */
+    sweepSeconds: number;
+  };
   inviteTtlHours: number;
   maxFileBytes: number;
   /** Verification team's public key (base64url X25519). Proof documents are encrypted to it on the phone. */
@@ -64,6 +70,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     emergency: {
       waitHours: Number(env.EMERGENCY_WAIT_HOURS ?? 168),
       waitHoursDeath: Number(env.EMERGENCY_WAIT_HOURS_DEATH ?? 72),
+    },
+    checkIn: {
+      minHours: Number(env.CHECKIN_MIN_HOURS ?? 24),
+      sweepSeconds: Number(env.CHECKIN_SWEEP_SECONDS ?? 60),
     },
     inviteTtlHours: Number(env.INVITE_TTL_HOURS ?? 168),
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 5 * 1024 * 1024),

@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Contact, EmergencyRequest, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
+import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
 import {
   fromBase64,
   toBase64,
@@ -14,6 +14,7 @@ import {
   type VaultCrypto,
 } from '@familyvault/crypto';
 import { ApiClient, ApiError, devSignIn, linkUrl } from './api';
+import { scheduleCheckInReminders } from './check-in';
 import { getCrypto, kdfForThisDevice } from './crypto';
 import type { Attachment, Entry, EntryContent } from './model';
 import { newId } from './ids';
@@ -127,9 +128,15 @@ interface SessionValue {
   inviteNominee(name: string, relation: string, layers: Layer[]): Promise<{ code: string; expiresAt: string }>;
   removeNominee(nomineeId: string): Promise<void>;
   acceptInvite(code: string): Promise<void>;
-  requestEmergency(reason: EmergencyRequest['reason'], proof?: ProofFile | null): Promise<void>;
+  requestEmergency(reason: CreateEmergencyRequest['reason'], proof?: ProofFile | null): Promise<void>;
   proofUploadAvailable(): Promise<boolean>;
   cancelEmergency(requestId: string): Promise<void>;
+
+  /** The Keeper's inactivity check-in for their own vault (null until loaded or if they have no vault). */
+  checkIn: CheckIn | null;
+  checkInNow(): Promise<void>;
+  saveCheckIn(settings: CheckInSettings): Promise<void>;
+  setNomineeWait(nomineeId: string, waitHours: number | null): Promise<void>;
 
   shareEntries(entryIds: string[], recipientUserIds: string[]): Promise<void>;
   createLink(input: { entryIds: string[]; label: string; days: number; message?: string }): Promise<string>;
@@ -158,6 +165,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [shared, setShared] = useState<SharedEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
+  const [checkIn, setCheckIn] = useState<CheckIn | null>(null);
   const [newRecoveryKey, setNewRecoveryKey] = useState<string | null>(null);
 
   // Secrets live in refs (memory only) and are dropped on lock.
@@ -355,6 +363,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const m = await api.me();
     setMe(m);
+    const own = m.ownedVaults[0]?.id;
+    if (own) setCheckIn(await safeAsync(() => api.getCheckIn(own)));
     await loadAll(m);
   }, [api, loadAll]);
 
@@ -372,6 +382,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       keys.current = { ...secrets, bundle };
       const m = await api.me();
       setMe(m);
+      // Unlocking your own vault counts as checking in (and stops alerts a missed check-in started).
+      const own = m.ownedVaults[0]?.id;
+      const c = own ? await safeAsync(() => api.checkIn(own)) : null;
+      setCheckIn(c);
+      void scheduleCheckInReminders(c);
       await loadAll(m);
       setStatus('ready');
     },
@@ -698,7 +713,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const proofUploadAvailable = useCallback(async () => !!(await api.verifierKey()).publicKey, [api]);
 
   const requestEmergency = useCallback(
-    async (reason: EmergencyRequest['reason'], proof?: ProofFile | null) => {
+    async (reason: CreateEmergencyRequest['reason'], proof?: ProofFile | null) => {
       const v = active;
       if (!v || v.role !== 'nominee') throw new Error('Open the family vault you were nominated to first.');
       let proofFileId: string | undefined;
@@ -710,10 +725,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const plain = utf8.encode(JSON.stringify({ name: proof.name, mime: proof.mime, data: toBase64(proof.bytes) }));
         await api.uploadProof(v.id, { id: proofFileId, ...vc.encryptProof(plain, publicKey, proofFileId) });
       }
-      await api.requestEmergency(v.id, { reason, proofFileId });
+      const open = v.requests.find((r) => r.status === 'waiting');
+      if (open) {
+        // A missed check-in already started a request: add the proof to it.
+        if (proofFileId) await api.attachProof(open.id, proofFileId);
+      } else {
+        await api.requestEmergency(v.id, { reason, proofFileId });
+      }
       await refresh();
     },
     [active, api, refresh],
+  );
+
+  const ownVaultId = me?.ownedVaults[0]?.id ?? null;
+  const checkInNow = useCallback(async () => {
+    if (!ownVaultId) return;
+    const c = await api.checkIn(ownVaultId);
+    setCheckIn(c);
+    await scheduleCheckInReminders(c);
+    await refresh();
+  }, [api, ownVaultId, refresh]);
+
+  const saveCheckIn = useCallback(
+    async (settings: CheckInSettings) => {
+      if (!ownVaultId) throw new Error('Create your own vault first.');
+      const c = await api.putCheckIn(ownVaultId, settings);
+      setCheckIn(c);
+      await scheduleCheckInReminders(c);
+    },
+    [api, ownVaultId],
+  );
+
+  const setNomineeWait = useCallback(
+    async (nomineeId: string, waitHours: number | null) => {
+      if (!ownVaultId) throw new Error('Create your own vault first.');
+      await api.setNomineeWait(ownVaultId, nomineeId, waitHours);
+      await refresh();
+    },
+    [api, ownVaultId, refresh],
   );
 
   const cancelEmergency = useCallback(
@@ -836,6 +885,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     readFile,
     inviteNominee,
     removeNominee,
+    checkIn,
+    checkInNow,
+    saveCheckIn,
+    setNomineeWait,
     acceptInvite,
     requestEmergency,
     proofUploadAvailable,

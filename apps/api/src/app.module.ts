@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth/auth.js';
 import { CONFIG, type AppConfig } from './config.js';
 import { CLOCK, VaultService, type Clock } from './domain/vault.service.js';
+import { CheckInTimer } from './domain/check-in.timer.js';
 import { LogNotifier, NOTIFIER, type Notifier } from './domain/notifier.js';
 import { AccountController, AdminController, PublicLinksController, SharingController, VaultsController } from './http/controllers.js';
 import { LinkViewerController } from './http/link-viewer.controller.js';
@@ -42,6 +43,7 @@ export class AppModule {
         { provide: NOTIFIER, useValue: deps.notifier ?? new LogNotifier() },
         { provide: CLOCK, useValue: deps.clock ?? (() => new Date()) },
         VaultService,
+        CheckInTimer,
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     };

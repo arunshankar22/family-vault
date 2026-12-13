@@ -103,3 +103,20 @@ CREATE TABLE IF NOT EXISTS proofs (
   content     jsonb NOT NULL,
   created_at  timestamptz NOT NULL
 );
+
+-- Inactivity check-in (added 2026-12). Safe to run on every start.
+ALTER TABLE nominees ADD COLUMN IF NOT EXISTS wait_hours double precision;
+ALTER TABLE emergency_requests DROP CONSTRAINT IF EXISTS emergency_requests_reason_check;
+ALTER TABLE emergency_requests ADD CONSTRAINT emergency_requests_reason_check
+  CHECK (reason IN ('death', 'hospital', 'incapacity', 'other', 'inactivity'));
+
+CREATE TABLE IF NOT EXISTS check_ins (
+  vault_id          uuid PRIMARY KEY REFERENCES vaults(id) ON DELETE CASCADE,
+  enabled           boolean NOT NULL,
+  interval_hours    double precision NOT NULL,
+  grace_hours       double precision NOT NULL,
+  last_check_in_at  timestamptz NOT NULL,
+  reminded_at       timestamptz,
+  triggered_at      timestamptz
+);
+CREATE INDEX IF NOT EXISTS check_ins_enabled_idx ON check_ins(enabled) WHERE enabled;

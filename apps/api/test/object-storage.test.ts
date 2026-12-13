@@ -27,6 +27,7 @@ const config: AppConfig = {
   blobStore: 's3',
   s3: null,
   emergency: { waitHours: 168, waitHoursDeath: 72 },
+  checkIn: { minHours: 24, sweepSeconds: 0 },
   inviteTtlHours: 168,
   maxFileBytes: 64 * 1024,
   verifierPublicKey: null,

@@ -31,6 +31,8 @@ export type CreateLinkRequest = S['CreateLinkRequest'];
 export type SharedLink = S['SharedLink'];
 export type UploadProofRequest = S['UploadProofRequest'];
 export type Proof = S['Proof'];
+export type CheckInSettings = S['CheckInSettings'];
+export type CheckIn = S['CheckIn'];
 export type ApiError = S['Error'];
 
 export const SCOPES = ['vault.read', 'vault.write', 'share.manage', 'emergency.request', 'admin.verify'] as const;

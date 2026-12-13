@@ -17,6 +17,8 @@ primary_region = 'sin'
   # Short waiting periods so testers can see the whole emergency flow. The real product uses 168 and 72.
   EMERGENCY_WAIT_HOURS = '1'
   EMERGENCY_WAIT_HOURS_DEATH = '1'
+  # Test server only: lets testers try the inactivity check-in in minutes (production default is 24 hours).
+  CHECKIN_MIN_HOURS = '0.05'
 
 [http_service]
   internal_port = 8080

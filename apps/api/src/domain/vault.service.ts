@@ -11,6 +11,8 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type {
   AccountKeyBundle,
+  CheckIn,
+  CheckInSettings,
   Contact,
   CreateEmergencyRequest,
   CreateLinkRequest,
@@ -42,6 +44,8 @@ import { CONFIG, type AppConfig } from '../config.js';
 import { BLOB_STORAGE, type BlobStorageWithDirect } from '../store/blob-storage.js';
 import {
   STORE,
+  type CheckInRecord,
+  type EmergencyReason,
   type EmergencyRequestRecord,
   type ItemRecord,
   type ItemShareRecord,
@@ -281,6 +285,7 @@ export class VaultService {
       inviteCodeHash: hashCode(inviteCode),
       inviteExpiresAt: new Date(this.now().getTime() + this.config.inviteTtlHours * HOUR),
       userId: null,
+      waitHours: null,
       createdAt: this.now(),
     };
     await this.store.createNominee(record);
@@ -359,7 +364,7 @@ export class VaultService {
       );
       if (open) throw new ConflictException('You already have an open request.');
       const now = this.now();
-      const hours = body.reason === 'death' ? this.config.emergency.waitHoursDeath : this.config.emergency.waitHours;
+      const hours = this.waitHoursFor(access.nominee, body.reason);
       const record: EmergencyRequestRecord = {
         id: randomUUID(),
         vaultId,
@@ -408,6 +413,156 @@ export class VaultService {
     const updated: EmergencyRequestRecord = { ...req, verification: decision, verifiedAt: this.now() };
     await this.store.updateEmergencyRequest(updated);
     return this.toRequest(updated);
+  }
+
+  // ---------- inactivity check-in ----------
+
+  async getCheckIn(userId: string, vaultId: string): Promise<CheckIn> {
+    await this.ownerAccess(userId, vaultId);
+    return this.toCheckIn(await this.store.getCheckIn(vaultId));
+  }
+
+  /** Saving the settings also counts as checking in. */
+  async putCheckIn(userId: string, vaultId: string, body: CheckInSettings): Promise<CheckIn> {
+    await this.ownerAccess(userId, vaultId);
+    const min = this.config.checkIn.minHours;
+    if (body.intervalHours < min || body.graceHours < min) {
+      throw new BadRequestException(`Check-in times must be at least ${min} hours on this server.`);
+    }
+    const now = this.now();
+    const record: CheckInRecord = {
+      vaultId,
+      enabled: body.enabled,
+      intervalHours: body.intervalHours,
+      graceHours: body.graceHours,
+      lastCheckInAt: now,
+      remindedAt: null,
+      triggeredAt: null,
+    };
+    await this.store.putCheckIn(record);
+    return this.toCheckIn(record);
+  }
+
+  /** "I'm OK": a new cycle starts, and requests a missed check-in started (still waiting) are cancelled. */
+  async checkIn(userId: string, vaultId: string): Promise<CheckIn> {
+    await this.ownerAccess(userId, vaultId);
+    const current = await this.store.getCheckIn(vaultId);
+    if (!current) return this.toCheckIn(null);
+    const now = this.now();
+    const record: CheckInRecord = { ...current, lastCheckInAt: now, remindedAt: null, triggeredAt: null };
+    await this.store.putCheckIn(record);
+    for (const r of await this.store.listEmergencyRequests(vaultId)) {
+      if (r.reason !== 'inactivity' || this.status(r) !== 'waiting') continue;
+      await this.store.updateEmergencyRequest({ ...r, cancelledAt: now });
+      const nominee = await this.store.getNominee(vaultId, r.nomineeId);
+      await this.notifier.emergencyCancelled({ vaultId, nomineeUserId: nominee?.userId ?? null, requestId: r.id });
+    }
+    return this.toCheckIn(record);
+  }
+
+  async setNomineeWaitHours(userId: string, vaultId: string, nomineeId: string, waitHours: number | null): Promise<Nominee> {
+    await this.ownerAccess(userId, vaultId);
+    const n = await this.store.getNominee(vaultId, nomineeId);
+    if (!n) throw new NotFoundException('Nominee not found.');
+    if (waitHours !== null && waitHours < this.config.checkIn.minHours) {
+      throw new BadRequestException(`The waiting period must be at least ${this.config.checkIn.minHours} hours on this server.`);
+    }
+    const updated = { ...n, waitHours };
+    await this.store.updateNominee(updated);
+    return this.toNominee(updated);
+  }
+
+  /**
+   * Runs every minute or so. A missed check-in first reminds the Keeper; once the grace period
+   * has passed, every ready nominee gets an emergency request with their own waiting period.
+   * Release still needs the usual checks (proof verified, waiting period over, not cancelled).
+   */
+  async sweepCheckIns(): Promise<{ reminded: number; alerted: number }> {
+    let reminded = 0;
+    let alerted = 0;
+    for (const c of await this.store.listEnabledCheckIns()) {
+      const now = this.now();
+      const dueAt = c.lastCheckInAt.getTime() + c.intervalHours * HOUR;
+      const alertAt = dueAt + c.graceHours * HOUR;
+      if (now.getTime() < dueAt || c.triggeredAt) continue;
+      const vault = await this.store.getVault(c.vaultId);
+      if (!vault) continue;
+      if (now.getTime() < alertAt) {
+        if (!c.remindedAt) {
+          await this.store.putCheckIn({ ...c, remindedAt: now });
+          await this.notifier.checkInMissed({ vaultId: c.vaultId, ownerId: vault.ownerId, alertAt: new Date(alertAt) });
+          reminded++;
+        }
+        continue;
+      }
+      await this.store.transaction(async (tx) => {
+        await tx.putCheckIn({ ...c, remindedAt: c.remindedAt ?? now, triggeredAt: now });
+        const requests = await tx.listEmergencyRequests(c.vaultId);
+        for (const n of await tx.listNominees(c.vaultId)) {
+          if (n.status !== 'ready' || !n.userId) continue;
+          if (requests.some((r) => r.nomineeId === n.id && ['waiting', 'released'].includes(this.status(r)))) continue;
+          const record: EmergencyRequestRecord = {
+            id: randomUUID(),
+            vaultId: c.vaultId,
+            nomineeId: n.id,
+            reason: 'inactivity',
+            proofFileId: null,
+            verification: 'pending',
+            verifiedAt: null,
+            createdAt: now,
+            waitUntil: new Date(now.getTime() + this.waitHoursFor(n, 'inactivity') * HOUR),
+            cancelledAt: null,
+          };
+          await tx.createEmergencyRequest(record);
+          await this.notifier.inactivityAlert({ vaultId: c.vaultId, nomineeUserId: n.userId, requestId: record.id });
+          await this.notifier.emergencyRequested({ vaultId: c.vaultId, ownerId: vault.ownerId, requestId: record.id, waitUntil: record.waitUntil });
+        }
+      });
+      alerted++;
+    }
+    return { reminded, alerted };
+  }
+
+  /** A nominee adds proof to their open request, for example one a missed check-in started. */
+  async attachProof(userId: string, requestId: string, proofFileId: string): Promise<EmergencyRequest> {
+    const req = await this.store.getEmergencyRequest(requestId);
+    if (!req) throw new NotFoundException('Request not found.');
+    const access = await this.access(userId, req.vaultId);
+    if (access.role !== 'nominee' || access.nominee.id !== req.nomineeId) throw new NotFoundException('Request not found.');
+    if (this.status(req) !== 'waiting' || req.verification !== 'pending') throw new ConflictException('This request is no longer waiting.');
+    const proof = await this.store.getProof(proofFileId);
+    if (!proof || proof.vaultId !== req.vaultId || proof.nomineeId !== req.nomineeId) {
+      throw new BadRequestException('Upload the proof document first.');
+    }
+    const updated = { ...req, proofFileId };
+    await this.store.updateEmergencyRequest(updated);
+    return this.toRequest(updated);
+  }
+
+  private waitHoursFor(n: NomineeRecord, reason: EmergencyReason): number {
+    if (n.waitHours != null) return n.waitHours;
+    return reason === 'death' ? this.config.emergency.waitHoursDeath : this.config.emergency.waitHours;
+  }
+
+  private toCheckIn(c: CheckInRecord | null): CheckIn {
+    const base = { minHours: this.config.checkIn.minHours, defaultWaitHours: this.config.emergency.waitHours };
+    if (!c) {
+      return { ...base, enabled: false, intervalHours: 24 * 30, graceHours: 24 * 7, state: 'off', lastCheckInAt: null, dueAt: null, alertAt: null };
+    }
+    const due = c.lastCheckInAt.getTime() + c.intervalHours * HOUR;
+    const alert = due + c.graceHours * HOUR;
+    const now = this.now().getTime();
+    const state: CheckIn['state'] = !c.enabled ? 'off' : c.triggeredAt ? 'alerted' : now >= due ? 'due' : 'ok';
+    return {
+      ...base,
+      enabled: c.enabled,
+      intervalHours: c.intervalHours,
+      graceHours: c.graceHours,
+      state,
+      lastCheckInAt: c.lastCheckInAt.toISOString(),
+      dueAt: c.enabled ? new Date(due).toISOString() : null,
+      alertAt: c.enabled ? new Date(alert).toISOString() : null,
+    };
   }
 
   // ---------- sharing one record (both ways) ----------
@@ -633,6 +788,7 @@ export class VaultService {
       publicKey: user?.keys?.publicKey ?? null,
       pqPublicKey,
       needsKeyRefresh: grants.some((g) => !isPostQuantumWrap(g.wrappedKey)),
+      waitHours: n.waitHours,
       createdAt: n.createdAt.toISOString(),
     };
   }

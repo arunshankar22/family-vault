@@ -55,10 +55,26 @@ export interface NomineeRecord {
   inviteCodeHash: string;
   inviteExpiresAt: Date;
   userId: string | null;
+  /** This nominee's waiting period, set by the Keeper. null = the standard period. */
+  waitHours: number | null;
   createdAt: Date;
 }
 
-export type EmergencyReason = 'death' | 'hospital' | 'incapacity' | 'other';
+/** 'inactivity' is only ever set by the server, after the Keeper missed a check-in. */
+export type EmergencyReason = 'death' | 'hospital' | 'incapacity' | 'other' | 'inactivity';
+
+/** The Keeper's inactivity check-in for one vault. */
+export interface CheckInRecord {
+  vaultId: string;
+  enabled: boolean;
+  intervalHours: number;
+  graceHours: number;
+  lastCheckInAt: Date;
+  /** When the Keeper was last reminded in the current cycle (null = not yet). */
+  remindedAt: Date | null;
+  /** When nominees were alerted in the current cycle (null = not yet). */
+  triggeredAt: Date | null;
+}
 export type Verification = 'pending' | 'verified' | 'rejected';
 
 export interface EmergencyRequestRecord {
@@ -156,6 +172,10 @@ export interface Store {
   getLink(id: string): Promise<LinkRecord | null>;
   listLinks(vaultId: string): Promise<LinkRecord[]>;
   updateLink(link: LinkRecord): Promise<void>;
+
+  getCheckIn(vaultId: string): Promise<CheckInRecord | null>;
+  putCheckIn(checkIn: CheckInRecord): Promise<void>;
+  listEnabledCheckIns(): Promise<CheckInRecord[]>;
 
   createProof(proof: ProofRecord): Promise<void>;
   getProof(id: string): Promise<ProofRecord | null>;

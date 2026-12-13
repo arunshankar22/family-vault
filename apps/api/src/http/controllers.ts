@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type {
   AccountKeyBundle,
+  CheckInSettings,
   CreateEmergencyRequest,
   CreateLinkRequest,
   CreateVaultRequest,
@@ -192,6 +193,40 @@ export class VaultsController {
     return this.svc.putNomineeGrants(user.id, vaultId, nomineeId, body.grants);
   }
 
+  @Get(':vaultId/check-in')
+  @RequireScopes('share.manage')
+  getCheckIn(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.getCheckIn(user.id, vaultId);
+  }
+
+  @Put(':vaultId/check-in')
+  @RequireScopes('share.manage')
+  putCheckIn(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Body(new ContractBody('CheckInSettings')) body: CheckInSettings,
+  ) {
+    return this.svc.putCheckIn(user.id, vaultId, body);
+  }
+
+  @Post(':vaultId/check-in')
+  @HttpCode(200)
+  @RequireScopes('share.manage')
+  checkIn(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.checkIn(user.id, vaultId);
+  }
+
+  @Put(':vaultId/nominees/:nomineeId/waiting-period')
+  @RequireScopes('share.manage')
+  waitingPeriod(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Param('nomineeId', uuid) nomineeId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/nominees/{nomineeId}/waiting-period', 'put')) body: { waitHours: number | null },
+  ) {
+    return this.svc.setNomineeWaitHours(user.id, vaultId, nomineeId, body.waitHours);
+  }
+
   @Get(':vaultId/emergency-requests')
   @RequireScopes('vault.read')
   emergencyRequests(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
@@ -292,6 +327,17 @@ export class SharingController {
   @RequireScopes('emergency.request')
   verifierKey() {
     return this.svc.verifierKey();
+  }
+
+  @Post('emergency-requests/:requestId/proof')
+  @HttpCode(200)
+  @RequireScopes('emergency.request')
+  attachProof(
+    @CurrentUser() user: AuthUser,
+    @Param('requestId', uuid) requestId: string,
+    @Body(ContractBody.inline('/v1/emergency-requests/{requestId}/proof', 'post')) body: { proofFileId: string },
+  ) {
+    return this.svc.attachProof(user.id, requestId, body.proofFileId);
   }
 
   @Post('emergency-requests/:requestId/cancel')
