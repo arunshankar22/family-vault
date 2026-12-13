@@ -31,6 +31,7 @@ export class MemoryStore implements Store {
   private links = new Map<string, LinkRecord>();
   private proofs = new Map<string, ProofRecord>();
   private checkIns = new Map<string, CheckInRecord>();
+  private pushTokens = new Map<string, string>(); // token -> userId
   private lock: Promise<unknown> = Promise.resolve();
 
   async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
@@ -164,6 +165,16 @@ export class MemoryStore implements Store {
     this.requests.set(r.id, clone(r));
   }
 
+  async putPushToken(userId: string, token: string) {
+    this.pushTokens.set(token, userId);
+  }
+  async deletePushToken(token: string) {
+    this.pushTokens.delete(token);
+  }
+  async listPushTokens(userId: string) {
+    return [...this.pushTokens].filter(([, u]) => u === userId).map(([t]) => t);
+  }
+
   async getCheckIn(vaultId: string) {
     const c = this.checkIns.get(vaultId);
     return c ? clone(c) : null;
@@ -223,6 +234,7 @@ export class MemoryStore implements Store {
       links: [...this.links],
       proofs: [...this.proofs],
       checkIns: [...this.checkIns],
+      pushTokens: [...this.pushTokens],
     });
   }
   private restore(s: ReturnType<MemoryStore['snapshot']>) {
@@ -237,5 +249,6 @@ export class MemoryStore implements Store {
     this.links = new Map(s.links);
     this.proofs = new Map(s.proofs);
     this.checkIns = new Map(s.checkIns);
+    this.pushTokens = new Map(s.pushTokens);
   }
 }

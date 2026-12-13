@@ -9,6 +9,7 @@ import { VaultCrypto, type Layer, type Sodium } from '@familyvault/crypto';
 import { AppModule } from '../src/app.module.js';
 import type { AppConfig } from '../src/config.js';
 import { LogNotifier } from '../src/domain/notifier.js';
+import { PushNotifier, type PushMessage } from '../src/domain/push-notifier.js';
 import { VaultService } from '../src/domain/vault.service.js';
 import { MemoryBlobStorage, PostgresBlobStorage } from '../src/store/blob-storage.js';
 import { MemoryStore } from '../src/store/memory.store.js';
@@ -40,6 +41,12 @@ let svc: VaultService;
 let store: Store;
 let now = new Date('2027-01-01T00:00:00Z');
 const notifier = new LogNotifier();
+const pushed: PushMessage[] = [];
+const GONE = 'ExponentPushToken[gone-phone-000000]';
+const fakeSend = async (msgs: PushMessage[]) => {
+  pushed.push(...msgs);
+  return msgs.map((m) => (m.to === GONE ? { status: 'error' as const, details: { error: 'DeviceNotRegistered' } } : { status: 'ok' as const }));
+};
 
 const token = async (subject: string, admin = false) =>
   (await request(app.getHttpServer()).post('/dev/token').send({ subject: `${subject}-${RUN}`, admin }).expect(200)).body.accessToken as string;
@@ -62,7 +69,7 @@ beforeAll(async () => {
         config,
         store,
         blobs: store instanceof PostgresStore ? new PostgresBlobStorage(store.poolForAdapters!) : new MemoryBlobStorage(),
-        notifier,
+        notifier: new PushNotifier(notifier, store, fakeSend),
         clock: () => now,
       }),
     ],
@@ -114,6 +121,20 @@ describe(`inactivity check-in (${DB_URL ? 'postgres' : 'memory'})`, () => {
     ({ t: ravT, id: ravId } = await addNominee('rav', [1]));
   });
 
+  it('phones register for push alerts; a token belongs to one account at a time', async () => {
+    const tok = (n: string) => `ExponentPushToken[${n}-${RUN}-000000]`;
+    await api(priyaT).put('/v1/me/push-token').send({ token: 'not-a-token', active: true }).expect(400);
+    await api(ravT).put('/v1/me/push-token').send({ token: tok('priya'), active: true }).expect(204);
+    // Same phone, now signed in as Priya: the token moves to her.
+    await api(priyaT).put('/v1/me/push-token').send({ token: tok('priya'), active: true }).expect(204);
+    await api(priyaT).put('/v1/me/push-token').send({ token: GONE, active: true }).expect(204);
+    await api(ravT).put('/v1/me/push-token').send({ token: tok('rav'), active: true }).expect(204);
+    await api(keeperT).put('/v1/me/push-token').send({ token: tok('keeper'), active: true }).expect(204);
+    // Someone else cannot remove Priya's token.
+    await api(ravT).put('/v1/me/push-token').send({ token: tok('priya'), active: false }).expect(204);
+    expect(await store.listPushTokens((await api(priyaT).get('/v1/me').expect(200)).body.userId)).toContain(tok('priya'));
+  });
+
   it('is off until the Keeper turns it on, and only the Keeper can see or change it', async () => {
     const off = (await api(keeperT).get(`/v1/vaults/${vaultId}/check-in`).expect(200)).body;
     expect(off).toMatchObject({ enabled: false, state: 'off', minHours: 24, defaultWaitHours: 168 });
@@ -153,9 +174,12 @@ describe(`inactivity check-in (${DB_URL ? 'postgres' : 'memory'})`, () => {
   it('missed: the Keeper is reminded first, once, and family is not told yet', async () => {
     later(2); // 49h
     const before = notifier.sent.length;
+    const pushedBefore = pushed.length;
     expect(await svc.sweepCheckIns()).toEqual({ reminded: 1, alerted: 0 });
     expect(notifier.sent.slice(before)).toEqual([expect.objectContaining({ type: 'checkInMissed', vaultId })]);
     expect(await svc.sweepCheckIns()).toEqual({ reminded: 0, alerted: 0 });
+    expect(pushed.slice(pushedBefore).map((m) => m.title)).toEqual(['Please check in']);
+    expect(pushed.slice(pushedBefore)[0].to).toContain('keeper');
     expect((await api(keeperT).get(`/v1/vaults/${vaultId}/check-in`).expect(200)).body.state).toBe('due');
     expect((await api(priyaT).get(`/v1/vaults/${vaultId}/emergency-requests`).expect(200)).body.filter((r: any) => r.status === 'waiting')).toEqual([]);
   });
@@ -174,6 +198,14 @@ describe(`inactivity check-in (${DB_URL ? 'postgres' : 'memory'})`, () => {
     const sent = notifier.sent.slice(before).map((x) => x.type);
     expect(sent.filter((t) => t === 'inactivityAlert')).toHaveLength(2);
     expect(sent.filter((t) => t === 'emergencyRequested')).toHaveLength(2);
+    // Phones get generic alerts: nominees that someone has not checked in, the Keeper that access started.
+    const toNominees = pushed.filter((m) => m.title === 'A family member has not checked in').map((m) => m.to);
+    expect(toNominees).toEqual(expect.arrayContaining([`ExponentPushToken[priya-${RUN}-000000]`, `ExponentPushToken[rav-${RUN}-000000]`]));
+    expect(pushed.some((m) => m.to === `ExponentPushToken[keeper-${RUN}-000000]` && m.title === 'Emergency access has started')).toBe(true);
+    expect(pushed.map((m) => m.title + ' ' + m.body).join(' ')).not.toMatch(/priya|rav|\d{4}/i);
+    // A phone that uninstalled the app is forgotten.
+    const priyaUser = (await api(priyaT).get('/v1/me').expect(200)).body.userId;
+    expect(await store.listPushTokens(priyaUser)).not.toContain(GONE);
     expect(await svc.sweepCheckIns()).toEqual({ reminded: 0, alerted: 0 }); // only once per cycle
 
     const all = (await api(keeperT).get(`/v1/vaults/${vaultId}/emergency-requests`).expect(200)).body.filter((r: any) => r.status === 'waiting');

@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { LogNotifier } from './domain/notifier.js';
+import { PushNotifier } from './domain/push-notifier.js';
 import { loadConfig } from './config.js';
 import {
   FallbackBlobStorage,
@@ -30,7 +32,8 @@ async function main() {
   if (!config.databaseUrl) console.warn('DATABASE_URL not set: using the in-memory store. Data is lost on restart.');
 
   const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.create({ config, store, blobs }),
+    // PUSH=off keeps alerts in the log only (for example on a laptop without internet).
+    AppModule.create({ config, store, blobs, notifier: process.env.PUSH === 'off' ? new LogNotifier() : new PushNotifier(new LogNotifier(), store) }),
     { bodyParser: false },
   );
   // Encrypted files arrive as base64 JSON; allow a little over the file limit.

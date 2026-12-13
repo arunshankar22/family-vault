@@ -120,3 +120,11 @@ CREATE TABLE IF NOT EXISTS check_ins (
   triggered_at      timestamptz
 );
 CREATE INDEX IF NOT EXISTS check_ins_enabled_idx ON check_ins(enabled) WHERE enabled;
+
+-- Push tokens (Expo), so nominees can be alerted without opening the app. No vault content is ever sent.
+CREATE TABLE IF NOT EXISTS push_tokens (
+  token       text PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_tokens_user_idx ON push_tokens(user_id);

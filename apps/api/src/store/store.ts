@@ -173,6 +173,11 @@ export interface Store {
   listLinks(vaultId: string): Promise<LinkRecord[]>;
   updateLink(link: LinkRecord): Promise<void>;
 
+  /** Push tokens: one account per token (signing in as someone else on the phone moves it). */
+  putPushToken(userId: string, token: string): Promise<void>;
+  deletePushToken(token: string): Promise<void>;
+  listPushTokens(userId: string): Promise<string[]>;
+
   getCheckIn(vaultId: string): Promise<CheckInRecord | null>;
   putCheckIn(checkIn: CheckInRecord): Promise<void>;
   listEnabledCheckIns(): Promise<CheckInRecord[]>;

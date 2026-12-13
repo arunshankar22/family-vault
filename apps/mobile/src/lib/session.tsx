@@ -15,6 +15,8 @@ import {
 } from '@familyvault/crypto';
 import { ApiClient, ApiError, devSignIn, linkUrl } from './api';
 import { scheduleCheckInReminders } from './check-in';
+import { pushToken } from './push';
+import * as Notifications from 'expo-notifications';
 import { getCrypto, kdfForThisDevice } from './crypto';
 import type { Attachment, Entry, EntryContent } from './model';
 import { newId } from './ids';
@@ -166,6 +168,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
   const [checkIn, setCheckIn] = useState<CheckIn | null>(null);
+  const pushRef = useRef<string | null>(null);
   const [newRecoveryKey, setNewRecoveryKey] = useState<string | null>(null);
 
   // Secrets live in refs (memory only) and are dropped on lock.
@@ -387,6 +390,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const c = own ? await safeAsync(() => api.checkIn(own)) : null;
       setCheckIn(c);
       void scheduleCheckInReminders(c);
+      // Let the server alert this phone (for example when a family member misses their check-ins).
+      void pushToken().then((t) => (t ? safeAsync(async () => { await api.setPushToken(t, true); pushRef.current = t; }) : null));
       await loadAll(m);
       setStatus('ready');
     },
@@ -444,6 +449,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Stop alerts for this account on this phone.
+    const t = pushRef.current;
+    if (t) await safeAsync(() => api.setPushToken(t, false));
+    pushRef.current = null;
     lock();
     for (const k of [K.subject, K.name, K.token, K.accessCode, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
       await SecureStore.deleteItemAsync(k);
@@ -454,7 +463,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setActiveId(null);
     setBiometricsEnabled(false);
     setStatus('signedOut');
-  }, [lock]);
+  }, [api, lock]);
 
   const createKeys = useCallback(
     (passphrase: string) =>
@@ -736,6 +745,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [active, api, refresh],
   );
+
+  // A family alert arrived or was tapped: fetch the latest state.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const update = () => void safeAsync(refresh);
+    const a = Notifications.addNotificationReceivedListener(update);
+    const b = Notifications.addNotificationResponseReceivedListener(update);
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, [status, refresh]);
 
   const ownVaultId = me?.ownedVaults[0]?.id ?? null;
   const checkInNow = useCallback(async () => {

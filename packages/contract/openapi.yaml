@@ -65,6 +65,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/me/push-token:
+    put:
+      tags: [account]
+      operationId: putPushToken
+      summary: |
+        Register (active true) or remove (active false) this phone's push token, so the server can alert this
+        person without vault content (for example "a family member has not checked in"). A token belongs to
+        one account at a time: signing in as someone else on the same phone moves it.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, active]
+              additionalProperties: false
+              properties:
+                token: { type: string, pattern: '^ExponentPushToken\[[A-Za-z0-9_-]{10,200}\]$' }
+                active: { type: boolean }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /v1/vaults:
     post:
       tags: [vaults]

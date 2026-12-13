@@ -55,17 +55,25 @@ export class PostgresStore implements Store {
 
   async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
     if (!this.pool) return fn(this); // already inside a transaction
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
-      const result = await fn(new PostgresStore(client));
-      await client.query('COMMIT');
-      return result;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
+    // Serializable transactions can be refused when two run at once; that is safe to retry.
+    for (let attempt = 1; ; attempt++) {
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+        const result = await fn(new PostgresStore(client));
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        const code = (err as { code?: string }).code;
+        if ((code === '40001' || code === '40P01') && attempt < 5) {
+          await new Promise((r) => setTimeout(r, 20 * attempt + Math.random() * 30));
+          continue;
+        }
+        throw err;
+      } finally {
+        client.release();
+      }
     }
   }
 
@@ -234,6 +242,20 @@ export class PostgresStore implements Store {
       'UPDATE emergency_requests SET verification = $2, verified_at = $3, cancelled_at = $4 WHERE id = $1',
       [r.id, r.verification, r.verifiedAt, r.cancelledAt],
     );
+  }
+
+  async putPushToken(userId: string, token: string) {
+    await this.rows(
+      `INSERT INTO push_tokens (token, user_id, updated_at) VALUES ($1, $2, now())
+       ON CONFLICT (token) DO UPDATE SET user_id = $2, updated_at = now()`,
+      [token, userId],
+    );
+  }
+  async deletePushToken(token: string) {
+    await this.rows('DELETE FROM push_tokens WHERE token = $1', [token]);
+  }
+  async listPushTokens(userId: string) {
+    return (await this.rows('SELECT token FROM push_tokens WHERE user_id = $1', [userId])).map((r) => r.token as string);
   }
 
   async getCheckIn(vaultId: string) {

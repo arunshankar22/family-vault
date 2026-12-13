@@ -378,12 +378,10 @@ export class VaultService {
         cancelledAt: null,
       };
       await tx.createEmergencyRequest(record);
-      await this.notifier.emergencyRequested({
-        vaultId,
-        ownerId: access.vault.ownerId,
-        requestId: record.id,
-        waitUntil: record.waitUntil,
-      });
+      return record;
+    }).then(async (record) => {
+      // Tell people only once the request is saved (a transaction may be retried).
+      await this.notifier.emergencyRequested({ vaultId, ownerId: access.vault.ownerId, requestId: record.id, waitUntil: record.waitUntil });
       return this.toRequest(record);
     });
   }
@@ -413,6 +411,11 @@ export class VaultService {
     const updated: EmergencyRequestRecord = { ...req, verification: decision, verifiedAt: this.now() };
     await this.store.updateEmergencyRequest(updated);
     return this.toRequest(updated);
+  }
+
+  async setPushToken(userId: string, token: string, active: boolean): Promise<void> {
+    if (active) await this.store.putPushToken(userId, token);
+    else if ((await this.store.listPushTokens(userId)).includes(token)) await this.store.deletePushToken(token);
   }
 
   // ---------- inactivity check-in ----------
@@ -495,7 +498,8 @@ export class VaultService {
         }
         continue;
       }
-      await this.store.transaction(async (tx) => {
+      const created = await this.store.transaction(async (tx) => {
+        const out: Array<{ record: EmergencyRequestRecord; nomineeUserId: string }> = [];
         await tx.putCheckIn({ ...c, remindedAt: c.remindedAt ?? now, triggeredAt: now });
         const requests = await tx.listEmergencyRequests(c.vaultId);
         for (const n of await tx.listNominees(c.vaultId)) {
@@ -514,10 +518,14 @@ export class VaultService {
             cancelledAt: null,
           };
           await tx.createEmergencyRequest(record);
-          await this.notifier.inactivityAlert({ vaultId: c.vaultId, nomineeUserId: n.userId, requestId: record.id });
-          await this.notifier.emergencyRequested({ vaultId: c.vaultId, ownerId: vault.ownerId, requestId: record.id, waitUntil: record.waitUntil });
+          out.push({ record, nomineeUserId: n.userId });
         }
+        return out;
       });
+      for (const { record, nomineeUserId } of created) {
+        await this.notifier.inactivityAlert({ vaultId: c.vaultId, nomineeUserId, requestId: record.id });
+        await this.notifier.emergencyRequested({ vaultId: c.vaultId, ownerId: vault.ownerId, requestId: record.id, waitUntil: record.waitUntil });
+      }
       alerted++;
     }
     return { reminded, alerted };

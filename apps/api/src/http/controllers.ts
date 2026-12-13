@@ -46,6 +46,16 @@ export class AccountController {
   putKeys(@CurrentUser() user: AuthUser, @Body(new ContractBody('AccountKeyBundle')) body: AccountKeyBundle) {
     return this.svc.putKeys(user.id, body);
   }
+
+  @Put('me/push-token')
+  @HttpCode(204)
+  @RequireScopes('vault.read')
+  putPushToken(
+    @CurrentUser() user: AuthUser,
+    @Body(ContractBody.inline('/v1/me/push-token', 'put')) body: { token: string; active: boolean },
+  ) {
+    return this.svc.setPushToken(user.id, body.token, body.active);
+  }
 }
 
 @Controller('v1/vaults')

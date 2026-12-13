@@ -149,6 +149,8 @@ export class ApiClient {
   attachProof = (requestId: string, proofFileId: string) =>
     this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/proof`, { proofFileId });
 
+  setPushToken = (token: string, active: boolean) => this.call<void>('PUT', '/v1/me/push-token', { token, active });
+
   getCheckIn = (vaultId: string) => this.call<CheckIn>('GET', `/v1/vaults/${vaultId}/check-in`);
   putCheckIn = (vaultId: string, body: CheckInSettings) => this.call<CheckIn>('PUT', `/v1/vaults/${vaultId}/check-in`, body);
   checkIn = (vaultId: string) => this.call<CheckIn>('POST', `/v1/vaults/${vaultId}/check-in`);

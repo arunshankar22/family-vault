@@ -129,6 +129,8 @@ The Keeper can turn on a regular check-in (Family > Inactivity check-in). Openin
 2. After the grace period, every ready nominee gets an emergency request (reason `inactivity`) with their own waiting period, which the Keeper sets per nominee (Family > tap a nominee). Checking in cancels those requests while they are still waiting.
 3. Release still needs the usual rules: our team verifies a supporting document, and the waiting period ends without the Keeper cancelling.
 
+Phones register an Expo push token after unlocking (`PUT /v1/me/push-token`), so nominees get a phone alert when a Keeper misses their check-ins, and the Keeper gets one when emergency access starts. Alert text is generic and never includes vault content. Push works in Expo Go on iPhone; Android needs a development build. `PUSH=off` keeps alerts in the server log only.
+
 The server looks for missed check-ins every `CHECKIN_SWEEP_SECONDS` (60). `CHECKIN_MIN_HOURS` is the shortest interval, grace or waiting period allowed: 24 by default, `0.05` (3 minutes) on the test server so it can be tried quickly.
 
 ## File storage
