@@ -23,9 +23,11 @@ primary_region = 'sin'
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  # Keep one machine running: the check-in timer must run even when nobody has the app open
+  # (a stopped machine only wakes on a request, which delayed alerts). About US$3-4 a month.
+  auto_stop_machines = 'off'
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
   [[http_service.checks]]
     method = 'GET'
