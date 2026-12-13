@@ -17,6 +17,7 @@ export type StoredItem = S['StoredItem'];
 export type UploadFileRequest = S['UploadFileRequest'];
 export type StoredFileRef = S['StoredFileRef'];
 export type StoredFile = S['StoredFile'];
+export type TransferLink = S['TransferLink'];
 export type InviteNomineeRequest = S['InviteNomineeRequest'];
 export type NomineeInvitation = S['NomineeInvitation'];
 export type Nominee = S['Nominee'];

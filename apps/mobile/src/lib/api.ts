@@ -4,11 +4,13 @@ import type {
   Contact,
   CreateEmergencyRequest,
   CreateLinkRequest,
+  EncryptedItem,
   ItemShareGrant,
   CreateVaultRequest,
   EmergencyRequest,
   InviteNomineeRequest,
   KeyGrant,
+  Layer,
   Me,
   Nomination,
   Nominee,
@@ -20,6 +22,7 @@ import type {
   StoredFile,
   StoredFileRef,
   StoredItem,
+  TransferLink,
   UploadFileRequest,
   UploadProofRequest,
   Vault,
@@ -94,6 +97,39 @@ export class ApiClient {
 
   uploadFile = (vaultId: string, body: UploadFileRequest) => this.call<StoredFileRef>('POST', `/v1/vaults/${vaultId}/files`, body);
   getFile = (vaultId: string, fileId: string) => this.call<StoredFile>('GET', `/v1/vaults/${vaultId}/files/${fileId}`);
+  uploadLink = (vaultId: string, fileId: string, body: { layer: Layer; sizeBytes: number }) =>
+    this.call<TransferLink>('POST', `/v1/vaults/${vaultId}/files/${fileId}/upload-link`, body);
+  completeUpload = (vaultId: string, fileId: string, layer: Layer) =>
+    this.call<StoredFileRef>('POST', `/v1/vaults/${vaultId}/files/${fileId}/complete`, { layer });
+  downloadLink = (vaultId: string, fileId: string) => this.call<TransferLink>('GET', `/v1/vaults/${vaultId}/files/${fileId}/download-link`);
+  sharedDownloadLink = (vaultId: string, fileId: string) =>
+    this.call<TransferLink>('GET', `/v1/vaults/${vaultId}/shared-files/${fileId}/download-link`);
+
+  /**
+   * Upload one encrypted file. With object storage the phone sends the ciphertext
+   * straight to the bucket using a short-lived link; otherwise it goes through the API.
+   */
+  async putEncryptedFile(vaultId: string, fileId: string, layer: Layer, file: EncryptedItem): Promise<void> {
+    const body = JSON.stringify(file);
+    const link = await this.uploadLink(vaultId, fileId, { layer, sizeBytes: utf8Length(body) });
+    if (!link.url) {
+      await this.uploadFile(vaultId, { id: fileId, layer, file });
+      return;
+    }
+    const res = await fetch(link.url, { method: 'PUT', headers: link.headers ?? {}, body });
+    if (!res.ok) throw new ApiError(res.status, 'The upload did not finish. Check your connection and try again.');
+    await this.completeUpload(vaultId, fileId, layer);
+  }
+
+  /** Download one encrypted file, from object storage when the server offers a link. */
+  async fetchEncryptedFile(vaultId: string, fileId: string, shared = false): Promise<EncryptedItem> {
+    const link = shared ? await this.sharedDownloadLink(vaultId, fileId) : await this.downloadLink(vaultId, fileId);
+    if (link.url) {
+      const res = await fetch(link.url);
+      if (res.ok) return (await res.json()) as EncryptedItem;
+    }
+    return (shared ? await this.getSharedFile(vaultId, fileId) : await this.getFile(vaultId, fileId)).file;
+  }
 
   nominees = (vaultId: string) => this.call<Nominee[]>('GET', `/v1/vaults/${vaultId}/nominees`);
   inviteNominee = (vaultId: string, body: InviteNomineeRequest) =>
@@ -147,4 +183,19 @@ export async function devSignIn(subject: string, accessCode?: string | null): Pr
   if (res.status === 400) throw new ApiError(400, 'Please use a name with at least 3 letters or numbers.');
   if (!res.ok) throw new ApiError(res.status, 'Could not sign in. Is the API running with DEV_AUTH=true?');
   return (await res.json()).accessToken;
+}
+
+/** UTF-8 byte length (the ciphertext JSON is ASCII, but be exact anyway). */
+function utf8Length(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
 }

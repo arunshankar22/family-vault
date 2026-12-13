@@ -2,8 +2,13 @@ export interface AppConfig {
   port: number;
   /** postgres://... ; when absent the API uses the in-memory store (demo only). */
   databaseUrl: string | null;
-  /** Where encrypted files go: local disk, or the database (handy on hosts without persistent disks). */
-  blobStore: 'disk' | 'postgres';
+  /**
+   * Where encrypted files go: S3-compatible object storage (recommended), local disk,
+   * or the database (handy on hosts without persistent disks).
+   */
+  blobStore: 'disk' | 'postgres' | 's3';
+  /** Object storage settings when blobStore is 's3'. */
+  s3: { bucket: string; region: string; endpoint: string | null; forcePathStyle: boolean } | null;
   storageDir: string;
   auth:
     | { mode: 'jwks'; jwksUrl: string; issuer: string; audience: string }
@@ -52,7 +57,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     port: Number(env.PORT ?? 3000),
     databaseUrl: env.DATABASE_URL ?? null,
-    blobStore: env.BLOB_STORE === 'postgres' ? 'postgres' : 'disk',
+    blobStore: blobStoreFrom(env),
+    s3: s3From(env),
     storageDir: env.STORAGE_DIR ?? './storage',
     auth,
     emergency: {
@@ -63,4 +69,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 5 * 1024 * 1024),
     verifierPublicKey: env.VERIFIER_PUBLIC_KEY || null,
   };
+}
+
+/** S3_* names, or the AWS_* / BUCKET_NAME names that `fly storage create` (Tigris) sets. */
+function s3From(env: NodeJS.ProcessEnv): AppConfig['s3'] {
+  const bucket = env.S3_BUCKET || env.BUCKET_NAME;
+  if (!bucket) return null;
+  return {
+    bucket,
+    region: env.S3_REGION || env.AWS_REGION || 'auto',
+    endpoint: env.S3_ENDPOINT || env.AWS_ENDPOINT_URL_S3 || null,
+    forcePathStyle: env.S3_FORCE_PATH_STYLE === 'true',
+  };
+}
+
+/** BLOB_STORE=auto uses object storage once a bucket is configured, and the database until then. */
+function blobStoreFrom(env: NodeJS.ProcessEnv): AppConfig['blobStore'] {
+  const v = env.BLOB_STORE ?? 'disk';
+  if (v === 'auto') return s3From(env) ? 's3' : 'postgres';
+  if (v === 's3' && !s3From(env)) throw new Error('BLOB_STORE=s3 needs S3_BUCKET (or BUCKET_NAME)');
+  if (v === 's3' || v === 'postgres') return v;
+  return 'disk';
 }

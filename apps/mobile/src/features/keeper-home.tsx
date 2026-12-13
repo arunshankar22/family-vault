@@ -140,7 +140,13 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
               iconColor={s.count ? colors.brandPrimary : colors.inkSecondary}
               title={s.title}
               subtitle={s.count ? `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}` : CATEGORIES.find((c) => c.id === s.id)!.example}
-              onPress={() => (s.count ? router.push(`/category/${s.id}`) : router.push({ pathname: '/edit', params: { category: s.id } }))}
+              onPress={() =>
+                s.id === 'documents'
+                  ? router.push('/documents')
+                  : s.count
+                    ? router.push(`/category/${s.id}`)
+                    : router.push({ pathname: '/edit', params: { category: s.id } })
+              }
             />
           ))}
         </ListGroup>

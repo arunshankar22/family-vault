@@ -91,6 +91,23 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
   },
 ];
 
+/** Made-up personal documents (no files attached), so the Personal documents screen has something to show. */
+function sampleDocs(): Array<{ doc: Omit<RecordContent, 'kind' | 'category' | 'fields'>; layer: Layer }> {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  return [
+    { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'NSW Driver Licence', expiresOn: inDays(45), noteToFamily: 'Front and back photos.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'Medicare, PAN & Aadhaar', noteToFamily: 'Australian and Indian ID cards.' } },
+    { layer: 1, doc: { docType: 'education', title: '10th & 12th Marksheets', provider: 'CBSE Board' } },
+    { layer: 1, doc: { docType: 'education', title: 'Graduation Degree & Transcripts', provider: 'B.E. Computer Science' } },
+    { layer: 1, doc: { docType: 'education', title: 'Course Certifications', provider: 'AWS Architect, CISSP' } },
+    { layer: 1, doc: { docType: 'work', title: 'Current Resume (CV)' } },
+    { layer: 1, doc: { docType: 'work', title: 'Experience & Relieving Letters', provider: '3 employers, 2012 to 2026' } },
+    { layer: 2, doc: { docType: 'work', title: 'TFN & Employment Contracts' } },
+    { layer: 1, doc: { docType: 'other', title: 'Will (digital copy)', noteToFamily: 'The original is held by Sarah Chen, lawyer.' } },
+  ];
+}
+
 export function useSampleFamily() {
   const { saveEntry, refresh, entries } = useSession();
   return useCallback(async () => {
@@ -119,6 +136,7 @@ export function useSampleFamily() {
       if (r.signIn) await save({ kind: 'access', parentId: id, signIn: r.signIn }, 2);
       if (r.transfer) await save({ kind: 'transfer', parentId: id, steps: r.transfer }, 3);
     }
+    for (const d of sampleDocs()) await save({ kind: 'record', category: 'documents', fields: [], ...d.doc }, d.layer);
     await refresh();
   }, [entries, refresh, saveEntry]);
 }

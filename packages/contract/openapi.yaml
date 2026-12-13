@@ -220,7 +220,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '413':
-          description: File too large for the prototype (5 MB of ciphertext).
+          description: File too large (MAX_FILE_BYTES on the server).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -239,6 +239,119 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StoredFile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/upload-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    post:
+      tags: [files]
+      operationId: createFileUploadLink
+      summary: |
+        A short-lived link to upload one encrypted file straight to object storage. The phone
+        PUTs the ciphertext JSON (the same body as UploadFileRequest.file) to the link, then calls
+        completeFileUpload. url is null when the server keeps files itself; then use uploadFile.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layer, sizeBytes]
+              additionalProperties: false
+              properties:
+                layer: { $ref: '#/components/schemas/Layer' }
+                sizeBytes: { type: integer, minimum: 1, description: Exact byte length of the body to upload. }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: File id already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/complete:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    post:
+      tags: [files]
+      operationId: completeFileUpload
+      summary: Record a file uploaded with an upload link.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layer]
+              additionalProperties: false
+              properties:
+                layer: { $ref: '#/components/schemas/Layer' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFileRef' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: File id already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/download-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [files]
+      operationId: getFileDownloadLink
+      summary: A short-lived link to download the encrypted file from object storage. url is null when getFile should be used instead.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/shared-files/{fileId}/download-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [sharing]
+      operationId: getSharedFileDownloadLink
+      summary: Like getFileDownloadLink, for a file of a record someone shared with the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/vaults/{vaultId}/nominees:
@@ -924,6 +1037,20 @@ components:
           description: Chosen by the device, because it is bound into the ciphertext.
         layer: { $ref: '#/components/schemas/Layer' }
         file: { $ref: '#/components/schemas/EncryptedItem' }
+    TransferLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          description: Signed link, valid for a few minutes. Null when the server keeps files itself.
+          oneOf:
+            - { type: string }
+            - { type: 'null' }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+          description: Headers to send with the upload.
+        expiresAt: { type: string, format: date-time }
     StoredFileRef:
       type: object
       required: [id, vaultId, layer, sizeBytes, createdAt]

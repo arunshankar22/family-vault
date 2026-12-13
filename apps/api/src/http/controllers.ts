@@ -16,6 +16,7 @@ import type {
   CreateLinkRequest,
   CreateVaultRequest,
   ItemShareGrant,
+  Layer,
   InviteNomineeRequest,
   PutItemRequest,
   UploadFileRequest,
@@ -117,6 +118,35 @@ export class VaultsController {
     return this.svc.uploadFile(user.id, vaultId, body);
   }
 
+  @Post(':vaultId/files/:fileId/upload-link')
+  @RequireScopes('vault.write')
+  @HttpCode(200)
+  uploadLink(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Param('fileId', uuid) fileId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/files/{fileId}/upload-link', 'post')) body: { layer: Layer; sizeBytes: number },
+  ) {
+    return this.svc.createUploadLink(user.id, vaultId, fileId, body);
+  }
+
+  @Post(':vaultId/files/:fileId/complete')
+  @RequireScopes('vault.write')
+  completeUpload(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Param('fileId', uuid) fileId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/files/{fileId}/complete', 'post')) body: { layer: Layer },
+  ) {
+    return this.svc.completeUpload(user.id, vaultId, fileId, body.layer);
+  }
+
+  @Get(':vaultId/files/:fileId/download-link')
+  @RequireScopes('vault.read')
+  downloadLink(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('fileId', uuid) fileId: string) {
+    return this.svc.fileDownloadLink(user.id, vaultId, fileId);
+  }
+
   @Get(':vaultId/files/:fileId')
   @RequireScopes('vault.read')
   file(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('fileId', uuid) fileId: string) {
@@ -197,6 +227,12 @@ export class VaultsController {
     @Body(ContractBody.inline('/v1/vaults/{vaultId}/items/{itemId}/shares', 'put')) body: { shares: ItemShareGrant[] },
   ) {
     return this.svc.putItemShares(user.id, vaultId, itemId, body.shares);
+  }
+
+  @Get(':vaultId/shared-files/:fileId/download-link')
+  @RequireScopes('vault.read')
+  sharedDownloadLink(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('fileId', uuid) fileId: string) {
+    return this.svc.sharedFileDownloadLink(user.id, vaultId, fileId);
   }
 
   @Get(':vaultId/shared-files/:fileId')

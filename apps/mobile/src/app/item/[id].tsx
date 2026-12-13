@@ -8,6 +8,7 @@ import { SmallButton } from '../../components/brand';
 import { Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
 import { linked } from '../../features/selectors';
 import { maskValue, timeAgo } from '../../lib/format';
+import { expiryText } from '../../lib/documents';
 import { pdfHtml } from '../../lib/record-export';
 import { categoryById, LAYER_LABELS, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
 import { useSession } from '../../lib/session';
@@ -42,6 +43,7 @@ export default function ItemScreen() {
   const vaultOpen = vaults.find((v) => v.id === vaultId)?.openLayers ?? [];
   // A layer counts as open here if the vault layer is open, or that piece was shared on its own.
   const open = [1, 2, 3].filter((l) => vaultOpen.includes(l as 1 | 2 | 3) || (l === 2 ? !!access : l === 3 ? !!transfer : true));
+  const expiry = expiryText(r.expiresOn);
   const sharedNames = entry.sharedWith.map((u) => contacts.find((c) => c.userId === u)?.name ?? 'Family member');
 
   const makePdf = async () => {
@@ -81,7 +83,14 @@ export default function ItemScreen() {
           isKeeper ? (
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <SmallButton label="Share" onPress={() => router.push({ pathname: '/share/[id]', params: { id: entry.id } })} />
-              <SmallButton label="Edit" onPress={() => router.push({ pathname: '/edit', params: { id: entry.id } })} />
+              <SmallButton
+                label="Edit"
+                onPress={() =>
+                  r.category === 'documents'
+                    ? router.push({ pathname: '/add-document', params: { id: entry.id } })
+                    : router.push({ pathname: '/edit', params: { id: entry.id } })
+                }
+              />
             </View>
           ) : (
             <SmallButton label={making ? 'Making PDF…' : 'PDF'} onPress={makePdf} />
@@ -94,7 +103,11 @@ export default function ItemScreen() {
           {r.title}
         </T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          <Pill label={sharedIn ? 'Shared with you' : LAYER_LABELS[1].badge} icon={sharedIn ? 'group' : 'visibility'} />
+          <Pill
+            label={sharedIn ? 'Shared with you' : LAYER_LABELS[entry.layer].badge}
+            icon={sharedIn ? 'group' : entry.layer === 1 ? 'visibility' : 'verified-user'}
+          />
+          {expiry ? <Pill label={expiry.text} icon="event" tone={expiry.soon ? 'warning' : 'muted'} /> : null}
           {isKeeper && sharedNames.length ? <Pill label={`Shared with ${sharedNames.join(', ')}`} icon="lock" tone="success" /> : null}
         </View>
       </View>

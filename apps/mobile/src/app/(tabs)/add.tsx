@@ -30,11 +30,23 @@ export default function Add() {
       </View>
       <ListGroup>
         <ListRow icon="photo-camera" title="Snap a policy or certificate" onPress={() => router.push({ pathname: '/edit', params: { camera: '1' } })} />
+        <ListRow
+          icon="badge"
+          title="Personal document"
+          subtitle="Passport, licence, certificates, resume"
+          onPress={() => router.push('/add-document')}
+        />
         <ListRow icon="flag" title="Emergency summary" subtitle="Who to call first" onPress={() => router.push('/summary')} />
       </ListGroup>
       <ListGroup>
         {CATEGORIES.map((c) => (
-          <ListRow key={c.id} icon={c.icon} title={c.title} subtitle={c.example} onPress={() => router.push({ pathname: '/edit', params: { category: c.id } })} />
+          <ListRow
+            key={c.id}
+            icon={c.icon}
+            title={c.title}
+            subtitle={c.example}
+            onPress={() => (c.id === 'documents' ? router.push('/documents') : router.push({ pathname: '/edit', params: { category: c.id } }))}
+          />
         ))}
       </ListGroup>
     </Screen>

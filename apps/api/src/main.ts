@@ -3,17 +3,29 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { loadConfig } from './config.js';
-import { LocalDiskBlobStorage, PostgresBlobStorage, type BlobStorage } from './store/blob-storage.js';
+import {
+  FallbackBlobStorage,
+  LocalDiskBlobStorage,
+  PostgresBlobStorage,
+  S3BlobStorage,
+  type BlobStorageWithDirect,
+} from './store/blob-storage.js';
 import { MemoryStore } from './store/memory.store.js';
 import { PostgresStore } from './store/postgres.store.js';
 
 async function main() {
   const config = loadConfig();
   const store = config.databaseUrl ? await PostgresStore.connect(config.databaseUrl) : new MemoryStore();
-  let blobs: BlobStorage = new LocalDiskBlobStorage(config.storageDir);
+  let blobs: BlobStorageWithDirect = new LocalDiskBlobStorage(config.storageDir);
+  const pool = store instanceof PostgresStore ? store.poolForAdapters : null;
   if (config.blobStore === 'postgres') {
-    if (!(store instanceof PostgresStore) || !store.poolForAdapters) throw new Error('BLOB_STORE=postgres needs DATABASE_URL');
-    blobs = new PostgresBlobStorage(store.poolForAdapters);
+    if (!pool) throw new Error('BLOB_STORE=postgres needs DATABASE_URL');
+    blobs = new PostgresBlobStorage(pool);
+  } else if (config.blobStore === 's3') {
+    const s3 = new S3BlobStorage(config.s3!);
+    // Files saved in the database before the switch stay readable.
+    blobs = pool ? new FallbackBlobStorage(s3, new PostgresBlobStorage(pool)) : s3;
+    console.log(`Encrypted files go to object storage bucket ${config.s3!.bucket}`);
   }
   if (!config.databaseUrl) console.warn('DATABASE_URL not set: using the in-memory store. Data is lost on restart.');
 

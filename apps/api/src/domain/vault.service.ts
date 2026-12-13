@@ -32,13 +32,14 @@ import type {
   StoredFile,
   StoredFileRef,
   StoredItem,
+  TransferLink,
   UploadFileRequest,
   UploadProofRequest,
   Vault,
   WrappedLayerKey,
 } from '@familyvault/contract';
 import { CONFIG, type AppConfig } from '../config.js';
-import { BLOB_STORAGE, type BlobStorage } from '../store/blob-storage.js';
+import { BLOB_STORAGE, type BlobStorageWithDirect } from '../store/blob-storage.js';
 import {
   STORE,
   type EmergencyRequestRecord,
@@ -64,7 +65,7 @@ type Access = { vault: VaultRecord; role: 'owner' } | { vault: VaultRecord; role
 export class VaultService {
   constructor(
     @Inject(STORE) private readonly store: Store,
-    @Inject(BLOB_STORAGE) private readonly blobs: BlobStorage,
+    @Inject(BLOB_STORAGE) private readonly blobs: BlobStorageWithDirect,
     @Inject(NOTIFIER) private readonly notifier: Notifier,
     @Inject(CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly now: Clock,
@@ -194,12 +195,61 @@ export class VaultService {
   async uploadFile(userId: string, vaultId: string, body: UploadFileRequest): Promise<StoredFileRef> {
     await this.ownerAccess(userId, vaultId);
     const size = body.file.content.ciphertext.length + body.file.wrappedItemKey.ciphertext.length;
-    if (size > this.config.maxFileBytes * 1.34) throw new PayloadTooLargeException('That file is too large.');
+    if (size > this.maxBodyBytes()) throw new PayloadTooLargeException('That file is too large.');
     if (await this.store.getFile(vaultId, body.id)) throw new ConflictException('File id already used.');
     const sizeBytes = await this.blobs.put(vaultId, body.id, body.file);
     const ref = { id: body.id, vaultId, layer: body.layer, sizeBytes, createdAt: this.now() };
     await this.store.putFile(ref);
     return toFileRef(ref);
+  }
+
+  // Direct transfer: phones move ciphertext to and from object storage with short-lived links.
+
+  /** Largest ciphertext body for a file: the JSON wrapper and base64 add about a third. */
+  private maxBodyBytes() {
+    return Math.ceil(this.config.maxFileBytes * 1.4) + 4096;
+  }
+
+  async createUploadLink(userId: string, vaultId: string, fileId: string, body: { layer: Layer; sizeBytes: number }): Promise<TransferLink> {
+    await this.ownerAccess(userId, vaultId);
+    if (body.sizeBytes > this.maxBodyBytes()) throw new PayloadTooLargeException('That file is too large.');
+    if (await this.store.getFile(vaultId, fileId)) throw new ConflictException('File id already used.');
+    const direct = this.blobs.direct;
+    if (!direct) return { url: null };
+    const { url, headers } = await direct.uploadUrl(vaultId, fileId, body.sizeBytes);
+    return { url, headers, expiresAt: new Date(this.now().getTime() + 5 * 60_000).toISOString() };
+  }
+
+  async completeUpload(userId: string, vaultId: string, fileId: string, layer: Layer): Promise<StoredFileRef> {
+    await this.ownerAccess(userId, vaultId);
+    if (await this.store.getFile(vaultId, fileId)) throw new ConflictException('File id already used.');
+    const size = await this.blobs.direct?.size(vaultId, fileId);
+    if (size == null) throw new NotFoundException('Upload not found. Try again.');
+    if (size > this.maxBodyBytes()) {
+      await this.blobs.direct!.remove(vaultId, fileId);
+      throw new PayloadTooLargeException('That file is too large.');
+    }
+    const ref = { id: fileId, vaultId, layer, sizeBytes: size, createdAt: this.now() };
+    await this.store.putFile(ref);
+    return toFileRef(ref);
+  }
+
+  async fileDownloadLink(userId: string, vaultId: string, fileId: string): Promise<TransferLink> {
+    const access = await this.access(userId, vaultId);
+    const ref = await this.store.getFile(vaultId, fileId);
+    if (!ref || !(await this.readableLayers(access)).includes(ref.layer)) throw new NotFoundException('File not found.');
+    return this.downloadLink(vaultId, fileId);
+  }
+
+  async sharedFileDownloadLink(userId: string, vaultId: string, fileId: string): Promise<TransferLink> {
+    const shares = (await this.sharedWithMe(userId)).filter((s) => s.vaultId === vaultId);
+    if (!shares.some((s) => s.fileKeys.some((k) => k.fileId === fileId))) throw new NotFoundException('File not found.');
+    return this.downloadLink(vaultId, fileId);
+  }
+
+  private async downloadLink(vaultId: string, fileId: string): Promise<TransferLink> {
+    const url = (await this.blobs.direct?.downloadUrl(vaultId, fileId)) ?? null;
+    return url ? { url, expiresAt: new Date(this.now().getTime() + 5 * 60_000).toISOString() } : { url: null };
   }
 
   async getFile(userId: string, vaultId: string, fileId: string): Promise<StoredFile> {

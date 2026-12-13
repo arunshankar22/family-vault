@@ -575,8 +575,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const itemKey = vc.openItemKey(stored.item, layerKey, ctx);
       const fileKeys: Array<{ fileId: string; key: Uint8Array }> = [];
       for (const fileId of stored.fileIds) {
-        const f = await api.getFile(vaultId, fileId);
-        fileKeys.push({ fileId, key: vc.openFileKey(f.file, lks.get(f.layer)!, { ...ctx, layer: f.layer, fileId }) });
+        const file = await api.fetchEncryptedFile(vaultId, fileId);
+        fileKeys.push({ fileId, key: vc.openFileKey(file, layerKey, { ...ctx, fileId }) });
       }
       const people = new Map(contactList.map((c) => [c.userId, { publicKey: c.publicKey, pqPublicKey: c.pqPublicKey ?? null }]));
       return recipients.map((userId): ItemShareGrant => {
@@ -634,7 +634,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { v, lks } = mine();
       const fileId = newId();
       const ctx = { vaultId: v.id, itemId: ownerItemId, layer, fileId };
-      await api.uploadFile(v.id, { id: fileId, layer, file: vc.encryptFile(bytes, lks.get(layer)!, ctx) });
+      await api.putEncryptedFile(v.id, fileId, layer, vc.encryptFile(bytes, lks.get(layer)!, ctx));
       return { fileId, name, mime, sizeBytes: bytes.length };
     },
     [api, mine],
@@ -647,14 +647,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!vid) throw new Error('No vault open.');
       const lks = vaultKeys.current.get(vid);
       const ctxBase = { vaultId: vid, itemId: entry.id, fileId: attachment.fileId };
+      // Attached files are always in the same layer as their record (the server checks this).
       if (lks?.has(entry.layer)) {
-        const stored = await api.getFile(vid, attachment.fileId);
-        return vc.decryptFile(stored.file, lks.get(stored.layer)!, { ...ctxBase, layer: stored.layer });
+        const file = await api.fetchEncryptedFile(vid, attachment.fileId);
+        return vc.decryptFile(file, lks.get(entry.layer)!, { ...ctxBase, layer: entry.layer });
       }
       const fileKey = sharedKeys.current.get(`${vid}/file/${attachment.fileId}`);
       if (!fileKey) throw new Error('This document was not shared with you.');
-      const stored = await api.getSharedFile(vid, attachment.fileId);
-      return vc.decryptFileWithKey(stored.file, fileKey, { ...ctxBase, layer: stored.layer });
+      const file = await api.fetchEncryptedFile(vid, attachment.fileId, true);
+      return vc.decryptFileWithKey(file, fileKey, { ...ctxBase, layer: entry.layer });
     },
     [active?.id, api],
   );

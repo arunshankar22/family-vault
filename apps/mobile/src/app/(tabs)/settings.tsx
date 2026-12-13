@@ -54,7 +54,7 @@ export default function Settings() {
             title="Load a sample family"
             subtitle="Fills your vault with made-up Australian records to try things out"
             onPress={() =>
-              Alert.alert('Load sample family?', 'This adds about 10 made-up records and an emergency summary.', [
+              Alert.alert('Load sample family?', 'This adds about 20 made-up records, personal documents and an emergency summary.', [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Load', onPress: () => loadSample().then(() => router.replace('/home')) },
               ])

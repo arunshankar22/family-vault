@@ -26,7 +26,8 @@ export function SuccessorHome({
 }) {
   const { vault, entries, displayName } = useSession();
   const { colors } = useTheme();
-  const stats = categoryStats(entries).filter((s) => s.count > 0);
+  // Personal documents always get their own row, even before anything is shared, so family knows where to look.
+  const stats = categoryStats(entries).filter((s) => s.count > 0 || s.id === 'documents');
   const total = records(entries).length;
   const summary = summaryOf(entries);
   const firstCall = summary?.content.callFirst.find((c) => c.phone);
@@ -109,8 +110,12 @@ export function SuccessorHome({
                 key={s.id}
                 icon={s.icon}
                 title={s.title}
-                subtitle={`${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}`}
-                onPress={() => router.push(`/category/${s.id}`)}
+                subtitle={
+                  s.id === 'documents'
+                    ? `IDs, education, work & wills${s.count ? ` · ${s.count} doc${s.count > 1 ? 's' : ''}` : ''}`
+                    : `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}`
+                }
+                onPress={() => (s.id === 'documents' ? router.push('/documents') : router.push(`/category/${s.id}`))}
               />
             ))}
           </ListGroup>

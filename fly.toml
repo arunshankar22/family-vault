@@ -9,7 +9,10 @@ primary_region = 'sin'
 [env]
   NODE_ENV = 'staging'
   PORT = '8080'
-  BLOB_STORE = 'postgres'
+  # Object storage once a bucket is attached (`fly storage create`), the database until then.
+  BLOB_STORE = 'auto'
+  # 15 MB per file: scanned PDFs of certificates and IDs.
+  MAX_FILE_BYTES = '15728640'
   DEV_AUTH = 'true'
   # Short waiting periods so testers can see the whole emergency flow. The real product uses 168 and 72.
   EMERGENCY_WAIT_HOURS = '1'

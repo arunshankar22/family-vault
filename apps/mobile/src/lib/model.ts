@@ -37,7 +37,7 @@ export const CATEGORIES: Category[] = [
   { id: 'care', title: 'Care plans', icon: 'volunteer-activism', why: 'A guardian should be able to follow the plan from day one.', example: "Dev's therapy routine" },
   { id: 'overseas', title: 'Overseas assets', icon: 'public', why: 'Records in another country are the hardest to trace after a loss.', example: 'SBI savings account in Chennai' },
   { id: 'digital', title: 'Core digital accounts', icon: 'devices', why: 'Email and cloud accounts unlock almost everything else.', example: 'Main Google account (Inactive Account Manager set)' },
-  { id: 'documents', title: 'Key documents', icon: 'folder-open', why: 'Wills, powers of attorney and IDs are needed by lawyers and banks.', example: 'Will held by Sarah Chen, lawyer' },
+  { id: 'documents', title: 'Personal documents', icon: 'folder-open', why: 'IDs, certificates, work records and wills are needed by lawyers, banks and employers.', example: 'Australian passport' },
 ];
 
 export const categoryById = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)!;
@@ -63,10 +63,26 @@ export interface Attachment {
   sizeBytes: number;
 }
 
-/** Layer 1: what and where. */
+/** Kinds of personal document, shown as tabs on the Personal documents screen. */
+export type DocType = 'identity' | 'education' | 'work' | 'other';
+
+export const DOC_TYPES: Array<{ id: DocType; title: string; tab: string; section: string; icon: string; example: string }> = [
+  { id: 'identity', title: 'Identity & ID', tab: 'IDs', section: 'Identity & IDs', icon: 'badge', example: 'Australian passport' },
+  { id: 'education', title: 'Education', tab: 'Education', section: 'Education & certificates', icon: 'school', example: '10th & 12th marksheets' },
+  { id: 'work', title: 'Work & career', tab: 'Work', section: 'Work & career', icon: 'work-history', example: 'Current resume (CV)' },
+  { id: 'other', title: 'Other personal', tab: 'Other', section: 'Other personal', icon: 'folder-open', example: 'Will and power of attorney' },
+];
+
+export const docTypeById = (id: DocType | undefined) => DOC_TYPES.find((d) => d.id === (id ?? 'other'))!;
+
+/** A record. Most are Layer 1 (what and where); personal documents can be kept in Layer 2. */
 export interface RecordContent {
   kind: 'record';
   category: CategoryId;
+  /** Personal documents only: which tab it sits under. */
+  docType?: DocType;
+  /** Personal documents only: expiry date (YYYY-MM-DD), for a reminder before it lapses. */
+  expiresOn?: string;
   title: string;
   provider?: string;
   summary?: string;

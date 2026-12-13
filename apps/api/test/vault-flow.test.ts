@@ -35,6 +35,7 @@ const config: AppConfig = {
   inviteTtlHours: 168,
   maxFileBytes: 1024 * 1024,
   verifierPublicKey: null, // set in beforeAll
+  s3: null,
 };
 // Subjects get a per-run suffix so a reused test database never collides.
 const RUN = randomUUID().slice(0, 6);
