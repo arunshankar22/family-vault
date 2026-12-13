@@ -4,7 +4,15 @@
 // app is installed, so the first scan can be read straight away (the text never leaves the phone).
 const fs = require('node:fs');
 const path = require('node:path');
-const { withAndroidManifest, AndroidConfig } = require('expo/config-plugins');
+const { withAndroidManifest, withGradleProperties, AndroidConfig } = require('expo/config-plugins');
+
+// Gemini Nano (ML Kit GenAI Prompt API, modules/on-device-ai) needs Android 8.0 (API 26) or later.
+const withMinSdk26 = (config) =>
+  withGradleProperties(config, (c) => {
+    c.modResults = c.modResults.filter((p) => !(p.type === 'property' && p.key === 'android.minSdkVersion'));
+    c.modResults.push({ type: 'property', key: 'android.minSdkVersion', value: '26' });
+    return c;
+  });
 
 const withOnDeviceTextModel = (config) =>
   withAndroidManifest(config, (c) => {
@@ -16,5 +24,5 @@ const withOnDeviceTextModel = (config) =>
 module.exports = ({ config }) => {
   const file = process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : null);
   const withFirebase = file ? { ...config, android: { ...config.android, googleServicesFile: file } } : config;
-  return withOnDeviceTextModel(withFirebase);
+  return withMinSdk26(withOnDeviceTextModel(withFirebase));
 };

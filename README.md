@@ -169,6 +169,17 @@ Apple Developer account and the phone registered with `eas device:create`), or `
 for the iOS Simulator on a Mac (no camera there, but "Choose PDF" with an image is read the same way).
 Parser tests: `npm test -w @familyvault/mobile`.
 
+### Reading any document with the phone's own AI
+
+When the phone has an on-device model, the text read from a scan is also given to it to pick out the
+details of any document, whatever its layout: Apple Foundation Models (Apple Intelligence, iOS 26+, iPhone 15 Pro
+or newer) or Gemini Nano (Android AICore; recent Pixel and Galaxy flagships). Local Expo module:
+`apps/mobile/modules/on-device-ai` (Swift guided generation / ML Kit GenAI Prompt API). The model runs on the
+phone; there is no cloud model and no fallback to one. Its answer is checked in `src/lib/ai-extract.ts`
+(known categories, real dates, values must appear in the scanned text) and merged with the rules in
+`src/lib/ai-merge.ts` (check-digit verified numbers from the rules win). Without a model the built-in rules are
+used, and the suggestion card says which one read it. Android needs API 26+ (minSdk is 26).
+
 ## File storage
 
 Photos and PDFs are encrypted on the phone. The server only ever stores ciphertext, and it keeps track of which files exist and who may open them.

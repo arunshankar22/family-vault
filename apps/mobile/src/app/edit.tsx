@@ -9,6 +9,8 @@ import { CATEGORIES, categoryById, type AccessContent, type Attachment, type Cat
 import { newId } from '../lib/ids';
 import { canReadText, canScan, readText, scanPages } from '../lib/scan';
 import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
+import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
+import { mergeRecord } from '../lib/ai-merge';
 import { setHandoff, type HandoffFile } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
@@ -39,7 +41,13 @@ export default function Edit() {
   const [error, setError] = useState<string | null>(null);
   // Text read from scans and photos on this phone. Memory only, never saved or uploaded.
   const [readLines, setReadLines] = useState<string[]>([]);
-  const [suggestion, setSuggestion] = useState<RecordSuggestion | null>(null);
+  const [suggestion, setSuggestion] = useState<(RecordSuggestion & { method?: 'ai' | 'rules' }) | null>(null);
+  const linesRef = useRef<string[]>([]);
+  const [ai, setAi] = useState<AiStatus>('unsupported');
+  const [thinking, setThinking] = useState(false);
+  useEffect(() => {
+    aiStatus().then(setAi);
+  }, []);
   const [reading, setReading] = useState(false);
   // Files added on this screen, kept in memory so an ID can move to Personal documents with its photo.
   const added = useRef<HandoffFile[]>([]);
@@ -54,11 +62,20 @@ export default function Edit() {
 
   const learn = (lines: string[]) => {
     if (!lines.length) return;
-    setReadLines((prev) => {
-      const next = [...prev, ...lines];
-      setSuggestion(suggestRecordFromText(next));
-      return next;
-    });
+    const next = [...linesRef.current, ...lines];
+    linesRef.current = next;
+    setReadLines(next);
+    const rules = suggestRecordFromText(next);
+    setSuggestion(rules ? { ...rules, method: 'rules' } : null);
+    if (ai === 'available') {
+      // The phone's own AI model reads any layout; nothing leaves the phone.
+      setThinking(true);
+      aiExtract(next)
+        .then((answer) => {
+          if (linesRef.current === next) setSuggestion(mergeRecord(suggestRecordFromText(next), answer));
+        })
+        .finally(() => setThinking(false));
+    }
   };
 
   const applySuggestion = () => {
@@ -255,23 +272,29 @@ export default function Edit() {
         </T>
       </View>
 
-      {suggestion ? (
+      {suggestion || thinking ? (
         <ScanSuggestionCard
-          kind={suggestion.kind}
-          rows={[
+          method={suggestion?.method}
+          thinking={thinking}
+          kind={suggestion?.kind ?? ''}
+          rows={!suggestion ? [] : [
             ['Category', suggestion.category ? categoryById(suggestion.category).title : undefined],
             ['In one line', suggestion.title],
             ['Provider', suggestion.provider],
             ...suggestion.fields.map((f): [string, string] => [f.label, f.secret ? `${f.value} (hidden until tapped)` : f.value]),
           ]}
           onUse={applySuggestion}
-          onDismiss={() => setSuggestion(null)}
+          onDismiss={() => {
+            linesRef.current = [...linesRef.current]; // ignore a reading still in progress
+            setThinking(false);
+            setSuggestion(null);
+          }}
           notice={
-            suggestion.personal && category !== 'documents'
+            suggestion?.personal && category !== 'documents'
               ? `This looks like a personal document, not ${cat.title.toLowerCase()}. In Personal documents it gets an expiry reminder and can stay hidden until an emergency.`
               : undefined
           }
-          move={suggestion.personal && !existing ? { label: 'Move to Personal documents', onPress: moveToDocuments } : undefined}
+          move={suggestion?.personal && !existing && !thinking ? { label: 'Move to Personal documents', onPress: moveToDocuments } : undefined}
         />
       ) : null}
 

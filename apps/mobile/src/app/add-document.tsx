@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { Banner, Button, Card, Choice, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, T } from '../components/ui';
 import { formatDate } from '../lib/documents';
@@ -12,6 +12,8 @@ import { newId } from '../lib/ids';
 import { parseTags } from '../lib/search';
 import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
 import { canReadText, canScan, readText, scanPages, suggest, type ScanSuggestion } from '../lib/scan';
+import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
+import { mergeDocument } from '../lib/ai-merge';
 import { clearHandoff, peekHandoff } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
@@ -68,7 +70,19 @@ export default function AddDocument() {
   const [error, setError] = useState<string | null>(null);
   // Text read from scans and photos on this phone, front and back together. Memory only, never saved.
   const [readLines, setReadLines] = useState<string[]>(() => handoff?.lines ?? []);
-  const [suggestion, setSuggestion] = useState<ScanSuggestion | null>(() => (handoff?.lines.length ? suggest(handoff.lines) : null));
+  const [suggestion, setSuggestion] = useState<(ScanSuggestion & { method?: 'ai' | 'rules' }) | null>(() =>
+    handoff?.lines.length ? suggest(handoff.lines) : null,
+  );
+  const linesRef = useRef<string[]>(handoff?.lines ?? []);
+  const [ai, setAi] = useState<AiStatus>('unsupported');
+  const [thinking, setThinking] = useState(false);
+  useEffect(() => {
+    aiStatus().then((s) => {
+      setAi(s);
+      if (s === 'available' && linesRef.current.length) askAi(linesRef.current);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [reading, setReading] = useState(false);
   const type = DOC_TYPES.find((t) => t.id === docType)!;
 
@@ -90,9 +104,23 @@ export default function AddDocument() {
   /** New text from a page: look at everything read so far (front and back) and offer what we found. */
   const learn = (lines: string[]) => {
     if (!lines.length) return;
-    const next = [...readLines, ...lines];
+    const next = [...linesRef.current, ...lines];
+    linesRef.current = next;
     setReadLines(next);
-    setSuggestion(suggest(next));
+    const rules = suggest(next);
+    setSuggestion(rules ? { ...rules, method: 'rules' } : null);
+    if (ai === 'available') askAi(next);
+  };
+
+  /** The phone's own AI model reads any layout; the rules still check numbers that have check digits. */
+  const askAi = (lines: string[]) => {
+    setThinking(true);
+    aiExtract(lines)
+      .then((answer) => {
+        if (linesRef.current !== lines) return; // a newer page arrived; its own reading will finish
+        setSuggestion(mergeDocument(suggest(lines), answer));
+      })
+      .finally(() => setThinking(false));
   };
 
   const scan = async () => {
@@ -356,10 +384,12 @@ export default function AddDocument() {
         </T>
       </View>
 
-      {suggestion ? (
+      {suggestion || thinking ? (
         <ScanSuggestionCard
-          kind={suggestion.kind}
-          rows={[
+          method={suggestion?.method}
+          thinking={thinking}
+          kind={suggestion?.kind ?? ''}
+          rows={!suggestion ? [] : [
             ['Category', suggestion.docType ? DOC_TYPES.find((t) => t.id === suggestion.docType)?.title : undefined],
             ['Name', suggestion.title],
             ['Issued by', suggestion.issuer],
@@ -369,7 +399,11 @@ export default function AddDocument() {
             ...(suggestion.extra ?? []).map((e): [string, string] => [e.label, e.value]),
           ]}
           onUse={applySuggestion}
-          onDismiss={() => setSuggestion(null)}
+          onDismiss={() => {
+            linesRef.current = [...linesRef.current]; // ignore a reading still in progress
+            setThinking(false);
+            setSuggestion(null);
+          }}
         />
       ) : null}
 

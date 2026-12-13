@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import { Banner, Button, Card, T } from '../components/ui';
+import { aiName } from '../lib/ai-extract';
 import { space } from '../theme/tokens';
 
 /**
@@ -13,6 +14,8 @@ export function ScanSuggestionCard({
   onDismiss,
   notice,
   move,
+  method,
+  thinking,
 }: {
   kind: string;
   rows: Array<[string, string | undefined | null]>;
@@ -22,14 +25,23 @@ export function ScanSuggestionCard({
   notice?: string;
   /** Offered first, with `notice`: e.g. move an ID to Personal documents. */
   move?: { label: string; onPress: () => void };
+  /** How it was read: the phone's AI model, or the built-in rules. */
+  method?: 'ai' | 'rules';
+  /** The on-device AI model is still reading. */
+  thinking?: boolean;
 }) {
   const found = rows.filter((r): r is [string, string] => !!r[1]);
   return (
     <Card muted style={{ gap: space.md }}>
       <View style={{ gap: space.xs }}>
-        <T variant="label">Found in the file: {kind}</T>
+        <T variant="label">{kind ? `Found in the file: ${kind}` : 'Reading the file…'}</T>
         <T variant="caption" muted>
-          Read on this phone. Check each detail, then fill them in. You can still change anything before saving.
+          {thinking
+            ? `${aiName} is reading it on this phone…`
+            : method === 'ai'
+              ? `Read by ${aiName} on this phone. Nothing was sent anywhere.`
+              : 'Read by built-in rules on this phone.'}{' '}
+          Check each detail, then fill them in. You can still change anything before saving.
         </T>
       </View>
       {notice ? <Banner text={notice} tone="gold" icon="swap-horiz" /> : null}
@@ -49,7 +61,7 @@ export function ScanSuggestionCard({
       )}
       {move ? <Button label={move.label} icon="badge" onPress={move.onPress} /> : null}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {found.length ? (
+        {found.length && !thinking ? (
           <Button label={move ? 'Keep it here' : 'Fill in these details'} variant={move ? 'secondary' : 'primary'} icon="auto-fix-high" onPress={onUse} style={{ flex: 1 }} />
         ) : null}
         <Button label="Dismiss" variant="secondary" onPress={onDismiss} style={found.length ? undefined : { flex: 1 }} />
