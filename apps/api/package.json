@@ -11,7 +11,9 @@
     "test": "vitest run",
     "admin": "tsx scripts/admin.ts",
     "build:viewer": "node viewer/build.mjs",
-    "storage-check": "tsx scripts/storage-check.ts"
+    "storage-check": "tsx scripts/storage-check.ts",
+    "prestorage-check": "npm run build -w @familyvault/contract -w @familyvault/crypto --prefix ../..",
+    "preadmin": "npm run build -w @familyvault/contract -w @familyvault/crypto --prefix ../.."
   },
   "devDependencies": {
     "@familyvault/crypto": "0.1.0",
