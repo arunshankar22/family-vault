@@ -125,6 +125,14 @@ Without the `EXPO_TOKEN` secret the workflow fails with a clear error instead of
 
 Photos and PDFs are encrypted on the phone. The server only ever stores ciphertext, and it keeps track of which files exist and who may open them.
 
+To check a running server's storage end to end (throwaway test account, synthetic bytes):
+
+```
+API_URL=https://familyvault-test.fly.dev TEST_ACCESS_CODE=... npm run storage-check -w @familyvault/api
+```
+
+`GET /health` also says `storage: bucket | database | disk`.
+
 * **Object storage (recommended).** With `BLOB_STORE=s3` (or `auto` with a bucket set), the phone asks the API for a short-lived signed link. The API checks access first. The phone then uploads the ciphertext straight to the bucket and calls `complete`, and it downloads the same way. The declared size and type are signed into the upload link. The bucket stays private. The adapter speaks the S3 API, so AWS S3, Cloudflare R2 and Tigris all work.
 * **Database or disk.** With `BLOB_STORE=postgres` or `disk`, files go through the API as before. Files saved before a switch to object storage are still read from the database.
 * **Test server:** run `fly storage create -a familyvault-test` once. Fly creates a Tigris bucket and sets `BUCKET_NAME`, `AWS_ENDPOINT_URL_S3` and the keys as secrets, and `BLOB_STORE=auto` picks it up.

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "admin": "tsx scripts/admin.ts",
-    "build:viewer": "node viewer/build.mjs"
+    "build:viewer": "node viewer/build.mjs",
+    "storage-check": "tsx scripts/storage-check.ts"
   },
   "devDependencies": {
     "@familyvault/crypto": "0.1.0",

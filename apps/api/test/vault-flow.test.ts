@@ -98,7 +98,7 @@ describe('auth and contract validation', () => {
   });
 
   it('health check is public', async () => {
-    await request(app.getHttpServer()).get('/health').expect(200, { status: 'ok' });
+    await request(app.getHttpServer()).get('/health').expect(200, { status: 'ok', storage: 'disk' });
   });
 
   it('rejects missing and forged tokens', async () => {
