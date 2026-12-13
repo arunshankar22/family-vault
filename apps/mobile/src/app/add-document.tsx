@@ -13,6 +13,7 @@ import { parseTags } from '../lib/search';
 import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
 import { canReadText, canScan, readText, scanPages, suggest, type ScanSuggestion } from '../lib/scan';
 import { useSession } from '../lib/session';
+import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
 import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 
@@ -133,7 +134,7 @@ export default function AddDocument() {
       if (res.canceled || !res.assets[0]) return;
       const a = res.assets[0];
       const file = new File(a.uri);
-      add({ bytes: await file.bytes(), name: a.fileName ?? `${type.title} scan ${kept.length + pending.length + 1}.jpg`, mime: a.mimeType ?? 'image/jpeg' });
+      add({ bytes: await file.bytes(), name: a.fileName ?? `${type.title} scan ${kept.length + pending.length + 1}.jpg`, mime: a.mimeType ?? 'image/jpeg' }, !canReadText);
       if (canReadText) {
         setReading(true);
         learn(await readText(a.uri));
@@ -149,6 +150,25 @@ export default function AddDocument() {
     }
   };
 
+  const choosePhoto = async () => {
+    setError(null);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+      if (res.canceled || !res.assets[0]) return;
+      const a = res.assets[0];
+      const file = new File(a.uri);
+      add({ bytes: await file.bytes(), name: a.fileName ?? `${type.title} photo ${kept.length + pending.length + 1}.jpg`, mime: a.mimeType ?? 'image/jpeg' }, !canReadText);
+      if (canReadText) {
+        setReading(true);
+        learn(await readText(a.uri));
+        setReading(false);
+      }
+    } catch (e) {
+      setReading(false);
+      setError((e as Error).message);
+    }
+  };
+
   const choosePdf = async () => {
     setError(null);
     try {
@@ -157,7 +177,7 @@ export default function AddDocument() {
       const a = res.assets[0];
       const file = new File(a.uri);
       const mime = a.mimeType ?? 'application/pdf';
-      add({ bytes: await file.bytes(), name: a.name, mime });
+      add({ bytes: await file.bytes(), name: a.name, mime }, !(canReadText && mime.startsWith('image/')));
       if (canReadText && mime.startsWith('image/')) {
         setReading(true);
         learn(await readText(a.uri));
@@ -249,7 +269,7 @@ export default function AddDocument() {
           Store a personal document
         </T>
         <T variant="bodyLarge" muted>
-          Scan it and we fill in the details, or snap a photo or upload a PDF. Add an expiry date if you want a reminder before it lapses.
+          Scan it, or pick a photo you already have, and we read the details on this phone and fill them in. PDFs are attached as they are. Add an expiry date if you want a reminder before it lapses.
         </T>
       </View>
 
@@ -291,13 +311,12 @@ export default function AddDocument() {
         <T variant="label">File or scan</T>
         <Button label={reading ? 'Reading on this phone…' : 'Scan and fill in details'} icon="document-scanner" onPress={scan} loading={reading} />
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button label="Use camera" variant="secondary" icon="photo-camera" onPress={useCamera} style={{ flex: 1 }} />
-          <Button label="Choose PDF" variant="secondary" icon="upload-file" onPress={choosePdf} style={{ flex: 1 }} />
+          <Button label="Camera" variant="secondary" icon="photo-camera" onPress={useCamera} style={{ flex: 1 }} />
+          <Button label="Photos" variant="secondary" icon="photo-library" onPress={choosePhoto} style={{ flex: 1 }} />
+          <Button label="Files" variant="secondary" icon="upload-file" onPress={choosePdf} style={{ flex: 1 }} />
         </View>
         <T variant="caption" muted>
-          {canScan
-            ? 'The scan is read on this phone. The text is never uploaded, and you check every detail before saving.'
-            : 'Scanning and filling in details needs the installed FamilyVault app (not Expo Go).'}
+          {readingNote(canReadText, true)}
         </T>
         {kept.length || pending.length ? (
           <ListGroup>
@@ -326,7 +345,21 @@ export default function AddDocument() {
         </T>
       </View>
 
-      {suggestion ? <SuggestionCard s={suggestion} onUse={applySuggestion} onDismiss={() => setSuggestion(null)} /> : null}
+      {suggestion ? (
+        <ScanSuggestionCard
+          kind={suggestion.kind}
+          rows={[
+            ['Category', suggestion.docType ? DOC_TYPES.find((t) => t.id === suggestion.docType)?.title : undefined],
+            ['Name', suggestion.title],
+            ['Issued by', suggestion.issuer],
+            ['Number', suggestion.docNumber],
+            ['Expires', suggestion.expiresOn ? formatDate(suggestion.expiresOn) : undefined],
+            ['Tags', suggestion.tags.length ? suggestion.tags.join(', ') : undefined],
+          ]}
+          onUse={applySuggestion}
+          onDismiss={() => setSuggestion(null)}
+        />
+      ) : null}
 
       <Card style={{ gap: space.lg }}>
         <Field label="Document name" value={title} onChangeText={setTitle} placeholder={type.example} />
@@ -404,47 +437,6 @@ export default function AddDocument() {
       {existing ? <Button label="Delete document" variant="danger" onPress={remove} /> : null}
       <Banner text="Prototype: use made-up details only." tone="gold" icon="science" />
     </Screen>
-  );
-}
-
-/** What the scan found. Nothing is filled in until the user taps "Fill in these details". */
-function SuggestionCard({ s, onUse, onDismiss }: { s: ScanSuggestion; onUse: () => void; onDismiss: () => void }) {
-  const rows: Array<[string, string | undefined]> = [
-    ['Category', s.docType ? DOC_TYPES.find((t) => t.id === s.docType)?.title : undefined],
-    ['Name', s.title],
-    ['Issued by', s.issuer],
-    ['Number', s.docNumber],
-    ['Expires', s.expiresOn ? formatDate(s.expiresOn) : undefined],
-    ['Tags', s.tags.length ? s.tags.join(', ') : undefined],
-  ];
-  const found = rows.filter((r): r is [string, string] => !!r[1]);
-  return (
-    <Card muted style={{ gap: space.md }}>
-      <View style={{ gap: space.xs }}>
-        <T variant="label">Found on the scan: {s.kind}</T>
-        <T variant="caption" muted>
-          Read on this phone. Check each detail, then fill them in. You can still change anything before saving.
-        </T>
-      </View>
-      {found.length ? (
-        found.map(([label, value]) => (
-          <View key={label} style={{ flexDirection: 'row', gap: space.md }}>
-            <T variant="caption" muted style={{ width: 80 }}>
-              {label}
-            </T>
-            <T variant="body" style={{ flex: 1 }}>
-              {value}
-            </T>
-          </View>
-        ))
-      ) : (
-        <T variant="body">We could not pick out any details. Type them below.</T>
-      )}
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {found.length ? <Button label="Fill in these details" icon="auto-fix-high" onPress={onUse} style={{ flex: 1 }} /> : null}
-        <Button label="Dismiss" variant="secondary" onPress={onDismiss} style={found.length ? undefined : { flex: 1 }} />
-      </View>
-    </Card>
   );
 }
 

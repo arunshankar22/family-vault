@@ -29,7 +29,12 @@ export default function Add() {
         </T>
       </View>
       <ListGroup>
-        <ListRow icon="photo-camera" title="Snap a policy or certificate" onPress={() => router.push({ pathname: '/edit', params: { camera: '1' } })} />
+        <ListRow
+          icon="document-scanner"
+          title="Scan or choose a policy or certificate"
+          subtitle="Reads the details on this phone and fills them in"
+          onPress={() => router.push({ pathname: '/edit', params: { read: '1' } })}
+        />
         <ListRow
           icon="badge"
           title="Personal document"

@@ -156,8 +156,11 @@ Google's ML Kit document scanner on Android), crops the pages, and reads the tex
 category, name, issuer, number and expiry for passports (machine-readable lines, with check digits),
 Australian driver licences and Medicare cards, PAN and Aadhaar cards, birth certificates, degrees,
 marksheets and payslips. The user sees the suggestions and taps "Fill in these details"; nothing is
-saved until they tap Save. The text is never uploaded, logged or stored. Photos taken with "Use camera"
-and images chosen from files are read the same way.
+saved until they tap Save. The text is never uploaded, logged or stored. Photos taken with the camera and
+existing photos chosen from the library or Files are read the same way; PDFs are attached as they are.
+"Scan or choose a policy or certificate" (Add, and Keeper home) does the same for records:
+`src/lib/scan-records.ts` suggests category, provider, a one-line title and details (policy number, cover end,
+premium, BSB and account number (hidden until tapped), member number, loan account, bill account).
 
 Both are native modules, so this works only in the installed FamilyVault app, not in Expo Go
 (the button explains that instead). Android: the APK workflow rebuilds by itself when native packages

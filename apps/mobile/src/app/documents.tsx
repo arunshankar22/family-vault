@@ -96,7 +96,7 @@ export default function Documents() {
 
       {isOwner ? (
         <>
-          <Button label="Snap or upload a document" icon="photo-camera" onPress={() => router.push('/add-document')} />
+          <Button label="Scan or add a document" icon="document-scanner" onPress={() => router.push('/add-document')} />
           <LockNote text="Every document is locked on this phone before it is uploaded. Family can open the ones you choose, and only after an emergency request unless you say otherwise." />
         </>
       ) : docs.length === 0 && (vault?.openLayers ?? []).length < 2 ? (

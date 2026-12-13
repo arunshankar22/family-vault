@@ -130,10 +130,10 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
 
       <ListGroup>
         <ListRow
-          icon="photo-camera"
-          title="Snap a policy or certificate"
-          subtitle="Encrypted on this phone before upload"
-          onPress={() => router.push({ pathname: '/edit', params: { camera: '1' } })}
+          icon="document-scanner"
+          title="Scan or choose a policy or certificate"
+          subtitle="Reads the details on this phone and fills them in"
+          onPress={() => router.push({ pathname: '/edit', params: { read: '1' } })}
         />
         <ListRow
           icon="flag"

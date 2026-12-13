@@ -7,15 +7,18 @@ import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRo
 import { linked } from '../features/selectors';
 import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { newId } from '../lib/ids';
+import { canReadText, canScan, readText, scanPages } from '../lib/scan';
+import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
 import { useSession } from '../lib/session';
+import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
 import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
 /** Add or edit a record. One line is enough; every other field is optional. */
 export default function Edit() {
-  const params = useLocalSearchParams<{ id?: string; category?: CategoryId; camera?: string }>();
+  const params = useLocalSearchParams<{ id?: string; category?: CategoryId; camera?: string; read?: string }>();
   const { entries, saveEntry, deleteEntry, uploadPhoto } = useSession();
   const { colors } = useTheme();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
@@ -33,7 +36,68 @@ export default function Edit() {
   const [attachments, setAttachments] = useState<Attachment[]>(existing?.content.attachments ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Text read from scans and photos on this phone. Memory only, never saved or uploaded.
+  const [readLines, setReadLines] = useState<string[]>([]);
+  const [suggestion, setSuggestion] = useState<RecordSuggestion | null>(null);
+  const [reading, setReading] = useState(false);
   const cat = categoryById(category);
+
+  const learn = (lines: string[]) => {
+    if (!lines.length) return;
+    setReadLines((prev) => {
+      const next = [...prev, ...lines];
+      setSuggestion(suggestRecordFromText(next));
+      return next;
+    });
+  };
+
+  const applySuggestion = () => {
+    const s = suggestion;
+    if (!s) return;
+    if (s.category) setCategory(s.category);
+    if (s.title) setTitle(s.title);
+    if (s.provider) setProvider(s.provider);
+    if (s.fields.length) {
+      setFields((prev) => {
+        const have = new Set(prev.map((f) => f.label.trim().toLowerCase()));
+        return [...prev, ...s.fields.filter((f) => !have.has(f.label.toLowerCase()))];
+      });
+    }
+    setSuggestion(null);
+  };
+
+  const scan = async () => {
+    setError(null);
+    if (!canScan) {
+      return Alert.alert(
+        'Scanning needs the FamilyVault app',
+        'Reading a document happens on your phone, which needs the installed FamilyVault app rather than Expo Go. You can still attach a photo and type the details.',
+      );
+    }
+    try {
+      setReading(true);
+      const pages = await scanPages(3);
+      for (const [i, pg] of pages.entries()) {
+        const a = await uploadPhoto(pg.bytes, 1, itemId, `Scanned page ${attachments.length + i + 1}.jpg`, pg.mime);
+        setAttachments((prev) => [...prev, a]);
+      }
+      const lines = pages.flatMap((pg) => pg.lines);
+      learn(lines);
+      if (pages.length && !lines.length) setError('Saved the scan, but could not read any text. Try again in better light, or type the details.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setReading(false);
+    }
+  };
+
+  /** Coming from "Scan or choose a document": ask how, rather than opening the camera straight away. */
+  const chooseSource = () =>
+    Alert.alert('Add a policy or certificate', canReadText ? 'We read the details on this phone and suggest them for you to check.' : undefined, [
+      canScan ? { text: 'Scan with camera', onPress: scan } : { text: 'Take photo', onPress: () => addPhoto('camera') },
+      { text: 'Choose existing photo', onPress: () => addPhoto('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   const addPhoto = async (source: 'camera' | 'library') => {
     setError(null);
@@ -46,21 +110,26 @@ export default function Edit() {
       if (res.canceled || !res.assets[0]) return;
       const asset = res.assets[0];
       const bytes = await new File(asset.uri).bytes();
-      if (bytes.length > MAX_PHOTO_BYTES) return setError('That photo is over 5 MB. Try again a little further away.');
+      if (bytes.length > MAX_PHOTO_BYTES) return setError('That photo is over 15 MB. Try again a little further away.');
       setSaving(true);
       const name = asset.fileName ?? `${cat.title} photo ${attachments.length + 1}.jpg`;
       const a = await uploadPhoto(bytes, 1, itemId, name, asset.mimeType ?? 'image/jpeg');
       setAttachments((prev) => [...prev, a]);
-      if (!title) setTitle(`${cat.title} document`);
+      setSaving(false);
+      if (canReadText) {
+        setReading(true);
+        learn(await readText(asset.uri));
+      } else if (!title) setTitle(`${cat.title} document`);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSaving(false);
+      setReading(false);
     }
   };
 
   useEffect(() => {
-    if (params.camera === '1' && !existing) addPhoto('camera');
+    if ((params.read === '1' || params.camera === '1') && !existing) chooseSource();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -144,6 +213,50 @@ export default function Edit() {
         </T>
       </View>
 
+      <View style={{ gap: space.md }}>
+        <SectionTitle title="Photos and documents" trailing="Encrypted on this phone" />
+        {attachments.length ? (
+          <ListGroup>
+            {attachments.map((a) => (
+              <ListRow
+                key={a.fileId}
+                icon="description"
+                title={a.name}
+                subtitle={`${Math.ceil(a.sizeBytes / 1024)} KB`}
+                right={
+                  <Pressable onPress={() => setAttachments(attachments.filter((x) => x.fileId !== a.fileId))} accessibilityLabel={`Remove ${a.name}`} hitSlop={10}>
+                    <Icon name="close" color={colors.inkSecondary} />
+                  </Pressable>
+                }
+              />
+            ))}
+          </ListGroup>
+        ) : null}
+        <Button label={reading ? 'Reading on this phone…' : 'Scan and fill in details'} icon="document-scanner" onPress={scan} loading={reading} />
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button label="Take photo" variant="secondary" icon="photo-camera" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
+          <Button label="Choose photo" variant="secondary" icon="photo-library" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
+        </View>
+        <T variant="caption" muted>
+          {readingNote(canReadText)}
+        </T>
+      </View>
+
+      {suggestion ? (
+        <ScanSuggestionCard
+          kind={suggestion.kind}
+          rows={[
+            ['Category', suggestion.category ? categoryById(suggestion.category).title : undefined],
+            ['In one line', suggestion.title],
+            ['Provider', suggestion.provider],
+            ...suggestion.fields.map((f): [string, string] => [f.label, f.secret ? `${f.value} (hidden until tapped)` : f.value]),
+          ]}
+          onUse={applySuggestion}
+          onDismiss={() => setSuggestion(null)}
+        />
+      ) : null}
+
+
       <Card style={{ gap: space.lg }}>
         <Field label="In one line" value={title} onChangeText={setTitle} placeholder={cat.example} />
         <Field label="Provider (optional)" value={provider} onChangeText={setProvider} placeholder="NRMA Insurance" />
@@ -177,31 +290,6 @@ export default function Edit() {
           </Card>
         ))}
         <Button label="Add a detail" variant="secondary" icon="add" onPress={() => setFields([...fields, { label: '', value: '', secret: false }])} />
-      </View>
-
-      <View style={{ gap: space.md }}>
-        <SectionTitle title="Photos and documents" trailing="Encrypted on this phone" />
-        {attachments.length ? (
-          <ListGroup>
-            {attachments.map((a) => (
-              <ListRow
-                key={a.fileId}
-                icon="description"
-                title={a.name}
-                subtitle={`${Math.ceil(a.sizeBytes / 1024)} KB`}
-                right={
-                  <Pressable onPress={() => setAttachments(attachments.filter((x) => x.fileId !== a.fileId))} accessibilityLabel={`Remove ${a.name}`} hitSlop={10}>
-                    <Icon name="close" color={colors.inkSecondary} />
-                  </Pressable>
-                }
-              />
-            ))}
-          </ListGroup>
-        ) : null}
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button label="Take photo" variant="secondary" icon="photo-camera" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
-          <Button label="From library" variant="secondary" icon="photo-library" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
-        </View>
       </View>
 
       <Card style={{ gap: space.lg }}>

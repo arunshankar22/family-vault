@@ -330,7 +330,7 @@ function generic(upper: string[]): ScanSuggestion | null {
 // ---------- Helpers ----------
 
 /** A value after a label on the same line, or on the next line. */
-function labelled(upper: string[], label: RegExp, value: RegExp): string | null {
+export function labelled(upper: string[], label: RegExp, value: RegExp): string | null {
   for (let i = 0; i < upper.length; i++) {
     const m = upper[i].match(label);
     if (!m) continue;
@@ -343,7 +343,7 @@ function labelled(upper: string[], label: RegExp, value: RegExp): string | null 
   return null;
 }
 
-function labelledDate(upper: string[], label: RegExp): string | null {
+export function labelledDate(upper: string[], label: RegExp): string | null {
   for (let i = 0; i < upper.length; i++) {
     const m = upper[i].match(label);
     if (!m) continue;
@@ -378,13 +378,13 @@ function latestFutureDate(all: string): string | null {
   return future.length ? future[future.length - 1] : null;
 }
 
-function issuerLine(lines: string[], upper: string[], words: RegExp): string | null {
+export function issuerLine(lines: string[], upper: string[], words: RegExp): string | null {
   const i = upper.findIndex((l) => words.test(l) && l.length <= 80 && !/CERTIFY|THIS IS TO/.test(l));
   return i >= 0 ? tidy(lines[i]) : null;
 }
 
 /** "UNIVERSITY OF SYDNEY" becomes "University of Sydney"; mixed-case lines are kept. */
-function tidy(line: string): string {
+export function tidy(line: string): string {
   const t = line.replace(/[|_*~]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (t !== t.toUpperCase()) return t.slice(0, 80);
   const small = new Set(['of', 'and', 'for', 'the', 'in', 'to']);
