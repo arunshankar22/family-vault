@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { datesIn, mrzCheck, readMrz, suggestFromText, verhoeffValid } from './scan-parse';
+import { datesIn, mrzCheck, nricValid, readMrz, suggestFromText, verhoeffValid } from './scan-parse';
 
 // All numbers below are made up (synthetic data only). Check digits are computed so they pass.
 
@@ -124,5 +124,67 @@ describe('fallbacks', () => {
 
   it('reads day-first dates in the common formats and rejects impossible ones', () => {
     expect(datesIn('01/02/2030 3.4.31 2032-05-06 7 JUL 2033 31/02/2030')).toEqual(['2030-02-01', '2031-04-03', '2032-05-06', '2033-07-07']);
+  });
+});
+
+describe('Singapore and unknown ID cards', () => {
+  const finFor = (prefix: 'S' | 'T' | 'F' | 'G', digits: string) => {
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (nricValid(`${prefix}${digits}${c}`)) return `${prefix}${digits}${c}`;
+    throw new Error('no letter');
+  };
+
+  it('knows the NRIC/FIN check letters', () => {
+    expect(finFor('S', '1234567')).toBe('S1234567D');
+    expect(finFor('G', '1234567')).toBe('G1234567X');
+    expect(nricValid('S1234567A')).toBe(false);
+  });
+
+  it('reads a made-up Employment Pass laid out label above value', () => {
+    const fin = finFor('G', '7654321');
+    const s = suggestFromText([
+      'EMPLOYMENT PASS',
+      'Employment of Foreign Manpower Act (Chapter 91A)',
+      'REPUBLIC OF SINGAPORE',
+      'MINISTRY OF MANPOWER',
+      'Employer',
+      'SAMPLE TECH PTE. LTD.',
+      'Name',
+      'TEST PERSON SAMPLE',
+      'FIN',
+      fin,
+      'K7654321',
+    ]);
+    expect(s).toMatchObject({
+      kind: 'Singapore Employment Pass',
+      docType: 'identity',
+      title: 'Singapore Employment Pass',
+      issuer: 'Ministry of Manpower, Singapore',
+      docNumber: fin,
+    });
+    expect(s!.extra).toEqual([
+      { label: 'Employer', value: 'Sample Tech Pte. Ltd.' },
+      { label: 'Name on card', value: 'Test Person Sample' },
+      { label: 'Card serial number', value: 'K7654321' },
+    ]);
+  });
+
+  it('reads a work permit with an expiry', () => {
+    const s = suggestFromText(['WORK PERMIT', 'Ministry of Manpower Singapore', 'FIN F1234567N', 'Date of Expiry 30-06-2028']);
+    expect(s).toMatchObject({ title: 'Singapore Work Permit', expiresOn: '2028-06-30' });
+  });
+
+  it('reads an ID card it has no rules for, label then value', () => {
+    const s = suggestFromText([
+      'REPUBLIC OF EXAMPLELAND',
+      'RESIDENCE PERMIT',
+      'Department of Immigration',
+      'Name',
+      'SAMPLE PERSON',
+      'Permit No.',
+      'RP-0099887',
+      'Date of expiry 12/03/2030',
+    ]);
+    expect(s).toMatchObject({ kind: 'ID card', docType: 'identity', title: 'Residence Permit', issuer: 'Department of Immigration', docNumber: 'RP-0099887', expiresOn: '2030-03-12' });
+    expect(s!.extra).toEqual([{ label: 'Name on card', value: 'Sample Person' }]);
   });
 });

@@ -1,5 +1,5 @@
-import type { CategoryId, Field } from './model';
-import { datesIn, issuerLine, labelled, labelledDate, suggestFromText, tidy } from './scan-parse';
+import type { CategoryId, DocType, Field } from './model';
+import { datesIn, issuerLine, labelled, labelledDate, suggestFromText, tidy, type ScanSuggestion } from './scan-parse';
 
 /**
  * Suggested details for a vault record (policy, bank account, super, loan, bill) from text read
@@ -12,6 +12,8 @@ export interface RecordSuggestion {
   title?: string;
   provider?: string;
   fields: Field[];
+  /** Set when the file is a personal document (passport, ID card, certificate): it belongs in Personal documents. */
+  personal?: { docType: DocType; title?: string; issuer?: string; docNumber?: string; expiresOn?: string; tags: string[]; extra: Field[] };
 }
 
 const PROVIDERS = [
@@ -62,6 +64,10 @@ export function suggestRecordFromText(blocks: string[]): RecordSuggestion | null
     if (value) fields.push({ label, value, secret });
   };
 
+  // A clearly identified ID (passport, Singapore pass, PAN, Aadhaar, Medicare, licence) wins over the record rules.
+  const doc = suggestFromText(blocks);
+  if (doc?.docType === 'identity' && doc.kind !== 'ID card') return personalDoc(doc);
+
   // Insurance first: policies mention "account" and "amount due" too.
   if (/\bPOLICY\b|INSURANCE|CERTIFICATE OF (CURRENCY|INSURANCE)|\bINSURED\b|\bPREMIUM\b|MEMBERSHIP NO/.test(all) && !/SUPERANNUATION|SUPER\b/.test(all)) {
     const type = INSURANCE_TYPES.find(([re]) => re.test(all))?.[1] ?? 'Insurance policy';
@@ -108,15 +114,25 @@ export function suggestRecordFromText(blocks: string[]): RecordSuggestion | null
     return { kind: type, category: 'bills', title: provider ? `${type} with ${provider}` : type, provider: provider ?? providerLine(lines, upper), fields };
   }
 
-  // A personal document (passport, licence, certificate) scanned from here.
-  const doc = suggestFromText(blocks);
-  if (doc && doc.kind !== 'Document') {
-    add('Document number', doc.docNumber, true);
-    add('Expires', fmt(doc.expiresOn ?? null));
-    return { kind: doc.kind, category: 'documents', title: doc.title, provider: doc.issuer, fields };
-  }
+  // Any other personal document (ID card, certificate, payslip) scanned from here.
+  if (doc && doc.kind !== 'Document') return personalDoc(doc);
   if (provider) return { kind: 'Document', provider, fields };
   return null;
+}
+
+function personalDoc(doc: ScanSuggestion): RecordSuggestion {
+  const extra: Field[] = (doc.extra ?? []).map((e) => ({ label: e.label, value: e.value, secret: !!e.secret }));
+  const fields: Field[] = [...extra];
+  if (doc.docNumber) fields.unshift({ label: 'Document number', value: doc.docNumber, secret: true });
+  if (doc.expiresOn) fields.push({ label: 'Expires', value: fmt(doc.expiresOn)!, secret: false });
+  return {
+    kind: doc.kind,
+    category: 'documents',
+    title: doc.title,
+    provider: doc.issuer,
+    fields,
+    personal: { docType: doc.docType ?? 'other', title: doc.title, issuer: doc.issuer, docNumber: doc.docNumber, expiresOn: doc.expiresOn, tags: doc.tags, extra },
+  };
 }
 
 function findProvider(all: string): string | null {

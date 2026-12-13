@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { Button, Card, T } from '../components/ui';
+import { Banner, Button, Card, T } from '../components/ui';
 import { space } from '../theme/tokens';
 
 /**
@@ -11,11 +11,17 @@ export function ScanSuggestionCard({
   rows,
   onUse,
   onDismiss,
+  notice,
+  move,
 }: {
   kind: string;
   rows: Array<[string, string | undefined | null]>;
   onUse: () => void;
   onDismiss: () => void;
+  /** Shown when the file does not fit where the user is adding it. */
+  notice?: string;
+  /** Offered first, with `notice`: e.g. move an ID to Personal documents. */
+  move?: { label: string; onPress: () => void };
 }) {
   const found = rows.filter((r): r is [string, string] => !!r[1]);
   return (
@@ -26,6 +32,7 @@ export function ScanSuggestionCard({
           Read on this phone. Check each detail, then fill them in. You can still change anything before saving.
         </T>
       </View>
+      {notice ? <Banner text={notice} tone="gold" icon="swap-horiz" /> : null}
       {found.length ? (
         found.map(([label, value], i) => (
           <View key={`${label}-${i}`} style={{ flexDirection: 'row', gap: space.md }}>
@@ -40,8 +47,11 @@ export function ScanSuggestionCard({
       ) : (
         <T variant="body">We could not pick out any details. Type them below.</T>
       )}
+      {move ? <Button label={move.label} icon="badge" onPress={move.onPress} /> : null}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        {found.length ? <Button label="Fill in these details" icon="auto-fix-high" onPress={onUse} style={{ flex: 1 }} /> : null}
+        {found.length ? (
+          <Button label={move ? 'Keep it here' : 'Fill in these details'} variant={move ? 'secondary' : 'primary'} icon="auto-fix-high" onPress={onUse} style={{ flex: 1 }} />
+        ) : null}
         <Button label="Dismiss" variant="secondary" onPress={onDismiss} style={found.length ? undefined : { flex: 1 }} />
       </View>
     </Card>

@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { Banner, Button, Card, Choice, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, T } from '../components/ui';
 import { formatDate } from '../lib/documents';
@@ -12,6 +12,7 @@ import { newId } from '../lib/ids';
 import { parseTags } from '../lib/search';
 import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
 import { canReadText, canScan, readText, scanPages, suggest, type ScanSuggestion } from '../lib/scan';
+import { clearHandoff, peekHandoff } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
 import { useTheme } from '../theme/theme';
@@ -43,12 +44,15 @@ const TAG_EXAMPLES: Record<DocType, string> = {
 };
 
 export default function AddDocument() {
-  const params = useLocalSearchParams<{ id?: string; type?: DocType }>();
+  const params = useLocalSearchParams<{ id?: string; type?: DocType; handoff?: string }>();
   const { entries, myVaultId, vault, saveEntry, deleteEntry, uploadPhoto, readFile } = useSession();
   const { colors } = useTheme();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
   const itemId = useMemo(() => existing?.id ?? newId(), [existing?.id]);
 
+  // Files moved here from Add record (an ID scanned there), with the text already read from them.
+  const [handoff] = useState(() => (params.handoff === '1' ? peekHandoff() : null));
+  useEffect(() => clearHandoff(), []);
   const [docType, setDocType] = useState<DocType>(existing?.content.docType ?? params.type ?? 'identity');
   const [title, setTitle] = useState(existing?.content.title ?? '');
   const [issuer, setIssuer] = useState(existing?.content.provider ?? '');
@@ -58,12 +62,13 @@ export default function AddDocument() {
   const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
   const [layer, setLayer] = useState<1 | 2>(existing ? (existing.layer === 1 ? 1 : 2) : 2);
   const [kept, setKept] = useState<Attachment[]>(existing?.content.attachments ?? []);
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = useState<Pending[]>(() => (handoff?.files ?? []).map((f) => ({ ...f, key: newId() })));
+  const [extraFields, setExtraFields] = useState(existing?.content.fields ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Text read from scans and photos on this phone, front and back together. Memory only, never saved.
-  const [readLines, setReadLines] = useState<string[]>([]);
-  const [suggestion, setSuggestion] = useState<ScanSuggestion | null>(null);
+  const [readLines, setReadLines] = useState<string[]>(() => handoff?.lines ?? []);
+  const [suggestion, setSuggestion] = useState<ScanSuggestion | null>(() => (handoff?.lines.length ? suggest(handoff.lines) : null));
   const [reading, setReading] = useState(false);
   const type = DOC_TYPES.find((t) => t.id === docType)!;
 
@@ -122,6 +127,12 @@ export default function AddDocument() {
     if (s.docNumber) setDocNumber(s.docNumber);
     if (s.expiresOn) setExpiresOn(s.expiresOn);
     if (s.tags.length) setTagText(parseTags([tagText, ...s.tags].join(', ')).join(', '));
+    if (s.extra?.length) {
+      setExtraFields((prev) => {
+        const have = new Set(prev.map((f) => f.label.toLowerCase()));
+        return [...prev, ...s.extra!.filter((e) => !have.has(e.label.toLowerCase())).map((e) => ({ label: e.label, value: e.value, secret: !!e.secret }))];
+      });
+    }
     setSuggestion(null);
   };
 
@@ -220,7 +231,7 @@ export default function AddDocument() {
         tags: parseTags(tagText),
         expiresOn,
         noteToFamily: note.trim() || undefined,
-        fields: existing?.content.fields ?? [],
+        fields: extraFields,
         attachments,
       };
       // Moving layers means a new record id in the new layer; the old one is removed.
@@ -355,6 +366,7 @@ export default function AddDocument() {
             ['Number', suggestion.docNumber],
             ['Expires', suggestion.expiresOn ? formatDate(suggestion.expiresOn) : undefined],
             ['Tags', suggestion.tags.length ? suggestion.tags.join(', ') : undefined],
+            ...(suggestion.extra ?? []).map((e): [string, string] => [e.label, e.value]),
           ]}
           onUse={applySuggestion}
           onDismiss={() => setSuggestion(null)}
@@ -381,6 +393,22 @@ export default function AddDocument() {
           autoCapitalize="none"
           hint="Words to find it by later, separated by commas. Search happens on your phone only."
         />
+        {extraFields.length ? (
+          <View style={{ gap: space.sm }}>
+            <T variant="label">Other details</T>
+            <ListGroup>
+              {extraFields.map((f, i) => (
+                <ListRow
+                  key={`${f.label}-${i}`}
+                  icon={f.secret ? 'visibility-off' : 'notes'}
+                  title={f.value}
+                  subtitle={f.label}
+                  right={<RemoveButton label={f.label} onPress={() => setExtraFields((prev) => prev.filter((_, j) => j !== i))} />}
+                />
+              ))}
+            </ListGroup>
+          </View>
+        ) : null}
         <View style={{ gap: space.sm }}>
           <T variant="label">Expiry date (optional)</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>

@@ -19,6 +19,8 @@ export interface ScanSuggestion {
   /** YYYY-MM-DD */
   expiresOn?: string;
   tags: string[];
+  /** Other labelled details from the card (employer, name, serial number), kept as record details. */
+  extra?: Array<{ label: string; value: string; secret?: boolean }>;
 }
 
 /** Text blocks or lines as the recogniser returns them. */
@@ -33,13 +35,14 @@ export function suggestFromText(blocks: string[]): ScanSuggestion | null {
 
   return (
     passport(lines, upper, all) ??
+    singapore(lines, upper, all) ??
     pan(lines, upper, all) ??
     aadhaar(upper, all) ??
     medicare(upper, all) ??
     licence(upper, all) ??
     certificate(lines, upper, all) ??
     work(lines, upper, all) ??
-    generic(upper)
+    generic(lines, upper)
   );
 }
 
@@ -320,11 +323,106 @@ function work(lines: string[], upper: string[], all: string): ScanSuggestion | n
   };
 }
 
-function generic(upper: string[]): ScanSuggestion | null {
-  const expiresOn = labelledDate(upper, /EXPIRY|EXPIRES|VALID\s*(TO|UNTIL|TILL)|DATE OF EXPIRY/);
-  const docNumber = labelled(upper, /\b(NO|NUMBER|N°)\b\.?/, /\b([A-Z0-9][A-Z0-9/-]{4,19})\b/);
-  if (!expiresOn && !docNumber) return null;
-  return { kind: 'Document', expiresOn: expiresOn ?? undefined, docNumber: docNumber ?? undefined, tags: [] };
+/**
+ * Any other card or document: read "Label" then value (same line or the line below), the way most
+ * ID cards are printed, so cards we have no rules for still fill in their name, number and issuer.
+ */
+function generic(lines: string[], upper: string[]): ScanSuggestion | null {
+  const all = upper.join('\n');
+  const idLike = /\bCARD\b|\bPASS\b|PERMIT|IDENTITY|\bVISA\b|RESIDEN|LICEN[CS]E|REPUBLIC OF|GOVERNMENT OF|MINISTRY|DEPARTMENT OF/.test(all);
+  const expiresOn = labelledDate(upper, /DATE OF EXPIRY|EXPIRY|EXPIRES|VALID\s*(TO|UNTIL|TILL|THRU|THROUGH)/);
+  const docNumber =
+    labelled(upper, /\b(ID|CARD|DOCUMENT|PERMIT|PASS|SERIAL|REFERENCE|REF|FIN|NRIC|CERTIFICATE)\s*(NO|NUMBER|N°|#)?\b\.?:?/, /\b([A-Z0-9][A-Z0-9/-]{4,19})\b/) ??
+    labelled(upper, /\b(NO|NUMBER|N°)\b\.?/, /\b([A-Z0-9][A-Z0-9/-]{4,19})\b/);
+  const extra: Array<{ label: string; value: string; secret?: boolean }> = [];
+  const name = labelText(lines, upper, /^(FULL\s*)?NAME\b|^SURNAME\b|^HOLDER\b/);
+  if (name) extra.push({ label: 'Name on card', value: name });
+  const employer = labelText(lines, upper, /^EMPLOYER\b|^COMPANY\b|^ORGANI[SZ]ATION\b/);
+  if (employer) extra.push({ label: 'Employer', value: employer });
+  const nationality = labelText(lines, upper, /^NATIONALITY\b|^CITIZENSHIP\b/);
+  if (nationality) extra.push({ label: 'Nationality', value: nationality });
+  if (!idLike && !expiresOn && !docNumber) return null;
+  if (!idLike) return { kind: 'Document', expiresOn: expiresOn ?? undefined, docNumber: docNumber ?? undefined, tags: [], extra };
+  const heading = upper.findIndex((l) => /\bCARD\b|\bPASS\b|PERMIT|IDENTITY|\bVISA\b|LICEN[CS]E/.test(l) && !/\bACT\b|^(ID|CARD|PASS)\s*(NO|NUMBER)/.test(l) && l.length <= 50);
+  const issuer = issuerLine(lines, upper, /MINISTRY|DEPARTMENT|AUTHORITY|GOVERNMENT OF|COMMISSION|AGENCY|OFFICE\b/);
+  return {
+    kind: 'ID card',
+    docType: 'identity',
+    title: heading >= 0 ? tidy(lines[heading]) : 'ID card',
+    issuer: issuer ?? undefined,
+    docNumber: docNumber ?? undefined,
+    expiresOn: expiresOn ?? undefined,
+    tags: ['ID'],
+    extra,
+  };
+}
+
+// ---------- Singapore: passes and NRIC/FIN ----------
+
+const SG_PASSES: Array<[RegExp, string]> = [
+  [/PERSONALISED EMPLOYMENT PASS/, 'Personalised Employment Pass'],
+  [/EMPLOYMENT PASS/, 'Employment Pass'],
+  [/\bS PASS\b/, 'S Pass'],
+  [/WORK PERMIT/, 'Work Permit'],
+  [/DEPENDANT'?S? PASS/, "Dependant's Pass"],
+  [/LONG[- ]TERM VISIT PASS/, 'Long-Term Visit Pass'],
+  [/ENTREPASS/, 'EntrePass'],
+  [/\bONE PASS\b|OVERSEAS NETWORKS/, 'ONE Pass'],
+  [/TRAINING EMPLOYMENT PASS/, 'Training Employment Pass'],
+  [/STUDENT'?S? PASS/, "Student's Pass"],
+];
+
+function singapore(lines: string[], upper: string[], all: string): ScanSuggestion | null {
+  const sg = /SINGAPORE|MINISTRY OF MANPOWER|\bMOM\b|\bICA\b|IMMIGRATION & CHECKPOINTS|IMMIGRATION AND CHECKPOINTS/.test(all);
+  if (!sg) return null;
+  const pass = SG_PASSES.find(([re]) => re.test(all))?.[1];
+  const nric = !pass && /IDENTITY CARD|\bNRIC\b/.test(all);
+  if (!pass && !nric) return null;
+  // NRIC/FIN: letter, 7 digits, check letter. Prefer one whose check letter is right.
+  const candidates = [...all.matchAll(/\b([STFGM][0-9]{7}[A-Z])\b/g)].map((m) => m[1]);
+  const docNumber = candidates.find(nricValid) ?? labelled(upper, /\bFIN\b|\bNRIC\b|IDENTITY\s*CARD\s*NO/, /\b([STFGM][0-9]{7}[A-Z])\b/) ?? undefined;
+  const extra: Array<{ label: string; value: string; secret?: boolean }> = [];
+  const employer = labelText(lines, upper, /^EMPLOYER\b/);
+  if (employer) extra.push({ label: 'Employer', value: employer });
+  const name = labelText(lines, upper, /^NAME\b/);
+  if (name) extra.push({ label: 'Name on card', value: name });
+  // Card serial number, printed on its own (e.g. K1234567), not the FIN.
+  const serial = all.match(/\b(?:SERIAL\s*(?:NO|NUMBER)\.?:?\s*)?([A-Z][0-9]{7})\b(?![A-Z])/);
+  if (serial && serial[1] !== docNumber?.slice(0, 8)) extra.push({ label: 'Card serial number', value: serial[1] });
+  return {
+    kind: pass ? `Singapore ${pass}` : 'Singapore NRIC',
+    docType: 'identity',
+    title: pass ? `Singapore ${pass}` : 'Singapore identity card (NRIC)',
+    issuer: pass ? 'Ministry of Manpower, Singapore' : 'Immigration & Checkpoints Authority, Singapore',
+    docNumber,
+    expiresOn: labelledDate(upper, /DATE OF EXPIRY|EXPIRY|VALID\s*(TO|UNTIL|TILL)/) ?? undefined,
+    tags: pass ? ['Singapore', 'work pass', 'visa', 'ID'] : ['Singapore', 'NRIC', 'ID'],
+    extra,
+  };
+}
+
+/** Singapore NRIC/FIN check letter (S/T and F/G series; M series is accepted when well formed). */
+export function nricValid(id: string): boolean {
+  const m = id.match(/^([STFGM])([0-9]{7})([A-Z])$/);
+  if (!m) return false;
+  const [, prefix, digits, check] = m;
+  let sum = digits.split('').reduce((s, d, i) => s + Number(d) * [2, 7, 6, 5, 4, 3, 2][i], 0);
+  if (prefix === 'T' || prefix === 'G') sum += 4;
+  if (prefix === 'M') return true;
+  const table = prefix === 'S' || prefix === 'T' ? 'JZIHGFEDCBA' : 'XWUTRQPNMLK';
+  return table[sum % 11] === check;
+}
+
+/** Text after a label at the start of a line, or the whole next line when the label stands alone. */
+export function labelText(lines: string[], upper: string[], label: RegExp): string | null {
+  for (let i = 0; i < upper.length; i++) {
+    const m = upper[i].match(label);
+    if (!m) continue;
+    const after = lines[i].slice((m.index ?? 0) + m[0].length).replace(/^[\s.:/-]+/, '').trim();
+    const value = after || (lines[i + 1] ?? '').trim();
+    if (value && value.length <= 80 && /[A-Za-z]/.test(value)) return tidy(value);
+  }
+  return null;
 }
 
 // ---------- Helpers ----------

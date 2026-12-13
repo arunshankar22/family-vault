@@ -1,7 +1,7 @@
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, T } from '../components/ui';
 import { linked } from '../features/selectors';
@@ -9,6 +9,7 @@ import { CATEGORIES, categoryById, type AccessContent, type Attachment, type Cat
 import { newId } from '../lib/ids';
 import { canReadText, canScan, readText, scanPages } from '../lib/scan';
 import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
+import { setHandoff, type HandoffFile } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
 import { useTheme } from '../theme/theme';
@@ -40,7 +41,16 @@ export default function Edit() {
   const [readLines, setReadLines] = useState<string[]>([]);
   const [suggestion, setSuggestion] = useState<RecordSuggestion | null>(null);
   const [reading, setReading] = useState(false);
+  // Files added on this screen, kept in memory so an ID can move to Personal documents with its photo.
+  const added = useRef<HandoffFile[]>([]);
   const cat = categoryById(category);
+
+  const moveToDocuments = () => {
+    const p = suggestion?.personal;
+    if (!p) return;
+    setHandoff(added.current, readLines);
+    router.replace({ pathname: '/add-document', params: { type: p.docType, handoff: '1' } });
+  };
 
   const learn = (lines: string[]) => {
     if (!lines.length) return;
@@ -78,7 +88,9 @@ export default function Edit() {
       setReading(true);
       const pages = await scanPages(3);
       for (const [i, pg] of pages.entries()) {
-        const a = await uploadPhoto(pg.bytes, 1, itemId, `Scanned page ${attachments.length + i + 1}.jpg`, pg.mime);
+        const name = `Scanned page ${attachments.length + i + 1}.jpg`;
+        added.current.push({ bytes: pg.bytes, name, mime: pg.mime });
+        const a = await uploadPhoto(pg.bytes, 1, itemId, name, pg.mime);
         setAttachments((prev) => [...prev, a]);
       }
       const lines = pages.flatMap((pg) => pg.lines);
@@ -113,6 +125,7 @@ export default function Edit() {
       if (bytes.length > MAX_PHOTO_BYTES) return setError('That photo is over 15 MB. Try again a little further away.');
       setSaving(true);
       const name = asset.fileName ?? `${cat.title} photo ${attachments.length + 1}.jpg`;
+      added.current.push({ bytes, name, mime: asset.mimeType ?? 'image/jpeg' });
       const a = await uploadPhoto(bytes, 1, itemId, name, asset.mimeType ?? 'image/jpeg');
       setAttachments((prev) => [...prev, a]);
       setSaving(false);
@@ -253,6 +266,12 @@ export default function Edit() {
           ]}
           onUse={applySuggestion}
           onDismiss={() => setSuggestion(null)}
+          notice={
+            suggestion.personal && category !== 'documents'
+              ? `This looks like a personal document, not ${cat.title.toLowerCase()}. In Personal documents it gets an expiry reminder and can stay hidden until an emergency.`
+              : undefined
+          }
+          move={suggestion.personal && !existing ? { label: 'Move to Personal documents', onPress: moveToDocuments } : undefined}
         />
       ) : null}
 

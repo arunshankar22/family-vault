@@ -63,4 +63,12 @@ describe('records read from a scan', () => {
   it('does not mistake words like "interest" for a provider, and returns nothing for plain text', () => {
     expect(suggestRecordFromText(['Points of interest', 'the rest of the day'])).toBeNull();
   });
+
+  it('spots a Singapore Employment Pass picked while adding insurance, and offers Personal documents', () => {
+    const s = suggestRecordFromText(['EMPLOYMENT PASS', 'Employment of Foreign Manpower Act', 'REPUBLIC OF SINGAPORE', 'MINISTRY OF MANPOWER', 'Employer', 'SAMPLE TECH PTE. LTD.', 'Name', 'TEST PERSON', 'FIN', 'G7654321L', 'K7654321']);
+    expect(s).toMatchObject({ category: 'documents', title: 'Singapore Employment Pass', provider: 'Ministry of Manpower, Singapore' });
+    expect(s!.personal).toMatchObject({ docType: 'identity', docNumber: 'G7654321L' });
+    expect(s!.fields[0]).toEqual({ label: 'Document number', value: 'G7654321L', secret: true });
+    expect(s!.fields.map((f) => f.label)).toEqual(['Document number', 'Employer', 'Name on card', 'Card serial number']);
+  });
 });
