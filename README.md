@@ -114,10 +114,12 @@ The API ships as one container image (`Dockerfile` at the repository root) so te
 
 The app is published with EAS Update to the `preview` channel, pointed at the hosted test server. Testers open one link in Expo Go.
 
-1. Create a free account at expo.dev, then on your Mac: `cd apps/mobile && npx eas-cli@latest login && npx eas-cli@latest init`. This adds the project id to `app.json`. Keep `runtimeVersion` as `{ "policy": "sdkVersion" }` (Expo Go needs it). Commit and push.
-2. First publish from your Mac: `EXPO_PUBLIC_API_URL=https://familyvault-test.fly.dev npx eas-cli@latest update --channel preview --environment preview --message "First tester build"`.
-3. Open in Expo Go: `exp://u.expo.dev/<project id>?channel-name=preview&runtime-version=exposdk:58.0.0`, or the QR code under the update on expo.dev (Preview button).
-4. Automatic publishing: create a token at expo.dev (Account settings, Access tokens) and save it as the `EXPO_TOKEN` GitHub secret. Every push that changes the app then publishes, and the run summary shows the Expo Go link.
+1. At expo.dev, open Account settings > Access tokens and create a token.
+2. In GitHub, open Settings > Secrets and variables > Actions and add it as `EXPO_TOKEN`.
+3. In GitHub Actions, run **Publish app for testers (EAS Update)** (or push a change to the app). On the first run it creates the Expo project `familyvault` under the token's account and publishes. The run summary shows the Expo Go link and the project id.
+4. Open the link in Expo Go while signed in to the same Expo account. Expo Go only opens EAS updates for projects you own, or that belong to an Expo organization you are a member of, so testers need an Expo account added to the project's organization.
+
+Without the `EXPO_TOKEN` secret the workflow fails with a clear error instead of skipping. Keep `runtimeVersion` as `{ "policy": "sdkVersion" }` (Expo Go needs it).
 
 ## Tests
 
