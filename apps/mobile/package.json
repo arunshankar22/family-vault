@@ -31,10 +31,12 @@
     "react-native": "0.88.2",
     "react-native-libsodium": "^1.7.0",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-screens": "~4.31.0"
+    "react-native-screens": "~4.31.0",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "pdfjs-dist": "6.5.438",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -42,7 +44,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:pdf-viewer": "node scripts/build-pdf-viewer.mjs"
   },
   "private": true
 }

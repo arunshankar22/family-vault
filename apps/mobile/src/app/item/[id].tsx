@@ -1,15 +1,17 @@
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as Print from 'expo-print';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { SmallButton } from '../../components/brand';
-import { Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
+import { Button, Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
 import { linked } from '../../features/selectors';
 import { maskValue, timeAgo } from '../../lib/format';
 import { expiryText } from '../../lib/documents';
 import { pdfHtml } from '../../lib/record-export';
+import { previewKind } from '../../lib/file-viewer';
+import { shareDecrypted } from '../../lib/share-file';
 import { categoryById, LAYER_LABELS, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
 import { useSession } from '../../lib/session';
 import { useTheme } from '../../theme/theme';
@@ -64,15 +66,14 @@ export default function ItemScreen() {
   const share = async (a: Attachment) => {
     setError(null);
     try {
-      const bytes = await readFile(entry, a, vaultId);
-      const file = new File(Paths.cache, `${a.fileId}-${a.name}`);
-      await file.write(bytes);
-      await Sharing.shareAsync(file.uri, { mimeType: a.mime, dialogTitle: `Share ${a.name}` });
-      file.delete(); // the decrypted copy never lingers on the phone
+      await shareDecrypted(a, await readFile(entry, a, vaultId));
     } catch (e) {
       setError((e as Error).message);
     }
   };
+  const view = (a?: Attachment) =>
+    router.push({ pathname: '/view-file', params: { id: entry.id, ...(vaultId ? { vault: vaultId } : {}), ...(a ? { file: a.fileId } : {}) } });
+  const files = r.attachments ?? [];
 
   return (
     <Screen>
@@ -111,6 +112,14 @@ export default function ItemScreen() {
           {isKeeper && sharedNames.length ? <Pill label={`Shared with ${sharedNames.join(', ')}`} icon="lock" tone="success" /> : null}
         </View>
       </View>
+
+      {files.length ? (
+        <Button
+          label={files.length === 1 ? (previewKind(files[0].mime, files[0].name) === 'image' ? 'View photo' : 'View document') : `View ${files.length} files`}
+          icon="visibility"
+          onPress={() => view()}
+        />
+      ) : null}
 
       {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Keeper')} text={r.noteToFamily} /> : null}
 
@@ -192,9 +201,13 @@ export default function ItemScreen() {
                 key={a.fileId}
                 icon="description"
                 title={a.name}
-                subtitle={`${a.mime.split('/')[1]?.toUpperCase()} · ${Math.ceil(a.sizeBytes / 1024)} KB · share with an insurer or lawyer`}
-                onPress={() => share(a)}
-                right={<Icon name="ios-share" />}
+                subtitle={`${a.mime.split('/')[1]?.toUpperCase()} · ${Math.ceil(a.sizeBytes / 1024)} KB · tap to view`}
+                onPress={() => view(a)}
+                right={
+                  <Pressable onPress={() => share(a)} accessibilityRole="button" accessibilityLabel={`Share ${a.name}`} hitSlop={10} style={{ padding: space.xs }}>
+                    <Icon name="ios-share" color={colors.brandPrimary} />
+                  </Pressable>
+                }
               />
             ))}
           </ListGroup>
