@@ -5,7 +5,19 @@ name: Build Android app for testers (EAS Build)
 # the same "preview" update channel as Expo Go, so code changes still arrive without a new build;
 # rebuild only when native parts change (new native packages, app.json plugins, Firebase file).
 on:
+  # Also rebuilds by itself when native parts change (packages, app config, Firebase file).
+  push:
+    branches: [main, prototype-v1]
+    paths:
+      - 'apps/mobile/package.json'
+      - 'apps/mobile/app.json'
+      - 'apps/mobile/app.config.js'
+      - 'apps/mobile/eas.json'
+      - 'apps/mobile/google-services.json'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
+
+concurrency: android-build
 
 jobs:
   build:
