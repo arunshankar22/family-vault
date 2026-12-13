@@ -89,6 +89,7 @@ function DocRow({ doc, vaultId, canShare }: { doc: Entry<RecordContent>; vaultId
   const r = doc.content;
   const expiry = expiryText(r.expiresOn);
   const files = filesSummary(r.attachments);
+  const hasFiles = !!r.attachments?.length;
   const bits = [expiry?.text, r.provider, files, doc.layer >= 2 ? `Layer ${doc.layer} protected` : null].filter(Boolean);
   return (
     <ListRow
@@ -98,16 +99,31 @@ function DocRow({ doc, vaultId, canShare }: { doc: Entry<RecordContent>; vaultId
       subtitle={bits.join(' · ') || undefined}
       onPress={() => router.push({ pathname: '/item/[id]', params: { id: doc.id, ...(vaultId ? { vault: vaultId } : {}) } })}
       right={
-        canShare ? (
-          <Pressable
-            onPress={() => router.push({ pathname: '/share/[id]', params: { id: doc.id } })}
-            accessibilityRole="button"
-            accessibilityLabel={`Share ${r.title}`}
-            hitSlop={10}
-            style={{ padding: space.xs }}
-          >
-            <Icon name="share" size={20} color={colors.brandPrimary} />
-          </Pressable>
+        hasFiles || canShare ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            {hasFiles ? (
+              <Pressable
+                onPress={() => router.push({ pathname: '/view-file', params: { id: doc.id, ...(vaultId ? { vault: vaultId } : {}) } })}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${r.title}`}
+                hitSlop={8}
+                style={{ padding: space.xs }}
+              >
+                <Icon name="visibility" size={20} color={colors.brandPrimary} />
+              </Pressable>
+            ) : null}
+            {canShare ? (
+              <Pressable
+                onPress={() => router.push({ pathname: '/share/[id]', params: { id: doc.id } })}
+                accessibilityRole="button"
+                accessibilityLabel={`Share ${r.title}`}
+                hitSlop={8}
+                style={{ padding: space.xs }}
+              >
+                <Icon name="share" size={20} color={colors.brandPrimary} />
+              </Pressable>
+            ) : null}
+          </View>
         ) : undefined
       }
     />

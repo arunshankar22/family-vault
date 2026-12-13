@@ -5,12 +5,11 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { SmallButton } from '../../components/brand';
-import { Button, Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
+import { Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
 import { linked } from '../../features/selectors';
 import { maskValue, timeAgo } from '../../lib/format';
 import { expiryText } from '../../lib/documents';
 import { pdfHtml } from '../../lib/record-export';
-import { previewKind } from '../../lib/file-viewer';
 import { shareDecrypted } from '../../lib/share-file';
 import { categoryById, LAYER_LABELS, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
 import { useSession } from '../../lib/session';
@@ -71,9 +70,8 @@ export default function ItemScreen() {
       setError((e as Error).message);
     }
   };
-  const view = (a?: Attachment) =>
-    router.push({ pathname: '/view-file', params: { id: entry.id, ...(vaultId ? { vault: vaultId } : {}), ...(a ? { file: a.fileId } : {}) } });
-  const files = r.attachments ?? [];
+  const view = (a: Attachment) =>
+    router.push({ pathname: '/view-file', params: { id: entry.id, ...(vaultId ? { vault: vaultId } : {}), file: a.fileId } });
 
   return (
     <Screen>
@@ -112,14 +110,6 @@ export default function ItemScreen() {
           {isKeeper && sharedNames.length ? <Pill label={`Shared with ${sharedNames.join(', ')}`} icon="lock" tone="success" /> : null}
         </View>
       </View>
-
-      {files.length ? (
-        <Button
-          label={files.length === 1 ? (previewKind(files[0].mime, files[0].name) === 'image' ? 'View photo' : 'View document') : `View ${files.length} files`}
-          icon="visibility"
-          onPress={() => view()}
-        />
-      ) : null}
 
       {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Keeper')} text={r.noteToFamily} /> : null}
 
@@ -204,9 +194,14 @@ export default function ItemScreen() {
                 subtitle={`${a.mime.split('/')[1]?.toUpperCase()} · ${Math.ceil(a.sizeBytes / 1024)} KB · tap to view`}
                 onPress={() => view(a)}
                 right={
-                  <Pressable onPress={() => share(a)} accessibilityRole="button" accessibilityLabel={`Share ${a.name}`} hitSlop={10} style={{ padding: space.xs }}>
-                    <Icon name="ios-share" color={colors.brandPrimary} />
-                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    <Pressable onPress={() => view(a)} accessibilityRole="button" accessibilityLabel={`View ${a.name}`} hitSlop={8} style={{ padding: space.xs }}>
+                      <Icon name="visibility" color={colors.brandPrimary} />
+                    </Pressable>
+                    <Pressable onPress={() => share(a)} accessibilityRole="button" accessibilityLabel={`Share ${a.name}`} hitSlop={8} style={{ padding: space.xs }}>
+                      <Icon name="ios-share" color={colors.brandPrimary} />
+                    </Pressable>
+                  </View>
                 }
               />
             ))}
