@@ -139,6 +139,8 @@ interface SessionValue {
   checkInNow(): Promise<void>;
   saveCheckIn(settings: CheckInSettings): Promise<void>;
   setNomineeWait(nomineeId: string, waitHours: number | null): Promise<void>;
+  /** Registers this phone for alerts and sends a test one; says what happened in plain words. */
+  testNotifications(): Promise<{ ok: boolean; text: string }>;
 
   shareEntries(entryIds: string[], recipientUserIds: string[]): Promise<void>;
   createLink(input: { entryIds: string[]; label: string; days: number; message?: string }): Promise<string>;
@@ -380,6 +382,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** Registers this phone for alerts. Returns why not, in plain words, when it can't. */
+  const registerPush = useCallback(async (): Promise<string | null> => {
+    const setup = await pushToken();
+    if (!setup.token) return setup.problem;
+    try {
+      await api.setPushToken(setup.token, true);
+      pushRef.current = setup.token;
+      return null;
+    } catch (e) {
+      return `Could not tell the server about this phone: ${(e as Error).message}`;
+    }
+  }, [api]);
+
+  const testNotifications = useCallback(async (): Promise<{ ok: boolean; text: string }> => {
+    const problem = await registerPush();
+    if (problem) return { ok: false, text: problem };
+    const r = await api.testPush();
+    if (!r.phones) return { ok: false, text: 'The server has no phone registered for you.' };
+    const errors = r.results.filter((x) => x.status === 'error');
+    if (!errors.length) return { ok: true, text: 'Sent. A test alert should appear in a few seconds. If it does not, check the phone settings below.' };
+    const codes = errors.map((x) => x.error).join(', ');
+    const hint = codes.includes('InvalidCredentials')
+      ? 'Google refused it: the Firebase push key is missing or wrong in Expo (eas credentials > Android > FCM V1).'
+      : codes.includes('DeviceNotRegistered')
+        ? 'This phone token is out of date. Close and reopen the app, then try again.'
+        : (errors[0].message ?? '');
+    return { ok: false, text: `Not delivered (${codes}). ${hint}` };
+  }, [api, registerPush]);
+
   const becomeReady = useCallback(
     async (secrets: AccountSecrets, bundle: AccountKeyBundle) => {
       keys.current = { ...secrets, bundle };
@@ -391,11 +422,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setCheckIn(c);
       void scheduleCheckInReminders(c);
       // Let the server alert this phone (for example when a family member misses their check-ins).
-      void pushToken().then((t) => (t ? safeAsync(async () => { await api.setPushToken(t, true); pushRef.current = t; }) : null));
+      void registerPush();
       await loadAll(m);
       setStatus('ready');
     },
-    [api, loadAll],
+    [api, loadAll, registerPush],
   );
 
   // ---------- account ----------
@@ -910,6 +941,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     checkInNow,
     saveCheckIn,
     setNomineeWait,
+    testNotifications,
     acceptInvite,
     requestEmergency,
     proofUploadAvailable,

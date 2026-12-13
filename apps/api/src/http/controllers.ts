@@ -56,6 +56,13 @@ export class AccountController {
   ) {
     return this.svc.setPushToken(user.id, body.token, body.active);
   }
+
+  @Post('me/push-test')
+  @HttpCode(200)
+  @RequireScopes('vault.read')
+  testPush(@CurrentUser() user: AuthUser) {
+    return this.svc.testPush(user.id);
+  }
 }
 
 @Controller('v1/vaults')

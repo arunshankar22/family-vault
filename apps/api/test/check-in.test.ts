@@ -45,8 +45,11 @@ const pushed: PushMessage[] = [];
 const GONE = 'ExponentPushToken[gone-phone-000000]';
 const fakeSend = async (msgs: PushMessage[]) => {
   pushed.push(...msgs);
-  return msgs.map((m) => (m.to === GONE ? { status: 'error' as const, details: { error: 'DeviceNotRegistered' } } : { status: 'ok' as const }));
+  return msgs.map((m) => (m.to === GONE ? { status: 'error' as const, details: { error: 'DeviceNotRegistered' } } : { status: 'ok' as const, id: `id-${m.to}` }));
 };
+// Google refuses phones whose token contains "nofcm" (as when the Firebase key is missing in Expo).
+const fakeReceipts = async (ids: string[]) =>
+  Object.fromEntries(ids.map((id) => [id, id.includes('nofcm') ? { status: 'error' as const, message: 'no FCM key', details: { error: 'InvalidCredentials' } } : { status: 'ok' as const }]));
 
 const token = async (subject: string, admin = false) =>
   (await request(app.getHttpServer()).post('/dev/token').send({ subject: `${subject}-${RUN}`, admin }).expect(200)).body.accessToken as string;
@@ -69,7 +72,7 @@ beforeAll(async () => {
         config,
         store,
         blobs: store instanceof PostgresStore ? new PostgresBlobStorage(store.poolForAdapters!) : new MemoryBlobStorage(),
-        notifier: new PushNotifier(notifier, store, fakeSend),
+        notifier: new PushNotifier(notifier, store, fakeSend, fakeReceipts, 0),
         clock: () => now,
       }),
     ],
@@ -133,6 +136,18 @@ describe(`inactivity check-in (${DB_URL ? 'postgres' : 'memory'})`, () => {
     // Someone else cannot remove Priya's token.
     await api(ravT).put('/v1/me/push-token').send({ token: tok('priya'), active: false }).expect(204);
     expect(await store.listPushTokens((await api(priyaT).get('/v1/me').expect(200)).body.userId)).toContain(tok('priya'));
+  });
+
+  it('a test alert reports what Apple or Google said for each phone', async () => {
+    const lone = await token('ci-lone');
+    expect((await api(lone).post('/v1/me/push-test').expect(200)).body).toEqual({ phones: 0, results: [] });
+    await api(lone).put('/v1/me/push-token').send({ token: `ExponentPushToken[nofcm-${RUN}-0000]`, active: true }).expect(204);
+    await api(lone).put('/v1/me/push-token').send({ token: `ExponentPushToken[fine-${RUN}-00000]`, active: true }).expect(204);
+    const r = (await api(lone).post('/v1/me/push-test').expect(200)).body;
+    expect(r.phones).toBe(2);
+    expect(r.results).toEqual(
+      expect.arrayContaining([{ status: 'error', error: 'InvalidCredentials', message: 'no FCM key' }, { status: 'delivered-to-provider' }]),
+    );
   });
 
   it('is off until the Keeper turns it on, and only the Keeper can see or change it', async () => {

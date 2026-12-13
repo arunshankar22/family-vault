@@ -418,6 +418,10 @@ export class VaultService {
     else if ((await this.store.listPushTokens(userId)).includes(token)) await this.store.deletePushToken(token);
   }
 
+  testPush(userId: string) {
+    return this.notifier.testPush(userId);
+  }
+
   // ---------- inactivity check-in ----------
 
   async getCheckIn(userId: string, vaultId: string): Promise<CheckIn> {

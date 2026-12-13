@@ -90,6 +90,35 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /v1/me/push-test:
+    post:
+      tags: [account]
+      operationId: testPush
+      summary: |
+        Sends a test notification to this account's registered phones and reports what Expo and
+        Apple or Google said, so a tester can see why alerts do not arrive.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: What happened for each registered phone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phones, results]
+                properties:
+                  phones: { type: integer, description: Phones registered for this account. }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [status]
+                      properties:
+                        status: { type: string, enum: [delivered-to-provider, accepted, error] }
+                        error: { type: string, description: Expo's error code, for example DeviceNotRegistered or InvalidCredentials. }
+                        message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /v1/vaults:
     post:
       tags: [vaults]

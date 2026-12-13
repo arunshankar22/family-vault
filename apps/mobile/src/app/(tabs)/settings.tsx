@@ -6,7 +6,7 @@ import { useSession } from '../../lib/session';
 import { useSampleFamily } from '../../features/sample-family';
 
 export default function Settings() {
-  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId } = useSession();
+  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId, testNotifications } = useSession();
   const loadSample = useSampleFamily();
 
   return (
@@ -23,6 +23,23 @@ export default function Settings() {
           onPress={biometricsEnabled ? undefined : () => enableBiometrics().then((ok) => !ok && Alert.alert('Not available', 'Set up Face ID or a fingerprint on this phone first.'))}
         />
         <ListRow icon="lock-outline" title="Lock now" onPress={lock} />
+        <ListRow
+          icon="notifications-active"
+          title="Test notifications"
+          subtitle="Check that family alerts reach this phone"
+          onPress={() =>
+            void testNotifications().then(
+              (r) =>
+                Alert.alert(
+                  r.ok ? 'Test alert sent' : 'Alerts are not working yet',
+                  r.ok
+                    ? `${r.text}\n\nAndroid: Settings > Apps > FamilyVault > Notifications on, and Battery > Unrestricted.`
+                    : r.text,
+                ),
+              (e: Error) => Alert.alert('Could not test', e.message),
+            )
+          }
+        />
       </ListGroup>
 
       <ListGroup>

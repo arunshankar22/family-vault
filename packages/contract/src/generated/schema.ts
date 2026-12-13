@@ -59,6 +59,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/push-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sends a test notification to this account's registered phones and reports what Expo and
+         *     Apple or Google said, so a tester can see why alerts do not arrive.
+         */
+        post: operations["testPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/vaults": {
         parameters: {
             query?: never;
@@ -1114,6 +1134,37 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    testPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What happened for each registered phone */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Phones registered for this account. */
+                        phones: number;
+                        results: {
+                            /** @enum {string} */
+                            status: "delivered-to-provider" | "accepted" | "error";
+                            /** @description Expo's error code */
+                            error?: string;
+                            message?: string;
+                        }[];
+                    };
+                };
+            };
             401: components["responses"]["Unauthorized"];
         };
     };

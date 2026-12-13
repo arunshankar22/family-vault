@@ -10,6 +10,13 @@ export interface Notifier {
   checkInMissed(event: { vaultId: string; ownerId: string; alertAt: Date }): Promise<void>;
   /** The grace period passed: tell a nominee that an emergency request was started for them. */
   inactivityAlert(event: { vaultId: string; nomineeUserId: string; requestId: string }): Promise<void>;
+  /** Sends a test alert to this person's phones and reports what the push service said. */
+  testPush(userId: string): Promise<PushTestResult>;
+}
+
+export interface PushTestResult {
+  phones: number;
+  results: Array<{ status: 'delivered-to-provider' | 'accepted' | 'error'; error?: string; message?: string }>;
 }
 
 export const NOTIFIER = Symbol('Notifier');
@@ -31,5 +38,8 @@ export class LogNotifier implements Notifier {
   async inactivityAlert(e: { vaultId: string; nomineeUserId: string; requestId: string }) {
     this.sent.push({ type: 'inactivityAlert', ...e });
     console.log(`[notify] nominee ${e.nomineeUserId}: the Keeper of vault ${e.vaultId} has not checked in; request ${e.requestId} started`);
+  }
+  async testPush(): Promise<PushTestResult> {
+    return { phones: 0, results: [{ status: 'error', error: 'PushOff', message: 'This server only logs alerts (PUSH=off).' }] };
   }
 }
