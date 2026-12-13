@@ -121,7 +121,22 @@ The app is published with EAS Update to the `preview` channel, pointed at the ho
 
 Without the `EXPO_TOKEN` secret the workflow fails with a clear error instead of skipping. Keep `runtimeVersion` as `{ "policy": "sdkVersion" }` (Expo Go needs it).
 
-## Inactivity check-in
+## Android app (push notifications)
+
+Expo Go on Android cannot receive push notifications, so Android testers install our own app (APK).
+It gets code changes from the same `preview` update channel as Expo Go, so a new build is only needed
+when native parts change.
+
+One-time setup (Expo account owner):
+1. Firebase console > Add project (Analytics off) > Add app > Android, package `com.familyvault.prototype`.
+   Download `google-services.json` and put it in `apps/mobile/` (it identifies the app; it is not a secret).
+2. Firebase > Project settings > Service accounts > Generate new private key. This file IS secret.
+3. On your computer, in `apps/mobile`: `npx eas-cli@latest credentials` > Android > preview >
+   Keystore: set up a new one; then Google Service Account > "Manage your Google Service Account Key for
+   Push Notifications (FCM V1)" > upload the private key file from step 2. Then delete that file.
+4. GitHub > Actions > "Build Android app for testers" > Run workflow. Download the APK from expo.dev
+   (Projects > familyvault > Builds) on the Android phone and install it.
+
 
 The Keeper can turn on a regular check-in (Family > Inactivity check-in). Opening the app counts as checking in.
 

@@ -1,0 +1,39 @@
+name: Build Android app for testers (EAS Build)
+
+# Builds an installable Android app (APK) on Expo's servers. Run it from the Actions tab
+# ("Run workflow") after the one-time setup in README > "Android app". The APK listens to
+# the same "preview" update channel as Expo Go, so code changes still arrive without a new build;
+# rebuild only when native parts change (new native packages, app.json plugins, Firebase file).
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Check setup
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::Add the EXPO_TOKEN repository secret first."; exit 1; fi
+      - uses: actions/checkout@v4
+      - name: Check Firebase file
+        run: |
+          if [ ! -f apps/mobile/google-services.json ]; then
+            echo "::warning title=No Firebase file::apps/mobile/google-services.json is missing, so push notifications will not work on Android. See README > Android app."
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Start the build
+        working-directory: apps/mobile
+        run: |
+          eas build --platform android --profile preview --non-interactive --no-wait --json > build.json
+          echo "### Android build started" >> "$GITHUB_STEP_SUMMARY"
+          echo "Follow it and download the APK at https://expo.dev (Projects > familyvault > Builds). It usually takes 10 to 20 minutes." >> "$GITHUB_STEP_SUMMARY"
