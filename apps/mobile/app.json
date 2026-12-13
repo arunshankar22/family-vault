@@ -44,7 +44,13 @@
           "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -30,6 +30,8 @@ jobs:
         run: npm run typecheck
       - name: Crypto tests
         run: npm test -w @familyvault/crypto
+      - name: Mobile tests (scan reading)
+        run: npm test -w @familyvault/mobile
       - name: API tests (in-memory store)
         run: npm test -w @familyvault/api
       - name: API tests (PostgreSQL)

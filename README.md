@@ -148,6 +148,24 @@ Phones register an Expo push token after unlocking (`PUT /v1/me/push-token`), so
 
 The server looks for missed check-ins every `CHECKIN_SWEEP_SECONDS` (60). `CHECKIN_MIN_HOURS` is the shortest interval, grace or waiting period allowed: 24 by default, `0.05` (3 minutes) on the test server so it can be tried quickly.
 
+## Scan a document (fills in its details)
+
+Add document > **Scan and fill in details** opens the phone's document scanner (VisionKit on iPhone,
+Google's ML Kit document scanner on Android), crops the pages, and reads the text **on the phone**
+(Apple Vision / ML Kit text recognition). `src/lib/scan-parse.ts` turns that text into suggested
+category, name, issuer, number and expiry for passports (machine-readable lines, with check digits),
+Australian driver licences and Medicare cards, PAN and Aadhaar cards, birth certificates, degrees,
+marksheets and payslips. The user sees the suggestions and taps "Fill in these details"; nothing is
+saved until they tap Save. The text is never uploaded, logged or stored. Photos taken with "Use camera"
+and images chosen from files are read the same way.
+
+Both are native modules, so this works only in the installed FamilyVault app, not in Expo Go
+(the button explains that instead). Android: the APK workflow rebuilds by itself when native packages
+change. iPhone needs its own build: `npx eas-cli@latest build -p ios --profile preview` (needs a paid
+Apple Developer account and the phone registered with `eas device:create`), or `--profile preview-simulator`
+for the iOS Simulator on a Mac (no camera there, but "Choose PDF" with an image is read the same way).
+Parser tests: `npm test -w @familyvault/mobile`.
+
 ## File storage
 
 Photos and PDFs are encrypted on the phone. The server only ever stores ciphertext, and it keeps track of which files exist and who may open them.
