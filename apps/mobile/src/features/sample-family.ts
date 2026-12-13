@@ -95,16 +95,17 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
 function sampleDocs(): Array<{ doc: Omit<RecordContent, 'kind' | 'category' | 'fields'>; layer: Layer }> {
   const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   return [
-    { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },
-    { layer: 2, doc: { docType: 'identity', title: 'NSW Driver Licence', expiresOn: inDays(45), noteToFamily: 'Front and back photos.' } },
-    { layer: 2, doc: { docType: 'identity', title: 'Medicare, PAN & Aadhaar', noteToFamily: 'Australian and Indian ID cards.' } },
-    { layer: 1, doc: { docType: 'education', title: '10th & 12th Marksheets', provider: 'CBSE Board' } },
-    { layer: 1, doc: { docType: 'education', title: 'Graduation Degree & Transcripts', provider: 'B.E. Computer Science' } },
-    { layer: 1, doc: { docType: 'education', title: 'Course Certifications', provider: 'AWS Architect, CISSP' } },
-    { layer: 1, doc: { docType: 'work', title: 'Current Resume (CV)' } },
-    { layer: 1, doc: { docType: 'work', title: 'Experience & Relieving Letters', provider: '3 employers, 2012 to 2026' } },
-    { layer: 2, doc: { docType: 'work', title: 'TFN & Employment Contracts' } },
-    { layer: 1, doc: { docType: 'other', title: 'Will (digital copy)', noteToFamily: 'The original is held by Sarah Chen, lawyer.' } },
+    // Synthetic numbers only; never real ones.
+    { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', provider: 'Australian Passport Office', docNumber: 'PA0000001', tags: ['travel', 'ID', 'overseas'], expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'NSW Driver Licence', provider: 'Service NSW', docNumber: '00000001', tags: ['ID', 'car', 'photo ID'], expiresOn: inDays(45), noteToFamily: 'Front and back photos.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'Medicare, PAN & Aadhaar', provider: 'Services Australia, Income Tax Dept (India), UIDAI', tags: ['health', 'tax', 'India', 'ID'], noteToFamily: 'Australian and Indian ID cards.' } },
+    { layer: 1, doc: { docType: 'education', title: '10th & 12th Marksheets', provider: 'CBSE Board', docNumber: 'ROLL-0000001', tags: ['school', '10th', '12th', 'marks'] } },
+    { layer: 1, doc: { docType: 'education', title: 'Graduation Degree & Transcripts', provider: 'Anna University', tags: ['degree', 'B.E.', 'computer science', 'university'] } },
+    { layer: 1, doc: { docType: 'education', title: 'Course Certifications', provider: 'AWS, ISC2', tags: ['AWS Architect', 'CISSP', 'certificate'] } },
+    { layer: 1, doc: { docType: 'work', title: 'Current Resume (CV)', tags: ['resume', 'CV', 'jobs'] } },
+    { layer: 1, doc: { docType: 'work', title: 'Experience & Relieving Letters', provider: '3 employers, 2012 to 2026', tags: ['reference', 'employment', 'letters'] } },
+    { layer: 2, doc: { docType: 'work', title: 'TFN & Employment Contracts', provider: 'Australian Taxation Office', tags: ['tax', 'TFN', 'contract'] } },
+    { layer: 1, doc: { docType: 'other', title: 'Will (digital copy)', provider: 'Sarah Chen, lawyer', tags: ['will', 'legal', 'estate'], noteToFamily: 'The original is held by Sarah Chen, lawyer.' } },
   ];
 }
 

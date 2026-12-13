@@ -10,6 +10,7 @@ import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 import { categoryStats, summaryOf } from './selectors';
 import { SharedWithYou } from './shared-with-you';
+import { SearchLink } from './search-link';
 import { VaultSwitch } from './vault-switch';
 
 /** Pricing idea from the requirements: the base plan covers the Keeper plus 2 nominees. */
@@ -41,6 +42,8 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
           </View>
         }
       />
+
+      <SearchLink />
 
       {waiting.map((r) => (
         <Card key={r.id} style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>

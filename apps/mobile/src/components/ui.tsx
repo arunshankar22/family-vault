@@ -512,3 +512,54 @@ export function Segmented<V extends string>({
     </View>
   );
 }
+
+/** Search box. Searching happens on this phone over unlocked records; nothing typed here leaves the phone. */
+export function SearchBar({
+  value,
+  onChangeText,
+  placeholder = 'Search',
+  autoFocus,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.sm,
+        minHeight: 48,
+        paddingHorizontal: space.md,
+        borderRadius: radius.button,
+        borderWidth: 1,
+        borderColor: colors.hairline,
+        backgroundColor: colors.surface,
+      }}
+    >
+      <Icon name="search" size={20} color={colors.inkSecondary} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.inkSecondary}
+        autoFocus={autoFocus}
+        autoCorrect={false}
+        autoCapitalize="none"
+        returnKeyType="search"
+        clearButtonMode="never"
+        accessibilityLabel={placeholder}
+        maxFontSizeMultiplier={2}
+        style={[type.body, { flex: 1, color: colors.inkPrimary, paddingVertical: space.sm }]}
+      />
+      {value ? (
+        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8}>
+          <Icon name="close" size={20} color={colors.inkSecondary} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

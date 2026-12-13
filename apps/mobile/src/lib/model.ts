@@ -84,7 +84,12 @@ export interface RecordContent {
   /** Personal documents only: expiry date (YYYY-MM-DD), for a reminder before it lapses. */
   expiresOn?: string;
   title: string;
+  /** Who it is with. For personal documents: who issued it (e.g. "Australian Passport Office"). */
   provider?: string;
+  /** Personal documents only: passport, licence or certificate number. Masked until tapped. */
+  docNumber?: string;
+  /** Free words to find it by (e.g. "travel", "visa", "school"). Searched on this phone only. */
+  tags?: string[];
   summary?: string;
   noteToFamily?: string;
   fields: Field[];

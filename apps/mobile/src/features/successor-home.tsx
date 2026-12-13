@@ -10,6 +10,7 @@ import { space } from '../theme/tokens';
 import { RequestStatus } from './request-status';
 import { categoryStats, lastUpdated, records, summaryOf } from './selectors';
 import { SharedWithYou } from './shared-with-you';
+import { SearchLink } from './search-link';
 import { VaultSwitch } from './vault-switch';
 
 /**
@@ -43,6 +44,8 @@ export function SuccessorHome({
         subtitle={`Layer ${open.join(' & ')} · Verified on device`}
         right={preview ? <SmallButton label="Keeper" onPress={() => router.back()} /> : <VaultSwitch />}
       />
+
+      {preview ? null : <SearchLink label="Search what was left for you" />}
 
       <View style={{ gap: space.md }}>
         <T variant="display" accessibilityRole="header">

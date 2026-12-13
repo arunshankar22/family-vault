@@ -2,10 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SmallButton } from '../components/brand';
-import { Button, Card, Header, Icon, ListGroup, ListRow, LockNote, Screen, Segmented, SectionTitle, T } from '../components/ui';
+import { Button, Card, Header, Icon, ListGroup, ListRow, LockNote, Screen, SearchBar, Segmented, SectionTitle, T } from '../components/ui';
 import { records } from '../features/selectors';
 import { docIcon, docTypeOf, expiryText, filesSummary, isPersonalDoc } from '../lib/documents';
 import { DOC_TYPES, type DocType, type Entry, type RecordContent } from '../lib/model';
+import { searchRecords } from '../lib/search';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
@@ -18,9 +19,12 @@ export default function Documents() {
   const { vault, myVaultId, poolFor } = useSession();
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>('all');
+  const [query, setQuery] = useState('');
   const vaultId = vaultParam ?? vault?.id;
   const isOwner = !!vaultId && vaultId === myVaultId;
   const docs = records(poolFor(vaultId)).filter(isPersonalDoc);
+  const searching = query.trim().length > 0;
+  const found = searching ? searchRecords(docs, query) : [];
   const sections = DOC_TYPES.filter((t) => tab === 'all' || t.id === tab)
     .map((t) => ({ type: t, items: docs.filter((d) => docTypeOf(d.content) === t.id).sort(byTitle) }))
     .filter((s) => s.items.length || (tab !== 'all' && s.type.id === tab) || (tab === 'all' && s.type.id !== 'other'));
@@ -42,30 +46,53 @@ export default function Documents() {
         </T>
       </View>
 
-      <Segmented<Tab>
-        options={[{ value: 'all', label: 'All' }, ...DOC_TYPES.filter((t) => t.id !== 'other').map((t) => ({ value: t.id as Tab, label: t.tab }))]}
-        value={tab}
-        onChange={setTab}
-      />
+      {docs.length ? <SearchBar value={query} onChangeText={setQuery} placeholder="Search name, number, issuer or tag" /> : null}
 
-      {sections.map(({ type, items }) => (
-        <View key={type.id} style={{ gap: 10 }}>
-          <SectionTitle title={type.section} trailing={`${items.length} doc${items.length === 1 ? '' : 's'}`} />
-          {items.length ? (
+      {searching ? (
+        <View style={{ gap: 10 }}>
+          <SectionTitle title="Results" trailing={`${found.length} found`} />
+          {found.length ? (
             <ListGroup>
-              {items.map((d) => (
+              {found.map((d) => (
                 <DocRow key={d.id} doc={d} vaultId={vaultId} canShare={isOwner} />
               ))}
             </ListGroup>
           ) : (
             <Card muted>
               <T variant="body" muted>
-                {isOwner ? `Nothing yet. For example: ${type.example}.` : 'Nothing here yet.'}
+                Nothing matches "{query.trim()}". Try part of the name, the issuer, a tag or the year it expires.
               </T>
             </Card>
           )}
         </View>
-      ))}
+      ) : (
+        <>
+        <Segmented<Tab>
+          options={[{ value: 'all', label: 'All' }, ...DOC_TYPES.filter((t) => t.id !== 'other').map((t) => ({ value: t.id as Tab, label: t.tab }))]}
+          value={tab}
+          onChange={setTab}
+        />
+
+        {sections.map(({ type, items }) => (
+          <View key={type.id} style={{ gap: 10 }}>
+            <SectionTitle title={type.section} trailing={`${items.length} doc${items.length === 1 ? '' : 's'}`} />
+            {items.length ? (
+              <ListGroup>
+                {items.map((d) => (
+                  <DocRow key={d.id} doc={d} vaultId={vaultId} canShare={isOwner} />
+                ))}
+              </ListGroup>
+            ) : (
+              <Card muted>
+                <T variant="body" muted>
+                  {isOwner ? `Nothing yet. For example: ${type.example}.` : 'Nothing here yet.'}
+                </T>
+              </Card>
+            )}
+          </View>
+        ))}
+        </>
+      )}
 
       {isOwner ? (
         <>
@@ -90,7 +117,7 @@ function DocRow({ doc, vaultId, canShare }: { doc: Entry<RecordContent>; vaultId
   const expiry = expiryText(r.expiresOn);
   const files = filesSummary(r.attachments);
   const hasFiles = !!r.attachments?.length;
-  const bits = [expiry?.text, r.provider, files, doc.layer >= 2 ? `Layer ${doc.layer} protected` : null].filter(Boolean);
+  const bits = [expiry?.text, r.provider, files, doc.layer >= 2 ? `Layer ${doc.layer} protected` : null, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
   return (
     <ListRow
       icon={docIcon(r)}

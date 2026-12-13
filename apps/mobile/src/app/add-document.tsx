@@ -9,6 +9,7 @@ import { Banner, Button, Card, Choice, ErrorText, Field, Header, Icon, ListGroup
 import { formatDate } from '../lib/documents';
 import { DOC_TYPES, type Attachment, type DocType, type Entry, type RecordContent } from '../lib/model';
 import { newId } from '../lib/ids';
+import { parseTags } from '../lib/search';
 import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
@@ -26,6 +27,19 @@ interface Pending {
 }
 
 /** Add or edit a personal document: category, photo or PDF, optional expiry reminder, note to family. */
+const ISSUER_EXAMPLES: Record<DocType, string> = {
+  identity: 'e.g. Australian Passport Office',
+  education: 'e.g. CBSE or University of Sydney',
+  work: 'e.g. Infosys',
+  other: 'e.g. NSW Trustee & Guardian',
+};
+const TAG_EXAMPLES: Record<DocType, string> = {
+  identity: 'e.g. travel, visa, ID',
+  education: 'e.g. school, 10th, marks',
+  work: 'e.g. resume, payslip, reference',
+  other: 'e.g. will, legal',
+};
+
 export default function AddDocument() {
   const params = useLocalSearchParams<{ id?: string; type?: DocType }>();
   const { entries, myVaultId, vault, saveEntry, deleteEntry, uploadPhoto, readFile } = useSession();
@@ -35,6 +49,9 @@ export default function AddDocument() {
 
   const [docType, setDocType] = useState<DocType>(existing?.content.docType ?? params.type ?? 'identity');
   const [title, setTitle] = useState(existing?.content.title ?? '');
+  const [issuer, setIssuer] = useState(existing?.content.provider ?? '');
+  const [docNumber, setDocNumber] = useState(existing?.content.docNumber ?? '');
+  const [tagText, setTagText] = useState((existing?.content.tags ?? []).join(', '));
   const [expiresOn, setExpiresOn] = useState<string | undefined>(existing?.content.expiresOn);
   const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
   const [layer, setLayer] = useState<1 | 2>(existing ? (existing.layer === 1 ? 1 : 2) : 2);
@@ -114,6 +131,9 @@ export default function AddDocument() {
         category: 'documents',
         docType,
         title: title.trim(),
+        provider: issuer.trim() || undefined,
+        docNumber: docNumber.trim() || undefined,
+        tags: parseTags(tagText),
         expiresOn,
         noteToFamily: note.trim() || undefined,
         fields: existing?.content.fields ?? [],
@@ -238,6 +258,24 @@ export default function AddDocument() {
 
       <Card style={{ gap: space.lg }}>
         <Field label="Document name" value={title} onChangeText={setTitle} placeholder={type.example} />
+        <Field label="Issued by (optional)" value={issuer} onChangeText={setIssuer} placeholder={ISSUER_EXAMPLES[docType]} />
+        <Field
+          label="Document number (optional)"
+          value={docNumber}
+          onChangeText={setDocNumber}
+          placeholder={docType === 'identity' ? 'e.g. PA1234567' : 'e.g. certificate or roll number'}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          hint="Hidden on screen until tapped. Locked on this phone like everything else."
+        />
+        <Field
+          label="Tags (optional)"
+          value={tagText}
+          onChangeText={setTagText}
+          placeholder={TAG_EXAMPLES[docType]}
+          autoCapitalize="none"
+          hint="Words to find it by later, separated by commas. Search happens on your phone only."
+        />
         <View style={{ gap: space.sm }}>
           <T variant="label">Expiry date (optional)</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>

@@ -107,16 +107,27 @@ export default function ItemScreen() {
             icon={sharedIn ? 'group' : entry.layer === 1 ? 'visibility' : 'verified-user'}
           />
           {expiry ? <Pill label={expiry.text} icon="event" tone={expiry.soon ? 'warning' : 'muted'} /> : null}
+          {(r.tags ?? []).map((t) => (
+            <Pill key={t} label={`#${t}`} tone="muted" />
+          ))}
           {isKeeper && sharedNames.length ? <Pill label={`Shared with ${sharedNames.join(', ')}`} icon="lock" tone="success" /> : null}
         </View>
       </View>
 
       {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Keeper')} text={r.noteToFamily} /> : null}
 
-      {r.fields.length || r.provider ? (
+      {r.fields.length || r.provider || r.docNumber ? (
         <Card style={{ gap: space.sm }}>
           <SectionTitle title="Summary" />
-          {r.provider ? <Row label="Provider" value={r.provider} /> : null}
+          {r.provider ? <Row label={r.category === 'documents' ? 'Issued by' : 'Provider'} value={r.provider} /> : null}
+          {r.docNumber ? (
+            <View style={{ gap: 2, paddingVertical: space.xs }}>
+              <T variant="caption" muted>
+                Document number
+              </T>
+              <SecretValue value={r.docNumber} masked={maskValue(r.docNumber)} />
+            </View>
+          ) : null}
           {r.fields.map((f, i) => (
             <View key={i} style={{ gap: 2, paddingVertical: space.xs }}>
               <T variant="caption" muted>
