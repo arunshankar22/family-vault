@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Pill, Screen, T } from '../components/ui';
 import { Brand } from '../components/brand';
+import { TrustPoints } from '../features/trust-points';
 import { serverAuth, type ServerAuth } from '../lib/api';
 import { useSession } from '../lib/session';
 import { NAMES, providersOnThisPhone, type Provider } from '../lib/social-sign-in';
@@ -109,6 +110,8 @@ export default function Welcome() {
         </T>
         <ErrorText error={error} />
       </Card>
+
+      <TrustPoints />
 
       {server?.testSignIn !== false ? (
         <Card style={{ gap: space.lg }}>
