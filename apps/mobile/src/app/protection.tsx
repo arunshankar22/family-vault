@@ -26,6 +26,11 @@ const PROMISES = [
     body: 'Because we can’t open your vault, we can’t let you back in either. Keep your recovery kit somewhere safe, for example with your will. It is the only way back in if you forget your passphrase.',
   },
   {
+    icon: 'visibility-off',
+    title: 'We don’t keep your email',
+    body: 'When you sign in with Apple, Google or Microsoft, they only confirm it’s you. We keep just an account number from them, never your email, and they never see your vault.',
+  },
+  {
     icon: 'hourglass-bottom',
     title: 'Built to stay private for decades',
     body: 'A vault like this may need to stay private for 20 years or more. When you share with family, we use newer protection designed to hold up even against the much more powerful computers expected in future.',
@@ -89,7 +94,7 @@ export default function Protection() {
       <Banner
         tone="gold"
         icon="science"
-        text="This is a test version. Please use made-up details only until FamilyVault launches."
+        text="This is a test version, and the test server is in Singapore. Please use made-up details only until FamilyVault launches."
       />
     </Screen>
   );
