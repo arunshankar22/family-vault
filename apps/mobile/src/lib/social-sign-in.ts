@@ -37,7 +37,9 @@ export async function providersOnThisPhone(): Promise<Provider[]> {
     }
   }
   if (ids.googleWebClientId && (Platform.OS === 'android' || ids.googleIosClientId) && googleModule()) out.push('google');
-  if (ids.microsoftClientId && requireOptionalNativeModule('ExpoWebBrowser')) out.push('microsoft');
+  // Expo Go can't receive the familyvault://auth redirect, so Microsoft needs an installed build.
+  const inExpoGo = Constants.executionEnvironment === 'storeClient';
+  if (ids.microsoftClientId && !inExpoGo && requireOptionalNativeModule('ExpoWebBrowser')) out.push('microsoft');
   return out;
 }
 
