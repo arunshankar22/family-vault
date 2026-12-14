@@ -521,6 +521,123 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/vaults/{vaultId}/handover:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [handover]
+      operationId: getHandover
+      summary: The open handover of a child's vault (guardian only), with the child's keys once accepted.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [handover]
+                properties:
+                  handover:
+                    oneOf:
+                      - { $ref: '#/components/schemas/Handover' }
+                      - { type: 'null' }
+    post:
+      tags: [handover]
+      operationId: startHandover
+      summary: The guardian starts handing a child's vault to the child and gets a one-time code to give them.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '201':
+          description: Handover started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoverInvitation' }
+        '409':
+          description: Not a child's vault.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [handover]
+      operationId: cancelHandover
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '204': { description: Cancelled }
+
+  /v1/vaults/{vaultId}/handover/complete:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    post:
+      tags: [handover]
+      operationId: completeHandover
+      summary: |
+        The guardian's phone sends the vault's layer keys wrapped to the child's account keys.
+        The child becomes the owner and the guardian's keys to the vault are removed, in one step.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerGrants]
+              additionalProperties: false
+              properties:
+                ownerGrants:
+                  type: array
+                  minItems: 3
+                  maxItems: 3
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '200':
+          description: Handed over
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vault' }
+        '409':
+          description: The child has not accepted yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/handovers:
+    get:
+      tags: [handover]
+      operationId: myHandovers
+      summary: Handovers this account accepted as the child.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Handover' }
+
+  /v1/handovers/{inviteCode}/accept:
+    parameters:
+      - name: inviteCode
+        in: path
+        required: true
+        schema: { type: string, minLength: 8, maxLength: 64 }
+    post:
+      tags: [handover]
+      operationId: acceptHandover
+      summary: The child, signed in with their own account, accepts the handover code. Requires their key bundle.
+      security: [{ oauth2: [vault.write] }]
+      responses:
+        '200':
+          description: Accepted; the guardian's phone completes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Handover' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Code used, expired, or the guardian's own account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /v1/vaults/{vaultId}/emergency-requests:
     parameters: [{ $ref: '#/components/parameters/VaultId' }]
     get:
@@ -831,6 +948,107 @@ paths:
         '204': { description: Revoked }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/auth/providers:
+    get:
+      tags: [auth]
+      operationId: authProviders
+      summary: Public. Which sign-in providers this server accepts, and whether a test access code is needed.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers, accessCodeRequired, testSignIn]
+                properties:
+                  providers:
+                    type: array
+                    items: { type: string, enum: [google, apple, microsoft] }
+                  accessCodeRequired: { type: boolean }
+                  testSignIn: { type: boolean, description: The test-name sign-in (POST /dev/token) is available. }
+
+  /public/auth/sign-in:
+    post:
+      tags: [auth]
+      operationId: signIn
+      summary: |
+        Public. Exchanges a Google, Apple or Microsoft ID token (checked against the provider's keys and
+        our client IDs) for our own session. Only the provider's account id is stored, never the email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, idToken]
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [google, apple, microsoft] }
+                idToken: { type: string, maxLength: 8000 }
+                nonce: { type: string, maxLength: 200, description: The raw nonce the app sent to the provider. }
+                accessCode: { type: string, maxLength: 200, description: Test server only. }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '401':
+          description: The ID token could not be verified.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshSession
+      summary: Public. Swaps a refresh token (single use) for a new session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              additionalProperties: false
+              properties:
+                refreshToken: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '401':
+          description: Expired or already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/auth/sign-out:
+    post:
+      tags: [auth]
+      operationId: signOut
+      summary: Public. Ends the session's refresh token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              additionalProperties: false
+              properties:
+                refreshToken: { type: string, maxLength: 200 }
+      responses:
+        '204': { description: Signed out }
 
   /public/links/{linkId}:
     parameters: [{ $ref: '#/components/parameters/LinkId' }]
@@ -1144,6 +1362,10 @@ components:
           minItems: 3
           maxItems: 3
           items: { $ref: '#/components/schemas/WrappedLayerKey' }
+        kind:
+          type: string
+          enum: [own, child]
+          description: child = kept by a guardian for a minor and handed over to them later.
     Vault:
       type: object
       required: [id, ownerId, role, encryptedName, createdAt]
@@ -1151,8 +1373,49 @@ components:
         id: { $ref: '#/components/schemas/Id' }
         ownerId: { $ref: '#/components/schemas/Id' }
         role: { type: string, enum: [owner, nominee] }
+        kind: { type: string, enum: [own, child] }
         encryptedName: { $ref: '#/components/schemas/EncryptedItem' }
         createdAt: { type: string, format: date-time }
+    Handover:
+      type: object
+      required: [id, vaultId, status, expiresAt, createdAt, completedAt, child]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [invited, accepted, completed, cancelled] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        completedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        child:
+          description: Once accepted, the child's account keys, so the guardian's phone can wrap the vault keys to them.
+          oneOf:
+            - type: object
+              required: [userId, keys]
+              properties:
+                userId: { $ref: '#/components/schemas/Id' }
+                keys:
+                  oneOf:
+                    - { $ref: '#/components/schemas/AccountKeyBundle' }
+                    - { type: 'null' }
+            - { type: 'null' }
+    HandoverInvitation:
+      type: object
+      required: [handover, inviteCode, expiresAt]
+      properties:
+        handover: { $ref: '#/components/schemas/Handover' }
+        inviteCode: { type: string }
+        expiresAt: { type: string, format: date-time }
+    AuthSession:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer }
     KeyGrant:
       type: object
       required: [vaultId, layer, wrappedKey]

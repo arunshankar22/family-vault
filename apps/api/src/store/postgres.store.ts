@@ -4,6 +4,8 @@ import pg from 'pg';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
   CheckInRecord,
+  HandoverRecord,
+  RefreshTokenRecord,
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
@@ -99,11 +101,12 @@ export class PostgresStore implements Store {
   }
 
   async createVault(v: VaultRecord) {
-    await this.rows('INSERT INTO vaults (id, owner_id, encrypted_name, created_at) VALUES ($1, $2, $3, $4)', [
+    await this.rows('INSERT INTO vaults (id, owner_id, encrypted_name, created_at, kind) VALUES ($1, $2, $3, $4, $5)', [
       v.id,
       v.ownerId,
       v.encryptedName,
       v.createdAt,
+      v.kind ?? 'own',
     ]);
   }
   async getVault(id: string) {
@@ -112,6 +115,47 @@ export class PostgresStore implements Store {
   }
   async listVaultsByOwner(ownerId: string) {
     return (await this.rows('SELECT * FROM vaults WHERE owner_id = $1 ORDER BY created_at', [ownerId])).map(toVault);
+  }
+  async setVaultOwner(id: string, ownerId: string, kind: 'own' | 'child') {
+    await this.rows('UPDATE vaults SET owner_id = $2, kind = $3 WHERE id = $1', [id, ownerId, kind]);
+  }
+
+  async putRefreshToken(t: RefreshTokenRecord) {
+    await this.rows('INSERT INTO refresh_tokens (hash, user_id, subject, expires_at, created_at) VALUES ($1, $2, $3, $4, $5)', [
+      t.hash,
+      t.userId,
+      t.subject,
+      t.expiresAt,
+      t.createdAt,
+    ]);
+  }
+  async takeRefreshToken(hash: string) {
+    const [r] = await this.rows('DELETE FROM refresh_tokens WHERE hash = $1 RETURNING *', [hash]);
+    return r ? { hash: r.hash, userId: r.user_id, subject: r.subject, expiresAt: r.expires_at, createdAt: r.created_at } : null;
+  }
+
+  async putHandover(h: HandoverRecord) {
+    await this.rows(
+      `INSERT INTO handovers (id, vault_id, guardian_id, status, invite_code_hash, invite_expires_at, child_user_id, created_at, completed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET status = $4, child_user_id = $7, completed_at = $9`,
+      [h.id, h.vaultId, h.guardianId, h.status, h.inviteCodeHash, h.inviteExpiresAt, h.childUserId, h.createdAt, h.completedAt],
+    );
+  }
+  async getHandover(id: string) {
+    const [r] = await this.rows('SELECT * FROM handovers WHERE id = $1', [id]);
+    return r ? toHandover(r) : null;
+  }
+  async findHandoverByCode(hash: string) {
+    const [r] = await this.rows('SELECT * FROM handovers WHERE invite_code_hash = $1', [hash]);
+    return r ? toHandover(r) : null;
+  }
+  async openHandoverForVault(vaultId: string) {
+    const [r] = await this.rows("SELECT * FROM handovers WHERE vault_id = $1 AND status IN ('invited', 'accepted') ORDER BY created_at DESC LIMIT 1", [vaultId]);
+    return r ? toHandover(r) : null;
+  }
+  async listHandoversForChild(childUserId: string) {
+    return (await this.rows('SELECT * FROM handovers WHERE child_user_id = $1 ORDER BY created_at', [childUserId])).map(toHandover);
   }
 
   async putKeyGrants(grants: KeyGrantRecord[]) {
@@ -360,6 +404,18 @@ const toVault = (r: Row): VaultRecord => ({
   ownerId: r.owner_id,
   encryptedName: r.encrypted_name,
   createdAt: r.created_at,
+  kind: r.kind ?? 'own',
+});
+const toHandover = (r: Row): HandoverRecord => ({
+  id: r.id,
+  vaultId: r.vault_id,
+  guardianId: r.guardian_id,
+  status: r.status,
+  inviteCodeHash: r.invite_code_hash,
+  inviteExpiresAt: r.invite_expires_at,
+  childUserId: r.child_user_id,
+  createdAt: r.created_at,
+  completedAt: r.completed_at,
 });
 const toItem = (r: Row): ItemRecord => ({
   id: r.id,

@@ -12,6 +12,8 @@ export interface AppConfig {
   storageDir: string;
   auth:
     | { mode: 'jwks'; jwksUrl: string; issuer: string; audience: string }
+    /** The API signs its own sessions after a Google, Apple or Microsoft sign-in (no separate auth server). */
+    | { mode: 'self'; secret: string; issuer: string; audience: string }
     | {
         mode: 'dev';
         secret: string;
@@ -38,6 +40,17 @@ export interface AppConfig {
   maxFileBytes: number;
   /** Verification team's public key (base64url X25519). Proof documents are encrypted to it on the phone. */
   verifierPublicKey: string | null;
+  /**
+   * Sign in with Google, Apple or Microsoft: the client IDs (audiences) their ID tokens must be for.
+   * An empty list turns that provider off. Needs auth mode 'self' or 'dev'.
+   */
+  social?: SocialConfig;
+}
+
+export interface SocialConfig {
+  google: string[];
+  apple: string[];
+  microsoft: string[];
 }
 
 export const CONFIG = Symbol('AppConfig');
@@ -48,6 +61,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   let auth: AppConfig['auth'];
   if (env.AUTH_JWKS_URL) {
     auth = { mode: 'jwks', jwksUrl: env.AUTH_JWKS_URL, issuer, audience };
+  } else if (env.AUTH_TOKEN_SECRET && env.DEV_AUTH !== 'true') {
+    if (env.AUTH_TOKEN_SECRET.length < 32) throw new Error('AUTH_TOKEN_SECRET must be at least 32 characters');
+    auth = { mode: 'self', secret: env.AUTH_TOKEN_SECRET, issuer, audience };
   } else if (env.DEV_AUTH === 'true') {
     if (env.NODE_ENV === 'production') throw new Error('DEV_AUTH must not be used in production');
     const secret = env.DEV_AUTH_SECRET;
@@ -58,7 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (adminAccessCode && adminAccessCode.length < 16) throw new Error('ADMIN_ACCESS_CODE must be at least 16 characters');
     auth = { mode: 'dev', secret, issuer, audience, testAccessCode, adminAccessCode };
   } else {
-    throw new Error('Configure AUTH_JWKS_URL (real authorization server) or DEV_AUTH=true for local development');
+    throw new Error('Configure AUTH_TOKEN_SECRET (sign in with Google/Apple/Microsoft), AUTH_JWKS_URL (separate authorization server) or DEV_AUTH=true for local development');
   }
   return {
     port: Number(env.PORT ?? 3000),
@@ -78,8 +94,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     inviteTtlHours: Number(env.INVITE_TTL_HOURS ?? 168),
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 5 * 1024 * 1024),
     verifierPublicKey: env.VERIFIER_PUBLIC_KEY || null,
+    social: {
+      google: list(env.GOOGLE_CLIENT_IDS),
+      apple: list(env.APPLE_AUDIENCES),
+      microsoft: list(env.MICROSOFT_CLIENT_IDS),
+    },
   };
 }
+
+const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 /** S3_* names, or the AWS_* / BUCKET_NAME names that `fly storage create` (Tigris) sets. */
 function s3From(env: NodeJS.ProcessEnv): AppConfig['s3'] {

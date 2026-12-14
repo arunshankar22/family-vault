@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
   CheckInRecord,
+  HandoverRecord,
+  RefreshTokenRecord,
   EmergencyRequestRecord,
   FileRecord,
   ItemRecord,
@@ -32,6 +34,8 @@ export class MemoryStore implements Store {
   private proofs = new Map<string, ProofRecord>();
   private checkIns = new Map<string, CheckInRecord>();
   private pushTokens = new Map<string, string>(); // token -> userId
+  private refreshTokens = new Map<string, RefreshTokenRecord>();
+  private handovers = new Map<string, HandoverRecord>();
   private lock: Promise<unknown> = Promise.resolve();
 
   async transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T> {
@@ -73,6 +77,38 @@ export class MemoryStore implements Store {
   }
   async listVaultsByOwner(ownerId: string) {
     return [...this.vaults.values()].filter((v) => v.ownerId === ownerId).map(clone);
+  }
+  async setVaultOwner(id: string, ownerId: string, kind: 'own' | 'child') {
+    const v = this.vaults.get(id);
+    if (v) Object.assign(v, { ownerId, kind });
+  }
+
+  async putRefreshToken(t: RefreshTokenRecord) {
+    this.refreshTokens.set(t.hash, clone(t));
+  }
+  async takeRefreshToken(hash: string) {
+    const t = this.refreshTokens.get(hash);
+    this.refreshTokens.delete(hash);
+    return t ? clone(t) : null;
+  }
+
+  async putHandover(h: HandoverRecord) {
+    this.handovers.set(h.id, clone(h));
+  }
+  async getHandover(id: string) {
+    const h = this.handovers.get(id);
+    return h ? clone(h) : null;
+  }
+  async findHandoverByCode(hash: string) {
+    const h = [...this.handovers.values()].find((x) => x.inviteCodeHash === hash);
+    return h ? clone(h) : null;
+  }
+  async openHandoverForVault(vaultId: string) {
+    const h = [...this.handovers.values()].find((x) => x.vaultId === vaultId && (x.status === 'invited' || x.status === 'accepted'));
+    return h ? clone(h) : null;
+  }
+  async listHandoversForChild(childUserId: string) {
+    return [...this.handovers.values()].filter((x) => x.childUserId === childUserId).map(clone);
   }
 
   async putKeyGrants(grants: KeyGrantRecord[]) {
@@ -235,6 +271,8 @@ export class MemoryStore implements Store {
       proofs: [...this.proofs],
       checkIns: [...this.checkIns],
       pushTokens: [...this.pushTokens],
+      refreshTokens: [...this.refreshTokens],
+      handovers: [...this.handovers],
     });
   }
   private restore(s: ReturnType<MemoryStore['snapshot']>) {
@@ -250,5 +288,7 @@ export class MemoryStore implements Store {
     this.proofs = new Map(s.proofs);
     this.checkIns = new Map(s.checkIns);
     this.pushTokens = new Map(s.pushTokens);
+    this.refreshTokens = new Map(s.refreshTokens);
+    this.handovers = new Map(s.handovers);
   }
 }

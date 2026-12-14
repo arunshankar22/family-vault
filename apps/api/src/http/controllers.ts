@@ -315,6 +315,38 @@ export class VaultsController {
   revokeLink(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string, @Param('linkId', uuid) linkId: string) {
     return this.svc.revokeLink(user.id, vaultId, linkId);
   }
+
+  // ---------- child vaults: handover at 18 ----------
+
+  @Get(':vaultId/handover')
+  @RequireScopes('share.manage')
+  getHandover(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.getHandover(user.id, vaultId);
+  }
+
+  @Post(':vaultId/handover')
+  @RequireScopes('share.manage')
+  startHandover(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.startHandover(user.id, vaultId);
+  }
+
+  @Delete(':vaultId/handover')
+  @HttpCode(204)
+  @RequireScopes('share.manage')
+  cancelHandover(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {
+    return this.svc.cancelHandover(user.id, vaultId);
+  }
+
+  @Post(':vaultId/handover/complete')
+  @HttpCode(200)
+  @RequireScopes('share.manage')
+  completeHandover(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/handover/complete', 'post')) body: { ownerGrants: WrappedLayerKey[] },
+  ) {
+    return this.svc.completeHandover(user.id, vaultId, body.ownerGrants);
+  }
 }
 
 @Controller('v1')
@@ -326,6 +358,19 @@ export class SharingController {
   @RequireScopes('vault.read')
   accept(@CurrentUser() user: AuthUser, @Param('inviteCode') inviteCode: string) {
     return this.svc.acceptInvite(user.id, inviteCode);
+  }
+
+  @Get('handovers')
+  @RequireScopes('vault.read')
+  myHandovers(@CurrentUser() user: AuthUser) {
+    return this.svc.myHandovers(user.id);
+  }
+
+  @Post('handovers/:inviteCode/accept')
+  @HttpCode(200)
+  @RequireScopes('vault.write')
+  acceptHandover(@CurrentUser() user: AuthUser, @Param('inviteCode') inviteCode: string) {
+    return this.svc.acceptHandover(user.id, inviteCode);
   }
 
   @Get('shared-with-me')

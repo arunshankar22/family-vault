@@ -18,6 +18,8 @@ import type {
   CreateLinkRequest,
   CreateVaultRequest,
   EmergencyRequest,
+  Handover,
+  HandoverInvitation,
   InviteNomineeRequest,
   KeyGrant,
   Layer,
@@ -47,6 +49,7 @@ import {
   type CheckInRecord,
   type EmergencyReason,
   type EmergencyRequestRecord,
+  type HandoverRecord,
   type ItemRecord,
   type ItemShareRecord,
   type LinkRecord,
@@ -112,6 +115,7 @@ export class VaultService {
       ownerId: userId,
       encryptedName: body.encryptedName,
       createdAt: this.now(),
+      kind: body.kind ?? 'own',
     };
     await this.store.transaction(async (tx) => {
       await tx.createVault(vault);
@@ -142,6 +146,110 @@ export class VaultService {
       await tx.deleteKeyGrants(vaultId, userId);
       await tx.putKeyGrants(grants.map((g) => ({ ...g, vaultId, recipientUserId: userId })));
     });
+  }
+
+  // ---------- child vaults: handover from the guardian at 18 ----------
+
+  /**
+   * The guardian starts a handover of a child's vault and gets a one-time code to give the child.
+   * The server never learns the child's age: the guardian's phone keeps the birthday (encrypted)
+   * and decides when to offer the handover.
+   */
+  async startHandover(userId: string, vaultId: string): Promise<HandoverInvitation> {
+    const vault = await this.ownerAccess(userId, vaultId);
+    if (vault.kind !== 'child') throw new ConflictException("Only a child's vault can be handed over.");
+    const inviteCode = randomBytes(15).toString('base64url'); // 120 bits
+    const record: HandoverRecord = {
+      id: randomUUID(),
+      vaultId,
+      guardianId: userId,
+      status: 'invited',
+      inviteCodeHash: hashCode(inviteCode),
+      inviteExpiresAt: new Date(this.now().getTime() + this.config.inviteTtlHours * HOUR),
+      childUserId: null,
+      createdAt: this.now(),
+      completedAt: null,
+    };
+    await this.store.transaction(async (tx) => {
+      const open = await tx.openHandoverForVault(vaultId);
+      if (open) await tx.putHandover({ ...open, status: 'cancelled' });
+      await tx.putHandover(record);
+    });
+    return { handover: await this.toHandover(record), inviteCode, expiresAt: record.inviteExpiresAt.toISOString() };
+  }
+
+  async getHandover(userId: string, vaultId: string): Promise<{ handover: Handover | null }> {
+    await this.ownerAccess(userId, vaultId);
+    const open = await this.store.openHandoverForVault(vaultId);
+    return { handover: open ? await this.toHandover(open) : null };
+  }
+
+  async cancelHandover(userId: string, vaultId: string): Promise<void> {
+    await this.ownerAccess(userId, vaultId);
+    const open = await this.store.openHandoverForVault(vaultId);
+    if (open) await this.store.putHandover({ ...open, status: 'cancelled' });
+  }
+
+  /** The child, signed in with their own account, enters the code. */
+  async acceptHandover(userId: string, inviteCode: string): Promise<Handover> {
+    const user = await this.mustGetUser(userId);
+    if (!user.keys) throw new PreconditionFailedException('Set up your account keys first.');
+    return this.store.transaction(async (tx) => {
+      const h = await tx.findHandoverByCode(hashCode(inviteCode));
+      if (!h || h.status === 'cancelled') throw new NotFoundException('That handover code was not found.');
+      if (h.status !== 'invited') throw new ConflictException('That handover code has already been used.');
+      if (h.inviteExpiresAt.getTime() < this.now().getTime()) throw new ConflictException('That handover code has expired. Ask for a new one.');
+      if (h.guardianId === userId) throw new ConflictException('Sign in with the account of the person receiving the vault.');
+      const updated: HandoverRecord = { ...h, status: 'accepted', childUserId: userId };
+      await tx.putHandover(updated);
+      return this.toHandover(updated, tx);
+    });
+  }
+
+  /**
+   * The guardian's phone has wrapped the vault's layer keys to the child's account keys.
+   * In one step the child becomes the owner and the guardian's own keys to the vault are removed.
+   */
+  async completeHandover(userId: string, vaultId: string, grants: WrappedLayerKey[]): Promise<Vault> {
+    await this.ownerAccess(userId, vaultId);
+    assertOneGrantPerLayer(grants, ALL_LAYERS);
+    const vault = await this.store.transaction(async (tx) => {
+      const h = await tx.openHandoverForVault(vaultId);
+      if (!h || h.status !== 'accepted' || !h.childUserId) throw new ConflictException('The child has not accepted the handover yet.');
+      const child = h.childUserId;
+      // A nominee entry for the child on this vault would be redundant once they own it.
+      const asNominee = await tx.findNomineeByUser(vaultId, child);
+      if (asNominee) await tx.deleteNominee(vaultId, asNominee.id);
+      await tx.deleteKeyGrants(vaultId, child);
+      await tx.deleteKeyGrants(vaultId, userId);
+      await tx.putKeyGrants(grants.map((g) => ({ ...g, vaultId, recipientUserId: child })));
+      await tx.setVaultOwner(vaultId, child, 'own');
+      // The guardian's check-in schedule does not carry over.
+      const checkIn = await tx.getCheckIn(vaultId);
+      if (checkIn) await tx.putCheckIn({ ...checkIn, enabled: false });
+      await tx.putHandover({ ...h, status: 'completed', completedAt: this.now() });
+      return (await tx.getVault(vaultId))!;
+    });
+    return toVault(vault, 'owner');
+  }
+
+  /** Handovers this account has accepted, so the child's phone can show "waiting for your guardian". */
+  async myHandovers(userId: string): Promise<Handover[]> {
+    const list = await this.store.listHandoversForChild(userId);
+    return Promise.all(list.filter((h) => h.status !== 'cancelled').map((h) => this.toHandover(h)));
+  }
+
+  private async toHandover(h: HandoverRecord, store: Store = this.store): Promise<Handover> {
+    const child = h.childUserId ? await store.getUser(h.childUserId) : null;
+    return {
+      id: h.id,
+      vaultId: h.vaultId,
+      status: h.status,
+      expiresAt: h.inviteExpiresAt.toISOString(),
+      createdAt: h.createdAt.toISOString(),
+      completedAt: h.completedAt?.toISOString() ?? null,
+      child: child && h.status === 'accepted' ? { userId: child.id, keys: child.keys } : null,
+    };
   }
 
   // ---------- items ----------
@@ -853,6 +961,7 @@ const toVault = (v: VaultRecord, role: 'owner' | 'nominee'): Vault => ({
   id: v.id,
   ownerId: v.ownerId,
   role,
+  kind: v.kind ?? 'own',
   encryptedName: v.encryptedName,
   createdAt: v.createdAt.toISOString(),
 });

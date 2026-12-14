@@ -17,6 +17,30 @@ export interface VaultRecord {
   ownerId: string;
   encryptedName: EncryptedItem;
   createdAt: Date;
+  /** 'child': kept by a guardian for a minor, to be handed over when they are adult. */
+  kind?: 'own' | 'child';
+}
+
+/** Our own refresh token after a Google/Apple/Microsoft sign-in. Only its hash is stored. */
+export interface RefreshTokenRecord {
+  hash: string;
+  userId: string;
+  subject: string;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
+/** Handing a child's vault from the guardian to the (now adult) child. */
+export interface HandoverRecord {
+  id: string;
+  vaultId: string;
+  guardianId: string;
+  status: 'invited' | 'accepted' | 'completed' | 'cancelled';
+  inviteCodeHash: string;
+  inviteExpiresAt: Date;
+  childUserId: string | null;
+  createdAt: Date;
+  completedAt: Date | null;
 }
 
 export interface KeyGrantRecord {
@@ -133,6 +157,19 @@ export interface Store {
   createVault(vault: VaultRecord): Promise<void>;
   getVault(id: string): Promise<VaultRecord | null>;
   listVaultsByOwner(ownerId: string): Promise<VaultRecord[]>;
+  /** Handover: the vault gets its new owner and becomes their own. */
+  setVaultOwner(id: string, ownerId: string, kind: 'own' | 'child'): Promise<void>;
+
+  putRefreshToken(t: RefreshTokenRecord): Promise<void>;
+  /** Returns and deletes the token (each refresh token works once). */
+  takeRefreshToken(hash: string): Promise<RefreshTokenRecord | null>;
+
+  putHandover(h: HandoverRecord): Promise<void>;
+  getHandover(id: string): Promise<HandoverRecord | null>;
+  findHandoverByCode(inviteCodeHash: string): Promise<HandoverRecord | null>;
+  /** The open (invited or accepted) handover of a vault, if any. */
+  openHandoverForVault(vaultId: string): Promise<HandoverRecord | null>;
+  listHandoversForChild(childUserId: string): Promise<HandoverRecord[]>;
 
   putKeyGrants(grants: KeyGrantRecord[]): Promise<void>;
   listKeyGrants(vaultId: string, recipientUserId: string): Promise<KeyGrantRecord[]>;

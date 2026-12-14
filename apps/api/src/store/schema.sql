@@ -136,3 +136,29 @@ CREATE TABLE IF NOT EXISTS blobs (
   body jsonb NOT NULL,
   PRIMARY KEY (vault_id, id)
 );
+
+-- Sign in with Google, Apple or Microsoft: our own refresh tokens (only a hash is stored).
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  hash        text PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject     text NOT NULL,
+  expires_at  timestamptz NOT NULL,
+  created_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS refresh_tokens_user_idx ON refresh_tokens(user_id);
+
+-- Child vaults kept by a guardian, and their handover to the child at 18.
+ALTER TABLE vaults ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'own' CHECK (kind IN ('own', 'child'));
+CREATE TABLE IF NOT EXISTS handovers (
+  id                 uuid PRIMARY KEY,
+  vault_id           uuid NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  guardian_id        uuid NOT NULL REFERENCES users(id),
+  status             text NOT NULL CHECK (status IN ('invited', 'accepted', 'completed', 'cancelled')),
+  invite_code_hash   text NOT NULL UNIQUE,
+  invite_expires_at  timestamptz NOT NULL,
+  child_user_id      uuid REFERENCES users(id),
+  created_at         timestamptz NOT NULL,
+  completed_at       timestamptz
+);
+CREATE INDEX IF NOT EXISTS handovers_vault_idx ON handovers(vault_id);
+CREATE INDEX IF NOT EXISTS handovers_child_idx ON handovers(child_user_id);
