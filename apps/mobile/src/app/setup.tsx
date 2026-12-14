@@ -83,6 +83,17 @@ export default function Setup() {
         <ErrorText error={error} />
         <Button label="Create my keys" onPress={create} loading={busy} disabled={pass.length < MIN_PASSPHRASE_LENGTH} />
       </Card>
+      {wrongButton ? null : (
+        <Button
+          label="Back to sign-in"
+          variant="secondary"
+          icon="arrow-back"
+          onPress={() => void signOut()}
+        />
+      )}
+      <T variant="caption" muted>
+        Already have a vault? Go back and sign in the way you did before. Nothing is created until you choose a passphrase.
+      </T>
       <Banner text="Your keys are made on this phone. We only ever receive a locked copy, so nobody at FamilyVault can open your vault." icon="lock-outline" />
     </Screen>
   );
