@@ -50,13 +50,37 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      - name: Apple key for iPhone builds
+        # With an App Store Connect team API key (README > iPhone app), Expo can talk to Apple from here:
+        # it adds new capabilities (like Sign in with Apple) and newly registered iPhones to the
+        # provisioning profile, so no Mac is needed. The key is written to a temp file only for this job.
+        if: matrix.platform == 'ios'
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE || 'INDIVIDUAL' }}
+        run: |
+          if [ -z "$ASC_API_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::warning title=No Apple key::iPhone builds reuse the existing profile. Add ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID (README > iPhone app) so new capabilities and iPhones are added from here."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          {
+            echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8"
+            echo "EXPO_ASC_KEY_ID=$ASC_KEY_ID"
+            echo "EXPO_ASC_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "EXPO_APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            echo "EXPO_APPLE_TEAM_TYPE=$APPLE_TEAM_TYPE"
+            echo "IOS_EXTRA=--refresh-ad-hoc-provisioning-profile"
+          } >> "$GITHUB_ENV"
       - name: Build (waits until Expo finishes)
         working-directory: apps/mobile
-        # iPhone builds reuse the certificate, profile and push key made by the first build on a Mac
-        # (README > iPhone app). A new tester iPhone still needs `eas device:create` and a Mac build.
         run: |
           set -o pipefail
-          eas build --platform ${{ matrix.platform }} --profile preview --non-interactive --wait --json | tee build.json
+          eas build --platform ${{ matrix.platform }} --profile preview --non-interactive $IOS_EXTRA --wait --json | tee build.json
           node -e '
             const b = JSON.parse(require("fs").readFileSync("build.json", "utf8"))[0];
             const url = `https://expo.dev/accounts/${b.project?.ownerAccount?.name ?? "arunshankarb"}/projects/${b.project?.slug ?? "familyvault"}/builds/${b.id}`;

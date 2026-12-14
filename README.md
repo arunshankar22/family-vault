@@ -148,6 +148,25 @@ Phones register an Expo push token after unlocking (`PUT /v1/me/push-token`), so
 
 The server looks for missed check-ins every `CHECKIN_SWEEP_SECONDS` (60). `CHECKIN_MIN_HOURS` is the shortest interval, grace or waiting period allowed: 24 by default, `0.05` (3 minutes) on the test server so it can be tried quickly.
 
+## iPhone app
+
+iPhone builds run on Expo's servers from GitHub (`.github/workflows/app-build.yml`), like Android.
+To let them talk to Apple (add capabilities such as Sign in with Apple, and newly registered
+iPhones, to the ad hoc provisioning profile) without a Mac, add an App Store Connect **team** API key:
+
+1. App Store Connect > Users and Access > Integrations > App Store Connect API > Team Keys > **+**.
+   Name it "EAS", access **Admin**, then download the `.p8` file (Apple lets you download it once).
+2. GitHub > repository Settings > Secrets and variables > Actions > New repository secret:
+   - `ASC_API_KEY_P8`: the whole contents of the `.p8` file, including the BEGIN/END lines
+   - `ASC_KEY_ID`: the key's Key ID
+   - `ASC_ISSUER_ID`: the Issuer ID shown above the keys table
+   - `APPLE_TEAM_ID`: the Team ID from developer.apple.com > Account > Membership details
+3. If the Apple account is an organization, add a repository **variable** `APPLE_TEAM_TYPE` =
+   `COMPANY_OR_ORGANIZATION` (individual accounts need nothing).
+
+Never paste the `.p8` key into chat or commit it. A new tester iPhone still needs
+`npx eas-cli@latest device:create` once; the next build from GitHub adds it to the profile.
+
 ## Scan a document (fills in its details)
 
 Add document > **Scan and fill in details** opens the phone's document scanner (VisionKit on iPhone,
