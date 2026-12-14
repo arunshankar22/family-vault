@@ -161,8 +161,8 @@ iPhones, to the ad hoc provisioning profile) without a Mac, add an App Store Con
    - `ASC_KEY_ID`: the key's Key ID
    - `ASC_ISSUER_ID`: the Issuer ID shown above the keys table
    - `APPLE_TEAM_ID`: the Team ID from developer.apple.com > Account > Membership details
-3. If the Apple account is an organization, add a repository **variable** `APPLE_TEAM_TYPE` =
-   `COMPANY_OR_ORGANIZATION` (individual accounts need nothing).
+3. The workflow assumes a company/organization Apple team (ours). For an individual account, add a
+   repository **variable** `APPLE_TEAM_TYPE` = `INDIVIDUAL`.
 
 Never paste the `.p8` key into chat or commit it. A new tester iPhone still needs
 `npx eas-cli@latest device:create` once; the next build from GitHub adds it to the profile.
