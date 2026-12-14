@@ -10,6 +10,7 @@ import type {
   AuthSession,
   Handover,
   HandoverInvitation,
+  SignInMethod,
   ItemShareGrant,
   CreateVaultRequest,
   EmergencyRequest,
@@ -151,6 +152,9 @@ export class ApiClient {
   cancelHandover = (vaultId: string) => this.call<void>('DELETE', `/v1/vaults/${vaultId}/handover`);
   completeHandover = (vaultId: string, ownerGrants: WrappedLayerKey[]) =>
     this.call<Vault>('POST', `/v1/vaults/${vaultId}/handover/complete`, { ownerGrants });
+  signInMethods = () => this.call<SignInMethod[]>('GET', '/v1/me/sign-in-methods');
+  addSignInMethod = (body: { provider: string; idToken: string; nonce?: string }) => this.call<SignInMethod[]>('POST', '/v1/me/sign-in-methods', body);
+  removeSignInMethod = (provider: string) => this.call<void>('DELETE', `/v1/me/sign-in-methods/${provider}`);
   myHandovers = () => this.call<Handover[]>('GET', '/v1/handovers');
   acceptHandover = (code: string) => this.call<Handover>('POST', `/v1/handovers/${encodeURIComponent(code)}/accept`);
 

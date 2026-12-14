@@ -59,6 +59,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sign-in methods on this account (provider names only). */
+        get: operations["listSignInMethods"];
+        put?: never;
+        /**
+         * Links another provider to this account, so either one opens it. Refused (409) when that
+         *     provider account already belongs to another FamilyVault account that has been set up.
+         */
+        post: operations["addSignInMethod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/sign-in-methods/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlinks a provider. The one the account was made with cannot be removed. */
+        delete: operations["removeSignInMethod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/push-test": {
         parameters: {
             query?: never;
@@ -968,6 +1006,12 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        SignInMethod: {
+            provider: string;
+            main: boolean;
+            /** Format: date-time */
+            addedAt: string;
+        };
         AuthSession: {
             accessToken: string;
             refreshToken: string;
@@ -1320,6 +1364,91 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listSignInMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's sign-in methods; main is the one it was made with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethod"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    addSignInMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    provider: "google" | "apple" | "microsoft";
+                    idToken: string;
+                    nonce?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The account's sign-in methods after linking */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethod"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description That sign-in belongs to another account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeSignInMethod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "google" | "apple" | "microsoft";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That is the account's main sign-in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     testPush: {

@@ -127,3 +127,5 @@ function decodeName(jwt: string): string | null {
     return null;
   }
 }
+
+export const NAMES: Record<Provider, string> = { apple: 'Apple', google: 'Google', microsoft: 'Microsoft' };

@@ -8,7 +8,7 @@ import { CheckInTimer } from './domain/check-in.timer.js';
 import { LogNotifier, NOTIFIER, type Notifier } from './domain/notifier.js';
 import { AccountController, AdminController, PublicLinksController, SharingController, VaultsController } from './http/controllers.js';
 import { LinkViewerController } from './http/link-viewer.controller.js';
-import { AuthController } from './http/auth.controller.js';
+import { AuthController, SignInMethodsController } from './http/auth.controller.js';
 import { DevTokenController } from './http/dev-token.controller.js';
 import { SOCIAL_KEYS, type ProviderKeys } from './auth/social.js';
 import { HealthController } from './http/health.controller.js';
@@ -39,6 +39,7 @@ export class AppModule {
         LinkViewerController,
         HealthController,
         AuthController,
+        SignInMethodsController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),
       ],
       providers: [

@@ -100,6 +100,13 @@ afterAll(async () => {
   if (store instanceof PostgresStore) await store.close();
 });
 
+/** A sign-in request as our app sends it: with a nonce the token carries. */
+const body = async (provider: 'google' | 'apple' | 'microsoft', claims: Record<string, unknown>) => ({
+  provider,
+  idToken: await idToken(provider, { ...claims, nonce: 'test-nonce' }),
+  nonce: 'test-nonce',
+});
+
 describe(`sign in with Google, Apple and Microsoft (${DB_URL ? 'postgres' : 'memory'})`, () => {
   it('lists the providers this server accepts', async () => {
     expect((await http().get('/public/auth/providers').expect(200)).body).toEqual({
@@ -112,18 +119,18 @@ describe(`sign in with Google, Apple and Microsoft (${DB_URL ? 'postgres' : 'mem
   it('signs in with each provider and the session works on the API', async () => {
     for (const provider of ['google', 'apple', 'microsoft'] as const) {
       const sub = `${provider}-user-${RUN}`;
-      const res = await http().post('/public/auth/sign-in').send({ provider, idToken: await idToken(provider, { sub }) }).expect(200);
+      const res = await http().post('/public/auth/sign-in').send(await body(provider, { sub })).expect(200);
       expect(res.body).toMatchObject({ tokenType: 'Bearer', expiresIn: 900 });
       const me = (await api(res.body.accessToken).get('/v1/me').expect(200)).body;
       // Signing in again finds the same account.
-      const again = await http().post('/public/auth/sign-in').send({ provider, idToken: await idToken(provider, { sub }) }).expect(200);
+      const again = await http().post('/public/auth/sign-in').send(await body(provider, { sub })).expect(200);
       expect((await api(again.body.accessToken).get('/v1/me').expect(200)).body.userId).toBe(me.userId);
     }
   });
 
   it('the same provider id at two providers is two different accounts', async () => {
-    const g = (await http().post('/public/auth/sign-in').send({ provider: 'google', idToken: await idToken('google', { sub: `same-${RUN}` }) })).body;
-    const a = (await http().post('/public/auth/sign-in').send({ provider: 'apple', idToken: await idToken('apple', { sub: `same-${RUN}` }) })).body;
+    const g = (await http().post('/public/auth/sign-in').send(await body('google', { sub: `same-${RUN}` }))).body;
+    const a = (await http().post('/public/auth/sign-in').send(await body('apple', { sub: `same-${RUN}` }))).body;
     const gm = (await api(g.accessToken).get('/v1/me')).body.userId;
     const am = (await api(a.accessToken).get('/v1/me')).body.userId;
     expect(gm).not.toBe(am);
@@ -153,7 +160,7 @@ describe(`sign in with Google, Apple and Microsoft (${DB_URL ? 'postgres' : 'mem
   });
 
   it('a refresh token works once, and sign-out ends it', async () => {
-    const s = (await http().post('/public/auth/sign-in').send({ provider: 'google', idToken: await idToken('google', { sub: `r-${RUN}` }) })).body;
+    const s = (await http().post('/public/auth/sign-in').send(await body('google', { sub: `r-${RUN}` }))).body;
     const next = (await http().post('/public/auth/refresh').send({ refreshToken: s.refreshToken }).expect(200)).body;
     await api(next.accessToken).get('/v1/me').expect(200);
     await http().post('/public/auth/refresh').send({ refreshToken: s.refreshToken }).expect(401);
@@ -162,9 +169,48 @@ describe(`sign in with Google, Apple and Microsoft (${DB_URL ? 'postgres' : 'mem
   });
 
   it('refresh tokens expire after 30 days', async () => {
-    const s = (await http().post('/public/auth/sign-in').send({ provider: 'google', idToken: await idToken('google', { sub: `e-${RUN}` }) })).body;
+    const s = (await http().post('/public/auth/sign-in').send(await body('google', { sub: `e-${RUN}` }))).body;
     now = new Date(now.getTime() + 31 * 86_400_000);
     await http().post('/public/auth/refresh').send({ refreshToken: s.refreshToken }).expect(401);
+  });
+});
+
+describe(`several sign-in methods on one account (${DB_URL ? 'postgres' : 'memory'})`, () => {
+  const as = async (provider: 'google' | 'apple' | 'microsoft', sub: string) =>
+    (await http().post('/public/auth/sign-in').send(await body(provider, { sub: `${sub}-${RUN}` })).expect(200)).body.accessToken as string;
+  const userId = async (t: string) => (await api(t).get('/v1/me').expect(200)).body.userId as string;
+
+  it("accepts Google's own nonce when the app sent none, but not for Apple", async () => {
+    await http().post('/public/auth/sign-in').send({ provider: 'google', idToken: await idToken('google', { sub: `gn-${RUN}`, nonce: 'from-google-sdk' }) }).expect(200);
+    await http().post('/public/auth/sign-in').send({ provider: 'apple', idToken: await idToken('apple', { sub: `an-${RUN}`, nonce: 'x' }) }).expect(401);
+  });
+
+  it('links Google to an Apple account, then either one opens it', async () => {
+    const appleT = await as('apple', 'linker');
+    await api(appleT).put('/v1/me/keys').send(vc.createAccountKeys('linker passphrase', FAST).bundle).expect(204);
+    const me = await userId(appleT);
+    const list = (await api(appleT).post('/v1/me/sign-in-methods').send(await body('google', { sub: `linker-g-${RUN}` })).expect(201)).body;
+    expect(list.map((m: { provider: string; main: boolean }) => [m.provider, m.main])).toEqual([
+      ['apple', true],
+      ['google', false],
+    ]);
+    expect(await userId(await as('google', 'linker-g'))).toBe(me);
+
+    // The main one cannot be removed; the linked one can, and then Google is a separate account again.
+    await api(appleT).delete('/v1/me/sign-in-methods/apple').expect(409);
+    await api(appleT).delete('/v1/me/sign-in-methods/google').expect(204);
+    expect(await userId(await as('google', 'linker-g'))).not.toBe(me);
+  });
+
+  it("won't link a sign-in that already has its own set-up account", async () => {
+    const g = await as('google', 'taken');
+    await api(g).put('/v1/me/keys').send(vc.createAccountKeys('taken passphrase', FAST).bundle).expect(204);
+    const a = await as('apple', 'wants-taken');
+    await api(a).post('/v1/me/sign-in-methods').send(await body('google', { sub: `taken-${RUN}` })).expect(409);
+    // An account that never finished setup can be linked over.
+    await as('microsoft', 'abandoned');
+    await api(a).post('/v1/me/sign-in-methods').send(await body('microsoft', { sub: `abandoned-${RUN}` })).expect(201);
+    expect(await userId(await as('microsoft', 'abandoned'))).toBe(await userId(a));
   });
 });
 
@@ -174,7 +220,7 @@ describe(`handing a child's vault over at 18 (${DB_URL ? 'postgres' : 'memory'})
   const child = () => vc.createAccountKeys('child passphrase here', FAST);
   let childKeys: ReturnType<typeof child>;
   const signInAs = async (provider: 'google' | 'apple' | 'microsoft', sub: string) =>
-    (await http().post('/public/auth/sign-in').send({ provider, idToken: await idToken(provider, { sub: `${sub}-${RUN}` }) }).expect(200)).body.accessToken as string;
+    (await http().post('/public/auth/sign-in').send(await body(provider, { sub: `${sub}-${RUN}` })).expect(200)).body.accessToken as string;
 
   it('a guardian keeps a vault for their child', async () => {
     guardianT = await signInAs('google', 'guardian');

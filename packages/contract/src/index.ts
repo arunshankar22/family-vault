@@ -13,6 +13,7 @@ export type Vault = S['Vault'];
 export type Handover = S['Handover'];
 export type HandoverInvitation = S['HandoverInvitation'];
 export type AuthSession = S['AuthSession'];
+export type SignInMethod = S['SignInMethod'];
 export type CreateVaultRequest = S['CreateVaultRequest'];
 export type KeyGrant = S['KeyGrant'];
 export type PutItemRequest = S['PutItemRequest'];

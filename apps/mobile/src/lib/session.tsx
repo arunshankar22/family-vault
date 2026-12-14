@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, Handover, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
+import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, Handover, ItemShareGrant, Me, Nomination, Nominee, SharedLink, SignInMethod, StoredItem } from '@familyvault/contract';
 import {
   fromBase64,
   toBase64,
@@ -35,6 +35,8 @@ const K = {
   /** Version 1 held the X25519 private key alone; version 2 holds JSON with the post-quantum seed too. */
   bioKey: 'fv.privateKey.biometric',
   active: 'fv.activeVault',
+  /** Which provider was used last on this phone, to show "Last used". Kept on the phone only. */
+  lastProvider: 'fv.lastProvider',
 };
 
 const NAME_CTX = { vaultId: 'vault', itemId: 'vault-name', layer: 1 as const };
@@ -123,6 +125,14 @@ interface SessionValue {
   /** Sign in with Google, Apple or Microsoft. Resolves false if the person cancelled. */
   signInWith(provider: Provider, accessCode?: string): Promise<boolean>;
   signOut(): Promise<void>;
+  /** The sign-in method used last on this phone (kept on the phone only). */
+  lastProvider: Provider | null;
+  /** The method this session was signed in with, if it was Google, Apple or Microsoft. */
+  currentProvider: Provider | null;
+  signInMethods(): Promise<SignInMethod[]>;
+  /** Links another provider to this account; resolves false if the person cancelled. */
+  addSignInMethod(provider: Provider): Promise<boolean>;
+  removeSignInMethod(provider: Provider): Promise<void>;
   createKeys(passphrase: string): Promise<string>;
   unlockWithPassphrase(passphrase: string): Promise<void>;
   unlockWithRecoveryKey(recoveryKey: string, newPassphrase: string): Promise<void>;
@@ -207,6 +217,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const rawItems = useRef(new Map<string, StoredItem>());
   /** Keys for records others shared with this user, by `${vaultId}/${itemId}` and `${vaultId}/file/${fileId}`. */
   const sharedKeys = useRef(new Map<string, Uint8Array>());
+  const [lastProvider, setLastProvider] = useState<Provider | null>(null);
+  const [currentProvider, setCurrentProvider] = useState<Provider | null>(null);
+  useEffect(() => {
+    void SecureStore.getItemAsync(K.lastProvider).then((p) => setLastProvider((p as Provider | null) ?? null));
+    void SecureStore.getItemAsync(K.subject).then((s) => s?.startsWith('social:') && setCurrentProvider(s.slice(7) as Provider));
+  }, []);
+  const rememberProvider = useCallback(async (p: Provider) => {
+    await SecureStore.setItemAsync(K.lastProvider, p);
+    setLastProvider(p);
+  }, []);
+
   const statesRef = useRef<VaultState[]>([]);
   statesRef.current = vaultStates;
   const contactsRef = useRef<ContactView[]>([]);
@@ -541,12 +562,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setSignInNotice(null);
         const m = await api.me();
         setMe(m);
+        setCurrentProvider(provider);
+        // A brand-new account keeps the previous "last used" until it is set up, so the setup
+        // screen can say "last time you used Apple" if this was the wrong button.
+        if (m.keys) await rememberProvider(provider);
         setStatus(m.keys ? 'locked' : 'needsKeys');
       });
       return true;
     },
+    [api, rememberProvider, withBusy],
+  );
+
+  const signInMethods = useCallback(() => api.signInMethods(), [api]);
+
+  const addSignInMethod = useCallback(
+    async (provider: Provider) => {
+      let t;
+      try {
+        t = await providerToken(provider);
+      } catch (e) {
+        if (e instanceof SignInCancelled) return false;
+        throw e;
+      }
+      await withBusy(() => api.addSignInMethod({ provider, idToken: t.idToken, nonce: t.nonce }));
+      return true;
+    },
     [api, withBusy],
   );
+
+  const removeSignInMethod = useCallback((provider: Provider) => api.removeSignInMethod(provider), [api]);
 
   const lock = useCallback(() => {
     keys.current = null;
@@ -584,10 +628,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const vc = await getCrypto();
         const created = vc.createAccountKeys(passphrase, kdfForThisDevice);
         await api.putKeys(created.bundle);
+        if (currentProvider) await rememberProvider(currentProvider);
         await becomeReady(created, created.bundle);
         return created.recoveryKey;
       }),
-    [api, becomeReady, withBusy],
+    [api, becomeReady, currentProvider, rememberProvider, withBusy],
   );
 
   const enableBiometrics = useCallback(async () => {
@@ -1073,6 +1118,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     signIn,
     signInWith,
     signOut,
+    lastProvider,
+    currentProvider,
+    signInMethods,
+    addSignInMethod,
+    removeSignInMethod,
     createKeys,
     unlockWithPassphrase,
     unlockWithRecoveryKey,

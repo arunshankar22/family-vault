@@ -162,3 +162,11 @@ CREATE TABLE IF NOT EXISTS handovers (
 );
 CREATE INDEX IF NOT EXISTS handovers_vault_idx ON handovers(vault_id);
 CREATE INDEX IF NOT EXISTS handovers_child_idx ON handovers(child_user_id);
+
+-- Extra sign-ins linked to one account (for example Google added to an Apple account).
+CREATE TABLE IF NOT EXISTS linked_sign_ins (
+  subject     text PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS linked_sign_ins_user_idx ON linked_sign_ins(user_id);

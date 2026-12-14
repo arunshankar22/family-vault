@@ -23,7 +23,15 @@ export function remoteProviderKeys(): ProviderKeys {
   };
 }
 
-export class SignInError extends Error {}
+export class SignInError extends Error {
+  /** Why, for our logs only (never the token itself). */
+  constructor(
+    message: string,
+    readonly reason = '',
+  ) {
+    super(message);
+  }
+}
 
 /**
  * Checks an ID token from Google, Apple or Microsoft: signature (provider's published keys),
@@ -49,18 +57,21 @@ export async function verifyIdToken(
       issuer: provider === 'google' ? ['https://accounts.google.com', 'accounts.google.com'] : provider === 'apple' ? 'https://appleid.apple.com' : undefined,
     };
     payload = (await jwtVerify(idToken, keys[provider], opts)).payload;
-  } catch {
-    throw new SignInError('That sign-in could not be checked. Try again.');
+  } catch (e) {
+    throw new SignInError('That sign-in could not be checked. Try again.', `${(e as { code?: string }).code ?? 'error'}: ${(e as Error).message}`);
   }
   if (provider === 'microsoft') {
     const tid = typeof payload.tid === 'string' ? payload.tid : '';
     if (!/^[0-9a-f-]{36}$/.test(tid) || payload.iss !== `https://login.microsoftonline.com/${tid}/v2.0`) {
-      throw new SignInError('That sign-in could not be checked. Try again.');
+      throw new SignInError('That sign-in could not be checked. Try again.', 'microsoft issuer does not match tenant');
     }
   }
-  if (typeof payload.nonce === 'string' || nonce) {
-    const hashed = nonce ? createHash('sha256').update(nonce).digest('hex') : '';
-    if (!nonce || (payload.nonce !== nonce && payload.nonce !== hashed)) throw new SignInError('That sign-in could not be checked. Try again.');
+  // Apple and Microsoft: our app always sends a nonce and the token must carry it (raw or as its
+  // SHA-256). Google's own SDKs may add a nonce the app never sees, so there it is checked only when sent.
+  if (provider !== 'google' && !nonce) throw new SignInError('That sign-in could not be checked. Try again.', 'nonce missing');
+  if (nonce) {
+    const hashed = createHash('sha256').update(nonce).digest('hex');
+    if (payload.nonce !== nonce && payload.nonce !== hashed) throw new SignInError('That sign-in could not be checked. Try again.', 'nonce mismatch');
   }
   if (!payload.sub || !/^[\w.|:-]{1,200}$/.test(payload.sub)) throw new SignInError('That sign-in has no account id.');
   return { subject: `${provider}|${payload.sub}` };

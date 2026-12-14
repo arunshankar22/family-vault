@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  LinkedSubjectRecord,
   CheckInRecord,
   HandoverRecord,
   RefreshTokenRecord,
@@ -35,6 +36,7 @@ export class MemoryStore implements Store {
   private checkIns = new Map<string, CheckInRecord>();
   private pushTokens = new Map<string, string>(); // token -> userId
   private refreshTokens = new Map<string, RefreshTokenRecord>();
+  private linked = new Map<string, LinkedSubjectRecord>();
   private handovers = new Map<string, HandoverRecord>();
   private lock: Promise<unknown> = Promise.resolve();
 
@@ -62,6 +64,23 @@ export class MemoryStore implements Store {
   async getUser(id: string) {
     const u = this.users.get(id);
     return u ? clone(u) : null;
+  }
+  async findUserBySubject(authSubject: string) {
+    for (const u of this.users.values()) if (u.authSubject === authSubject) return clone(u);
+    return null;
+  }
+  async findUserByLinkedSubject(subject: string) {
+    const l = this.linked.get(subject);
+    return l ? this.getUser(l.userId) : null;
+  }
+  async linkSubject(link: LinkedSubjectRecord) {
+    this.linked.set(link.subject, clone(link));
+  }
+  async linkedSubjects(userId: string) {
+    return [...this.linked.values()].filter((l) => l.userId === userId).map(clone);
+  }
+  async unlinkSubject(userId: string, subject: string) {
+    if (this.linked.get(subject)?.userId === userId) this.linked.delete(subject);
   }
   async setUserKeys(id: string, keys: AccountKeyBundle) {
     const u = this.users.get(id);
@@ -272,6 +291,7 @@ export class MemoryStore implements Store {
       checkIns: [...this.checkIns],
       pushTokens: [...this.pushTokens],
       refreshTokens: [...this.refreshTokens],
+      linked: [...this.linked],
       handovers: [...this.handovers],
     });
   }
@@ -290,5 +310,6 @@ export class MemoryStore implements Store {
     this.pushTokens = new Map(s.pushTokens);
     this.refreshTokens = new Map(s.refreshTokens);
     this.handovers = new Map(s.handovers);
+    this.linked = new Map(s.linked);
   }
 }

@@ -6,11 +6,13 @@ import { Brand } from '../components/brand';
 import { RecoveryKit } from '../components/recovery-kit';
 import { Banner, Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
 import { useSession } from '../lib/session';
+import { NAMES } from '../lib/social-sign-in';
 import { space } from '../theme/tokens';
 
 /** Create the account's keys on this phone, then show the printable recovery kit once. */
 export default function Setup() {
-  const { createKeys, enableBiometrics, busy, displayName } = useSession();
+  const { createKeys, enableBiometrics, busy, displayName, lastProvider, currentProvider, signOut } = useSession();
+  const wrongButton = !!lastProvider && !!currentProvider && lastProvider !== currentProvider;
   const [pass, setPass] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,20 @@ export default function Setup() {
           can unlock with Face ID or your fingerprint.
         </T>
       </View>
+      {wrongButton ? (
+        <Card style={{ gap: space.md }}>
+          <Banner
+            tone="gold"
+            icon="warning-amber"
+            text={`This ${NAMES[currentProvider!]} sign-in has no FamilyVault account yet. Last time on this phone you used ${NAMES[lastProvider!]}.`}
+          />
+          <T variant="body" muted>
+            If you already have a vault, go back and use {NAMES[lastProvider!]}. You can add {NAMES[currentProvider!]} to that account later in
+            Settings, under Sign-in methods.
+          </T>
+          <Button label={`Go back and use ${NAMES[lastProvider!]}`} icon="arrow-back" onPress={() => void signOut()} />
+        </Card>
+      ) : null}
       <Card style={{ gap: space.lg }}>
         <Field
           label="Passphrase"

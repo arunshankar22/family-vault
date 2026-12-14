@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Banner, Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
+import { Banner, Button, Card, ErrorText, Field, Pill, Screen, T } from '../components/ui';
 import { Brand } from '../components/brand';
 import { serverAuth, type ServerAuth } from '../lib/api';
 import { useSession } from '../lib/session';
-import { providersOnThisPhone, type Provider } from '../lib/social-sign-in';
+import { NAMES, providersOnThisPhone, type Provider } from '../lib/social-sign-in';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 
@@ -15,7 +15,7 @@ const LABELS: Record<Provider, { label: string; icon: string }> = {
 };
 
 export default function Welcome() {
-  const { signIn, signInWith, busy, signInNotice, displayName } = useSession();
+  const { signIn, signInWith, busy, signInNotice, displayName, lastProvider } = useSession();
   const { dark } = useTheme();
   const [name, setName] = useState(displayName);
   const [code, setCode] = useState('');
@@ -85,13 +85,21 @@ export default function Welcome() {
             hint="The same code for every tester, not a family invite code (you enter that after signing in)."
           />
         ) : null}
-        {providers.map((p) =>
-          p === 'apple' && AppleButton ? (
-            <AppleButton key={p} dark={dark} onPress={() => goWith('apple')} />
-          ) : (
-            <Button key={p} label={LABELS[p].label} icon={LABELS[p].icon} variant="secondary" onPress={() => goWith(p)} loading={busy} />
-          ),
-        )}
+        {lastProvider && providers.includes(lastProvider) ? (
+          <T variant="body" muted>
+            Last time on this phone you used {NAMES[lastProvider]}.
+          </T>
+        ) : null}
+        {providers.map((p) => (
+          <View key={p} style={{ gap: space.xs }}>
+            {p === lastProvider ? <Pill label="Last used" tone="success" icon="history" /> : null}
+            {p === 'apple' && AppleButton ? (
+              <AppleButton dark={dark} onPress={() => goWith('apple')} />
+            ) : (
+              <Button label={LABELS[p].label} icon={LABELS[p].icon} variant={p === lastProvider ? 'primary' : 'secondary'} onPress={() => goWith(p)} loading={busy} />
+            )}
+          </View>
+        ))}
         <T variant="caption" muted>
           {providers.length
             ? 'Google, Apple or Microsoft only confirm who you are. They never see your vault. Your own passphrase and Face ID unlock it.'

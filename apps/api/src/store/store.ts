@@ -137,6 +137,12 @@ export interface LinkRecord {
   openCount: number;
 }
 
+export interface LinkedSubjectRecord {
+  subject: string;
+  userId: string;
+  createdAt: Date;
+}
+
 export interface ProofRecord {
   id: string;
   vaultId: string;
@@ -152,6 +158,13 @@ export interface Store {
 
   findOrCreateUser(authSubject: string): Promise<UserRecord>;
   getUser(id: string): Promise<UserRecord | null>;
+  /** The account whose main sign-in is this subject, without creating one. */
+  findUserBySubject(authSubject: string): Promise<UserRecord | null>;
+  /** Extra sign-ins linked to an account (e.g. Google added to an Apple account). */
+  findUserByLinkedSubject(subject: string): Promise<UserRecord | null>;
+  linkSubject(link: LinkedSubjectRecord): Promise<void>;
+  linkedSubjects(userId: string): Promise<LinkedSubjectRecord[]>;
+  unlinkSubject(userId: string, subject: string): Promise<void>;
   setUserKeys(id: string, keys: AccountKeyBundle): Promise<void>;
 
   createVault(vault: VaultRecord): Promise<void>;

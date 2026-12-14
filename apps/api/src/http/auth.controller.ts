@@ -1,8 +1,23 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, Optional, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Inject,
+  Logger,
+  Optional,
+  Param,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { SignJWT } from 'jose';
 import type { Scope } from '@familyvault/contract';
-import { Public } from '../auth/auth.js';
+import { CurrentUser, Public, RequireScopes, type AuthUser } from '../auth/auth.js';
 import { PROVIDERS, SignInError, SOCIAL_KEYS, remoteProviderKeys, verifyIdToken, type Provider, type ProviderKeys } from '../auth/social.js';
 import { CONFIG, type AppConfig } from '../config.js';
 import { CLOCK, type Clock } from '../domain/vault.service.js';
@@ -55,15 +70,10 @@ export class AuthController {
     if (auth.mode === 'dev' && auth.testAccessCode && !same(body.accessCode, auth.testAccessCode)) {
       throw new ForbiddenException('Enter the test access code you were given.');
     }
-    let subject: string;
-    try {
-      ({ subject } = await verifyIdToken(provider, body.idToken, this.config.social, this.keys, body.nonce));
-    } catch (e) {
-      if (e instanceof SignInError) throw new UnauthorizedException(e.message);
-      throw e;
-    }
-    const user = await this.store.findOrCreateUser(subject);
-    return this.session(user.id, subject);
+    const subject = await checkToken(provider, body, this.config, this.keys);
+    // A sign-in linked to an existing account opens that account; otherwise it is its own account.
+    const user = (await this.store.findUserByLinkedSubject(subject)) ?? (await this.store.findOrCreateUser(subject));
+    return this.session(user.id, user.authSubject);
   }
 
   @Post('refresh')
@@ -104,6 +114,86 @@ export class AuthController {
       expiresAt: new Date(now.getTime() + REFRESH_DAYS * 86_400_000),
     });
     return { accessToken, refreshToken, tokenType: 'Bearer', expiresIn: ACCESS_SECONDS };
+  }
+}
+
+const log = new Logger('SignIn');
+
+async function checkToken(
+  provider: Provider,
+  body: { idToken?: string; nonce?: string },
+  config: AppConfig,
+  keys: ProviderKeys,
+): Promise<string> {
+  if (!config.social) throw new ForbiddenException('Sign-in is handled by another server.');
+  try {
+    return (await verifyIdToken(provider, body.idToken!, config.social, keys, body.nonce)).subject;
+  } catch (e) {
+    if (e instanceof SignInError) {
+      log.warn(`${provider} sign-in refused: ${e.reason}`);
+      throw new UnauthorizedException(e.message);
+    }
+    throw e;
+  }
+}
+
+const providerOf = (subject: string) => subject.split('|')[0];
+
+/**
+ * Sign-in methods on one account: the one it was made with, plus any linked later
+ * (for example Google added to an account first made with Apple). Only provider names are shown.
+ */
+@Controller('v1/me/sign-in-methods')
+export class SignInMethodsController {
+  private readonly keys: ProviderKeys;
+
+  constructor(
+    @Inject(CONFIG) private readonly config: AppConfig,
+    @Inject(STORE) private readonly store: Store,
+    @Inject(CLOCK) private readonly now: Clock,
+    @Optional() @Inject(SOCIAL_KEYS) keys?: ProviderKeys,
+  ) {
+    this.keys = keys ?? remoteProviderKeys();
+  }
+
+  @Get()
+  @RequireScopes('vault.read')
+  async list(@CurrentUser() user: AuthUser) {
+    const me = await this.store.getUser(user.id);
+    const linked = await this.store.linkedSubjects(user.id);
+    return [
+      { provider: providerOf(me!.authSubject), main: true, addedAt: me!.createdAt.toISOString() },
+      ...linked.map((l) => ({ provider: providerOf(l.subject), main: false, addedAt: l.createdAt.toISOString() })),
+    ];
+  }
+
+  @Post()
+  @RequireScopes('vault.write')
+  async add(@CurrentUser() user: AuthUser, @Body() body: { provider?: string; idToken?: string; nonce?: string }) {
+    const provider = body?.provider as Provider;
+    if (!PROVIDERS.includes(provider)) throw new BadRequestException('provider must be google, apple or microsoft');
+    if (typeof body.idToken !== 'string' || body.idToken.length > 8000) throw new BadRequestException('idToken is required');
+    const subject = await checkToken(provider, body, this.config, this.keys);
+    const me = (await this.store.getUser(user.id))!;
+    if (subject === me.authSubject) return this.list(user);
+    const linkedTo = await this.store.findUserByLinkedSubject(subject);
+    if (linkedTo && linkedTo.id !== user.id) throw new ConflictException('That sign-in is already linked to another FamilyVault account.');
+    const own = await this.store.findUserBySubject(subject);
+    // An account that never finished setup (no keys, so no vault) can be linked over; it just stops being used.
+    if (own && own.id !== user.id && own.keys) {
+      throw new ConflictException('That sign-in already has its own FamilyVault account. Sign in with it and delete that account first, or keep them separate.');
+    }
+    if (!linkedTo) await this.store.linkSubject({ subject, userId: user.id, createdAt: this.now() });
+    return this.list(user);
+  }
+
+  @Delete(':provider')
+  @HttpCode(204)
+  @RequireScopes('vault.write')
+  async remove(@CurrentUser() user: AuthUser, @Param('provider') provider: string) {
+    const me = (await this.store.getUser(user.id))!;
+    if (providerOf(me.authSubject) === provider) throw new ConflictException('This is the sign-in the account was made with, so it stays.');
+    for (const l of await this.store.linkedSubjects(user.id)) if (providerOf(l.subject) === provider) await this.store.unlinkSubject(user.id, l.subject);
   }
 }
 

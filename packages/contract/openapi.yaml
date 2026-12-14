@@ -90,6 +90,62 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /v1/me/sign-in-methods:
+    get:
+      tags: [account]
+      operationId: listSignInMethods
+      summary: The sign-in methods on this account (provider names only).
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: The account's sign-in methods; main is the one it was made with
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SignInMethod' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: addSignInMethod
+      summary: |
+        Links another provider to this account, so either one opens it. Refused (409) when that
+        provider account already belongs to another FamilyVault account that has been set up.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, idToken]
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [google, apple, microsoft] }
+                idToken: { type: string, maxLength: 8000 }
+                nonce: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: The account's sign-in methods after linking
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SignInMethod' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: That sign-in belongs to another account }
+  /v1/me/sign-in-methods/{provider}:
+    delete:
+      tags: [account]
+      operationId: removeSignInMethod
+      summary: Unlinks a provider. The one the account was made with cannot be removed.
+      security: [{ oauth2: [vault.write] }]
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, apple, microsoft] } }
+      responses:
+        '204': { description: Removed }
+        '409': { description: That is the account's main sign-in }
+
   /v1/me/push-test:
     post:
       tags: [account]
@@ -1408,6 +1464,13 @@ components:
         handover: { $ref: '#/components/schemas/Handover' }
         inviteCode: { type: string }
         expiresAt: { type: string, format: date-time }
+    SignInMethod:
+      type: object
+      required: [provider, main, addedAt]
+      properties:
+        provider: { type: string }
+        main: { type: boolean }
+        addedAt: { type: string, format: date-time }
     AuthSession:
       type: object
       required: [accessToken, refreshToken, tokenType, expiresIn]

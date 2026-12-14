@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  LinkedSubjectRecord,
   CheckInRecord,
   HandoverRecord,
   RefreshTokenRecord,
@@ -95,6 +96,28 @@ export class PostgresStore implements Store {
   async getUser(id: string) {
     const [row] = await this.rows('SELECT * FROM users WHERE id = $1', [id]);
     return row ? toUser(row) : null;
+  }
+  async findUserBySubject(authSubject: string) {
+    const [row] = await this.rows('SELECT * FROM users WHERE auth_subject = $1', [authSubject]);
+    return row ? toUser(row) : null;
+  }
+  async findUserByLinkedSubject(subject: string) {
+    const [row] = await this.rows('SELECT u.* FROM linked_sign_ins l JOIN users u ON u.id = l.user_id WHERE l.subject = $1', [subject]);
+    return row ? toUser(row) : null;
+  }
+  async linkSubject(link: LinkedSubjectRecord) {
+    await this.rows('INSERT INTO linked_sign_ins (subject, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT (subject) DO NOTHING', [
+      link.subject,
+      link.userId,
+      link.createdAt,
+    ]);
+  }
+  async linkedSubjects(userId: string) {
+    const rows = await this.rows('SELECT * FROM linked_sign_ins WHERE user_id = $1 ORDER BY created_at', [userId]);
+    return rows.map((r) => ({ subject: r.subject, userId: r.user_id, createdAt: r.created_at }));
+  }
+  async unlinkSubject(userId: string, subject: string) {
+    await this.rows('DELETE FROM linked_sign_ins WHERE user_id = $1 AND subject = $2', [userId, subject]);
   }
   async setUserKeys(id: string, keys: AccountKeyBundle) {
     await this.rows('UPDATE users SET keys = $2 WHERE id = $1', [id, keys]);

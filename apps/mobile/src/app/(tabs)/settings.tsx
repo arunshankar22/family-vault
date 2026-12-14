@@ -22,6 +22,7 @@ export default function Settings() {
           subtitle={biometricsEnabled ? 'On' : 'Off · tap to turn on'}
           onPress={biometricsEnabled ? undefined : () => enableBiometrics().then((ok) => !ok && Alert.alert('Not available', 'Set up Face ID or a fingerprint on this phone first.'))}
         />
+        <ListRow icon="login" title="Sign-in methods" subtitle="Apple, Google or Microsoft on one account" onPress={() => router.push('/sign-in-methods')} />
         <ListRow icon="lock-outline" title="Lock now" onPress={lock} />
         <ListRow
           icon="notifications-active"
