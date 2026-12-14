@@ -5,6 +5,7 @@ import { Geist_700Bold } from '@expo-google-fonts/geist/700Bold';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFonts } from 'expo-font';
 import { Stack, router, useSegments } from 'expo-router';
 import * as Notifications from 'expo-notifications';
@@ -64,6 +65,8 @@ function Gate() {
 
 export default function RootLayout() {
   const [loaded] = useFonts({
+    // Load the icon font up front: on iPhone builds it otherwise may not register in time and icons show as boxes.
+    ...MaterialIcons.font,
     Geist_500Medium,
     Geist_600SemiBold,
     Geist_700Bold,
