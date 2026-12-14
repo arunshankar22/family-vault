@@ -19,7 +19,7 @@
     "android": {
       "package": "com.familyvault.prototype",
       "adaptiveIcon": {
-        "backgroundColor": "#006B4F",
+        "backgroundColor": "#2A7354",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -53,7 +53,20 @@
         }
       ],
       "expo-apple-authentication",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#246B4F",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#123F30"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
