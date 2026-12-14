@@ -13,7 +13,8 @@ import {
   type LinkPackage,
   type VaultCrypto,
 } from '@familyvault/crypto';
-import { ApiClient, ApiError, devSignIn, linkUrl } from './api';
+import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, socialSignIn } from './api';
+import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
 import { pushToken } from './push';
 import * as Notifications from 'expo-notifications';
@@ -27,6 +28,8 @@ const K = {
   name: 'fv.name',
   token: 'fv.token',
   accessCode: 'fv.testerAccessCode',
+  /** Our refresh token after signing in with Google, Apple or Microsoft. */
+  refresh: 'fv.refresh',
   /** Version 1 held the X25519 private key alone; version 2 holds JSON with the post-quantum seed too. */
   bioKey: 'fv.privateKey.biometric',
   active: 'fv.activeVault',
@@ -111,6 +114,8 @@ interface SessionValue {
   dismissNewRecoveryKey(): void;
 
   signIn(name: string, accessCode?: string): Promise<void>;
+  /** Sign in with Google, Apple or Microsoft. Resolves false if the person cancelled. */
+  signInWith(provider: Provider, accessCode?: string): Promise<boolean>;
   signOut(): Promise<void>;
   createKeys(passphrase: string): Promise<string>;
   unlockWithPassphrase(passphrase: string): Promise<void>;
@@ -199,6 +204,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         async () => token.current ?? '',
         async () => {
           if (!subject.current) throw new Error('Signed out');
+          // Signed in with Google, Apple or Microsoft: swap the single-use refresh token.
+          const refresh = await SecureStore.getItemAsync(K.refresh);
+          if (refresh) {
+            try {
+              const s = await refreshSession(refresh);
+              token.current = s.accessToken;
+              await SecureStore.setItemAsync(K.refresh, s.refreshToken);
+              await SecureStore.setItemAsync(K.token, s.accessToken);
+              return s.accessToken;
+            } catch (e) {
+              if (e instanceof ApiError && e.status === 401) {
+                token.current = null;
+                await SecureStore.deleteItemAsync(K.refresh);
+                await SecureStore.deleteItemAsync(K.token);
+                setSignInNotice('Your sign-in has ended. Sign in again with the same account. Your records are safe.');
+                setStatus('signedOut');
+              }
+              throw e;
+            }
+          }
           try {
             token.current = await devSignIn(subject.current, accessCode.current);
           } catch (e) {
@@ -453,6 +478,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const trimmedCode = code?.trim() || null;
         token.current = await devSignIn(subj, trimmedCode);
         subject.current = subj;
+        await SecureStore.deleteItemAsync(K.refresh);
         accessCode.current = trimmedCode;
         if (trimmedCode) await SecureStore.setItemAsync(K.accessCode, trimmedCode);
         else await SecureStore.deleteItemAsync(K.accessCode);
@@ -465,6 +491,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setMe(m);
         setStatus(m.keys ? 'locked' : 'needsKeys');
       }),
+    [api, withBusy],
+  );
+
+  const signInWith = useCallback(
+    async (provider: Provider, code?: string) => {
+      let t;
+      try {
+        t = await providerToken(provider);
+      } catch (e) {
+        if (e instanceof SignInCancelled) return false;
+        throw e;
+      }
+      await withBusy(async () => {
+        const trimmedCode = code?.trim() || undefined;
+        const s = await socialSignIn({ provider, idToken: t.idToken, nonce: t.nonce, accessCode: trimmedCode });
+        token.current = s.accessToken;
+        subject.current = `social:${provider}`;
+        accessCode.current = trimmedCode ?? null;
+        if (trimmedCode) await SecureStore.setItemAsync(K.accessCode, trimmedCode);
+        await SecureStore.setItemAsync(K.refresh, s.refreshToken);
+        await SecureStore.setItemAsync(K.token, s.accessToken);
+        await SecureStore.setItemAsync(K.subject, subject.current);
+        // The first name stays on this phone; the server keeps only the provider's account id.
+        const name = t.name?.trim() || (await SecureStore.getItemAsync(K.name)) || '';
+        await SecureStore.setItemAsync(K.name, name);
+        setDisplayName(name);
+        setSignInNotice(null);
+        const m = await api.me();
+        setMe(m);
+        setStatus(m.keys ? 'locked' : 'needsKeys');
+      });
+      return true;
+    },
     [api, withBusy],
   );
 
@@ -485,7 +544,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (t) await safeAsync(() => api.setPushToken(t, false));
     pushRef.current = null;
     lock();
-    for (const k of [K.subject, K.name, K.token, K.accessCode, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
+    const refresh = await SecureStore.getItemAsync(K.refresh);
+    if (refresh) await endSession(refresh);
+    for (const k of [K.subject, K.name, K.token, K.accessCode, K.refresh, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
       await SecureStore.deleteItemAsync(k);
     }
     subject.current = null;
@@ -921,6 +982,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     newRecoveryKey,
     dismissNewRecoveryKey: () => setNewRecoveryKey(null),
     signIn,
+    signInWith,
     signOut,
     createKeys,
     unlockWithPassphrase,

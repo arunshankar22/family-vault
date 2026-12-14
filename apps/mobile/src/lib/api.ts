@@ -7,6 +7,9 @@ import type {
   CreateEmergencyRequest,
   CreateLinkRequest,
   EncryptedItem,
+  AuthSession,
+  Handover,
+  HandoverInvitation,
   ItemShareGrant,
   CreateVaultRequest,
   EmergencyRequest,
@@ -142,6 +145,15 @@ export class ApiClient {
     this.call<Nominee>('PUT', `/v1/vaults/${vaultId}/nominees/${nomineeId}/grants`, { grants });
   acceptInvite = (code: string) => this.call<Nomination>('POST', `/v1/invites/${encodeURIComponent(code)}/accept`);
 
+  // Child vaults and the handover at 18.
+  getHandover = (vaultId: string) => this.call<{ handover: Handover | null }>('GET', `/v1/vaults/${vaultId}/handover`);
+  startHandover = (vaultId: string) => this.call<HandoverInvitation>('POST', `/v1/vaults/${vaultId}/handover`);
+  cancelHandover = (vaultId: string) => this.call<void>('DELETE', `/v1/vaults/${vaultId}/handover`);
+  completeHandover = (vaultId: string, ownerGrants: WrappedLayerKey[]) =>
+    this.call<Vault>('POST', `/v1/vaults/${vaultId}/handover/complete`, { ownerGrants });
+  myHandovers = () => this.call<Handover[]>('GET', '/v1/handovers');
+  acceptHandover = (code: string) => this.call<Handover>('POST', `/v1/handovers/${encodeURIComponent(code)}/accept`);
+
   emergencyRequests = (vaultId: string) => this.call<EmergencyRequest[]>('GET', `/v1/vaults/${vaultId}/emergency-requests`);
   requestEmergency = (vaultId: string, body: CreateEmergencyRequest) =>
     this.call<EmergencyRequest>('POST', `/v1/vaults/${vaultId}/emergency-requests`, body);
@@ -198,6 +210,34 @@ export async function devSignIn(subject: string, accessCode?: string | null): Pr
   if (!res.ok) throw new ApiError(res.status, 'Could not sign in. Is the API running with DEV_AUTH=true?');
   return (await res.json()).accessToken;
 }
+
+// ---------- Sign in with Google, Apple or Microsoft ----------
+
+export interface ServerAuth {
+  providers: Array<'google' | 'apple' | 'microsoft'>;
+  accessCodeRequired: boolean;
+  testSignIn: boolean;
+}
+
+async function publicPost<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new ApiError(res.status, err?.message ?? `Something went wrong (${res.status}).`);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export async function serverAuth(): Promise<ServerAuth> {
+  const res = await fetch(`${API_URL}/public/auth/providers`);
+  if (!res.ok) return { providers: [], accessCodeRequired: false, testSignIn: true }; // older server
+  return res.json();
+}
+
+export const socialSignIn = (body: { provider: string; idToken: string; nonce?: string; accessCode?: string }) =>
+  publicPost<AuthSession>('/public/auth/sign-in', body);
+export const refreshSession = (refreshToken: string) => publicPost<AuthSession>('/public/auth/refresh', { refreshToken });
+export const endSession = (refreshToken: string) => publicPost<void>('/public/auth/sign-out', { refreshToken }).catch(() => undefined);
 
 /** UTF-8 byte length (the ciphertext JSON is ASCII, but be exact anyway). */
 function utf8Length(s: string): number {

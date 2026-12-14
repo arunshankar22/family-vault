@@ -1,15 +1,40 @@
-import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Screen, T } from '../components/ui';
 import { Brand } from '../components/brand';
+import { serverAuth, type ServerAuth } from '../lib/api';
 import { useSession } from '../lib/session';
+import { providersOnThisPhone, type Provider } from '../lib/social-sign-in';
+import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 
+const LABELS: Record<Provider, { label: string; icon: string }> = {
+  apple: { label: 'Continue with Apple', icon: 'phone-iphone' },
+  google: { label: 'Continue with Google', icon: 'account-circle' },
+  microsoft: { label: 'Continue with Microsoft', icon: 'window' },
+};
+
 export default function Welcome() {
-  const { signIn, busy, signInNotice, displayName } = useSession();
+  const { signIn, signInWith, busy, signInNotice, displayName } = useSession();
+  const { dark } = useTheme();
   const [name, setName] = useState(displayName);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [server, setServer] = useState<ServerAuth | null>(null);
+  const [providers, setProviders] = useState<Provider[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      const [srv, phone] = await Promise.all([serverAuth().catch(() => null), providersOnThisPhone()]);
+      setServer(srv);
+      // Apple first on iPhone, as Apple asks.
+      const order: Provider[] = ['apple', 'google', 'microsoft'];
+      setProviders(order.filter((p) => phone.includes(p) && (srv?.providers ?? []).includes(p)));
+    })();
+  }, []);
+
+  const needCode = !!server?.accessCodeRequired;
+  const codeMissing = needCode && code.trim().length < 4;
 
   const go = async () => {
     setError(null);
@@ -19,6 +44,17 @@ export default function Welcome() {
       setError((e as Error).message);
     }
   };
+  const goWith = async (p: Provider) => {
+    setError(null);
+    if (codeMissing) return setError('Enter the tester access code first.');
+    try {
+      await signInWith(p, code);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const AppleButton = providers.includes('apple') ? appleButton() : null;
 
   return (
     <Screen>
@@ -36,54 +72,65 @@ export default function Welcome() {
       {signInNotice ? <Banner tone="gold" icon="vpn-key" text={signInNotice} /> : null}
 
       <Card style={{ gap: space.md }}>
-        <T variant="section">1. Sign in to your account</T>
-        {[
-          { label: 'Continue with Google', icon: 'account-circle' },
-          { label: 'Continue with Apple', icon: 'phone-iphone' },
-          { label: 'Continue with Microsoft', icon: 'window' },
-        ].map((p) => (
-          <Button
-            key={p.label}
-            label={p.label}
-            icon={p.icon}
-            variant="secondary"
-            onPress={() =>
-              Alert.alert('Coming with the first release', 'This prototype signs you in by name below. No new password to remember later.')
-            }
+        <T variant="section">Sign in to your account</T>
+        {needCode ? (
+          <Field
+            label="Tester access code"
+            value={code}
+            onChangeText={setCode}
+            placeholder="The test server's code"
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            hint="The same code for every tester, not a family invite code (you enter that after signing in)."
           />
-        ))}
+        ) : null}
+        {providers.map((p) =>
+          p === 'apple' && AppleButton ? (
+            <AppleButton key={p} dark={dark} onPress={() => goWith('apple')} />
+          ) : (
+            <Button key={p} label={LABELS[p].label} icon={LABELS[p].icon} variant="secondary" onPress={() => goWith(p)} loading={busy} />
+          ),
+        )}
         <T variant="caption" muted>
-          Google, Apple or Microsoft only confirm who you are. Your own passphrase and Face ID unlock your vault key.
+          {providers.length
+            ? 'Google, Apple or Microsoft only confirm who you are. They never see your vault. Your own passphrase and Face ID unlock it.'
+            : server && server.providers.length
+              ? 'Signing in with Google, Apple or Microsoft needs the installed FamilyVault app (not Expo Go).'
+              : 'Signing in with Google, Apple or Microsoft is being set up on this server.'}
         </T>
+        <ErrorText error={error} />
       </Card>
 
-      <Card style={{ gap: space.lg }}>
-        <T variant="section">Prototype sign-in</T>
-        <Field
-          label="Your first name"
-          value={name}
-          onChangeText={setName}
-          placeholder="Arun"
-          autoCapitalize="words"
-          autoComplete="given-name"
-          returnKeyType="next"
-          hint="On the shared test server, pick a name nobody else will use, such as arun.s. Use the same name to get back in."
-        />
-        <Field
-          label="Tester access code"
-          value={code}
-          onChangeText={setCode}
-          placeholder="The test server's code"
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          returnKeyType="go"
-          onSubmitEditing={go}
-          hint="The same code for every tester, not a family invite code (you enter that after signing in). Leave empty for a server on your own computer."
-        />
-        <ErrorText error={error} />
-        <Button label="Continue" icon="arrow-forward" onPress={go} disabled={name.trim().length < 2} loading={busy} />
-      </Card>
+      {server?.testSignIn !== false ? (
+        <Card style={{ gap: space.lg }}>
+          <T variant="section">Test sign-in by name</T>
+          <Field
+            label="Your first name"
+            value={name}
+            onChangeText={setName}
+            placeholder="Arun"
+            autoCapitalize="words"
+            autoComplete="given-name"
+            returnKeyType={needCode ? 'next' : 'go'}
+            onSubmitEditing={needCode ? undefined : go}
+            hint="Test server only. Pick a name nobody else will use, such as arun.s. Use the same name to get back in."
+          />
+          {!server ? (
+            <Field
+              label="Tester access code"
+              value={code}
+              onChangeText={setCode}
+              placeholder="The test server's code"
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              hint="Leave empty for a server on your own computer."
+            />
+          ) : null}
+          <Button label="Continue" icon="arrow-forward" variant={providers.length ? 'secondary' : 'primary'} onPress={go} disabled={name.trim().length < 2} loading={busy} />
+        </Card>
+      ) : null}
 
       <Banner
         tone="gold"
@@ -92,4 +139,26 @@ export default function Welcome() {
       />
     </Screen>
   );
+}
+
+/** Apple's own button (Apple requires its look). Only loaded where the native module exists. */
+function appleButton() {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Apple = require('expo-apple-authentication') as typeof import('expo-apple-authentication');
+    return function AppleSignInButton({ dark, onPress }: { dark: boolean; onPress: () => void }) {
+      return (
+        <Apple.AppleAuthenticationButton
+          buttonType={Apple.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={dark ? Apple.AppleAuthenticationButtonStyle.WHITE : Apple.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={8}
+          style={{ height: 48, width: '100%' }}
+          onPress={onPress}
+        />
+      );
+    };
+  } catch {
+    return null;
+  }
 }

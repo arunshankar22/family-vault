@@ -21,8 +21,17 @@ const withOnDeviceTextModel = (config) =>
     return c;
   });
 
+// Google sign-in on iPhone needs the iOS client ID's reversed form as a URL scheme.
+// Added only once the client IDs are in app.json (extra.auth), so builds work before that.
+const withGoogleSignIn = (config) => {
+  const iosClientId = config.extra?.auth?.googleIosClientId;
+  if (!iosClientId) return config;
+  const iosUrlScheme = `com.googleusercontent.apps.${iosClientId.replace(/\.apps\.googleusercontent\.com$/, '')}`;
+  return { ...config, plugins: [...(config.plugins ?? []), ['@react-native-google-signin/google-signin', { iosUrlScheme }]] };
+};
+
 module.exports = ({ config }) => {
   const file = process.env.GOOGLE_SERVICES_JSON || (fs.existsSync(path.join(__dirname, 'google-services.json')) ? './google-services.json' : null);
   const withFirebase = file ? { ...config, android: { ...config.android, googleServicesFile: file } } : config;
-  return withMinSdk26(withOnDeviceTextModel(withFirebase));
+  return withMinSdk26(withOnDeviceTextModel(withGoogleSignIn(withFirebase)));
 };

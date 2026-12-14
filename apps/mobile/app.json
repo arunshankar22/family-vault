@@ -13,7 +13,8 @@
       "infoPlist": {
         "NSFaceIDUsageDescription": "Unlock your family vault with Face ID.",
         "NSCameraUsageDescription": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.familyvault.prototype",
@@ -50,7 +51,9 @@
         {
           "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
         }
-      ]
+      ],
+      "expo-apple-authentication",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
@@ -59,6 +62,12 @@
       "apiUrl": "https://familyvault-test.fly.dev",
       "eas": {
         "projectId": "7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
+      },
+      "auth": {
+        "googleWebClientId": "",
+        "googleIosClientId": "",
+        "googleAndroidClientId": "",
+        "microsoftClientId": ""
       }
     },
     "runtimeVersion": {
