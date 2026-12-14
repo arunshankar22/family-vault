@@ -34,7 +34,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE || 'COMPANY_OR_ORGANIZATION' }}
-      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+      # The variable wins; a secret with the same name also works. Fallback: FamilyVault Prototype's Apple ID (not a secret).
+      ASC_APP_ID: ${{ vars.ASC_APP_ID || secrets.ASC_APP_ID || '6847054623' }}
       WHAT_TO_TEST: ${{ inputs.what_to_test || 'Thanks for testing FamilyVault! Please use made-up details only. Try signing in, adding a few records (or Settings > Load a sample family), inviting a nominee, and the inactivity check-in. Send us anything confusing from Settings > Send feedback.' }}
     steps:
       - name: Check setup
