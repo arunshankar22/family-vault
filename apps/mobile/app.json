@@ -64,9 +64,9 @@
         "projectId": "7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
       },
       "auth": {
-        "googleWebClientId": "",
-        "googleIosClientId": "",
-        "googleAndroidClientId": "",
+        "googleWebClientId": "529420161586-4m8o7oloc5h1q4k451df4s8de7fldsis.apps.googleusercontent.com",
+        "googleIosClientId": "529420161586-1hi45h4786g9cmp11sv92sqc4d1stje2.apps.googleusercontent.com",
+        "googleAndroidClientId": "529420161586-tf14u6e9g6fup0ep0p9rlqspkg08gt0a.apps.googleusercontent.com",
         "microsoftClientId": "351e7ce1-3896-483d-ada8-d99086f14bc1"
       }
     },

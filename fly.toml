@@ -21,7 +21,7 @@ primary_region = 'sin'
   CHECKIN_MIN_HOURS = '0.05'
   # Sign in with Apple / Google / Microsoft: the app's client IDs (public, not secrets). Empty = provider off.
   APPLE_AUDIENCES = 'com.familyvault.prototype'
-  GOOGLE_CLIENT_IDS = ''
+  GOOGLE_CLIENT_IDS = '529420161586-4m8o7oloc5h1q4k451df4s8de7fldsis.apps.googleusercontent.com,529420161586-1hi45h4786g9cmp11sv92sqc4d1stje2.apps.googleusercontent.com'
   MICROSOFT_CLIENT_IDS = '351e7ce1-3896-483d-ada8-d99086f14bc1'
 
 [http_service]
