@@ -4,6 +4,8 @@ An end-to-end encrypted family vault. The **Keeper** records what the family wou
 
 > **Prototype: synthetic data only.** Do not store real account numbers, passwords or documents until the company, insurance and an independent penetration test are in place.
 
+Full setup reference (accounts, servers, builds, local run on Mac and Windows): [docs/SETUP.md](docs/SETUP.md).
+
 ## Repository layout
 
 | Path | What it is |
