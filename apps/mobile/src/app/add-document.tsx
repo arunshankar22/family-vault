@@ -47,7 +47,7 @@ const TAG_EXAMPLES: Record<DocType, string> = {
 
 export default function AddDocument() {
   const params = useLocalSearchParams<{ id?: string; type?: DocType; handoff?: string }>();
-  const { entries, myVaultId, vault, saveEntry, deleteEntry, uploadPhoto, readFile } = useSession();
+  const { entries, vault, saveEntry, deleteEntry, uploadPhoto, readFile } = useSession();
   const { colors } = useTheme();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
   const itemId = useMemo(() => existing?.id ?? newId(), [existing?.id]);
@@ -86,11 +86,11 @@ export default function AddDocument() {
   const [reading, setReading] = useState(false);
   const type = DOC_TYPES.find((t) => t.id === docType)!;
 
-  if (!myVaultId || (vault && vault.id !== myVaultId)) {
+  if (vault?.role !== 'owner') {
     return (
       <Screen>
         <Header title="Add document" />
-        <Banner text="Switch to your own vault to add personal documents." />
+        <Banner text="Switch to a vault you keep (yours or a child's) to add personal documents." />
       </Screen>
     );
   }

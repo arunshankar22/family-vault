@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { Banner, Button, Card, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../../components/ui';
 import { durationText } from '../../lib/check-in';
+import { adultYmd, ageOn } from '../../lib/guardian';
+import { formatDate } from '../../lib/documents';
 import { formatDateTime } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import { OwnVaultPrompt } from '../../features/own-vault-prompt';
@@ -15,7 +17,7 @@ const STATUS_TEXT = {
 } as const;
 
 export default function Family() {
-  const { vault, nominees, requests, removeNominee, cancelEmergency, checkIn, checkInNow } = useSession();
+  const { vault, vaults, nominees, requests, removeNominee, cancelEmergency, checkIn, checkInNow, switchVault } = useSession();
   const { colors } = useTheme();
 
   if (vault?.role !== 'owner') {
@@ -31,6 +33,7 @@ export default function Family() {
 
   const nameOf = (nomineeId: string) => nominees.find((n) => n.id === nomineeId)?.label?.name ?? 'A nominee';
   const waiting = requests.filter((r) => r.status === 'waiting');
+  const children = vaults.filter((v) => v.role === 'owner' && v.kind === 'child');
 
   return (
     <Screen>
@@ -38,8 +41,30 @@ export default function Family() {
         Family
       </T>
 
+      {vault.kind === 'child' ? (
+        <Card style={{ gap: space.md }}>
+          <Pill label="Child's vault" icon="child-care" />
+          <T variant="title">You look after this vault for {vault.child?.name ?? 'a child'}</T>
+          <T variant="body" muted>
+            {vault.child
+              ? ageOn(vault.child.birthday) >= 18
+                ? `${vault.child.name} is 18 now. Hand the vault over so it becomes theirs.`
+                : `${vault.child.name} turns 18 on ${formatDate(adultYmd(vault.child.birthday))}. Then you can hand it over.`
+              : 'Hand it over when they turn 18.'}
+          </T>
+          <Button label="Hand over" icon="key" onPress={() => router.push({ pathname: '/handover', params: { id: vault.id } })} />
+        </Card>
+      ) : null}
+
       {waiting.map((r) => (
-        <Card key={r.id} style={{ gap: space.md, backgroundColor: colors.brandGoldSoft, borderColor: 'transparent' }}>
+        <Card
+          key={r.id}
+          style={{
+            gap: space.md,
+            backgroundColor: colors.brandGoldSoft,
+            borderColor: 'transparent',
+          }}
+        >
           <Pill label="Emergency request" tone="gold" icon="notifications-active" />
           <T variant="title" color={colors.onBrandGold}>
             {r.reason === 'inactivity'
@@ -57,30 +82,42 @@ export default function Family() {
             onPress={() =>
               Alert.alert('Stop this request?', 'Nothing will be shared. They can ask again later.', [
                 { text: 'Keep it', style: 'cancel' },
-                { text: 'Stop it', style: 'destructive', onPress: () => cancelEmergency(r.id) },
+                {
+                  text: 'Stop it',
+                  style: 'destructive',
+                  onPress: () => cancelEmergency(r.id),
+                },
               ])
             }
           />
         </Card>
       ))}
 
-      <ListGroup>
-        <ListRow
-          icon={checkIn?.enabled ? 'event-available' : 'event-busy'}
-          iconColor={checkIn?.state === 'due' || checkIn?.state === 'alerted' ? colors.warning : checkIn?.enabled ? colors.brandPrimary : colors.inkSecondary}
-          title="Inactivity check-in"
-          subtitle={
-            !checkIn?.enabled
-              ? 'Off · alert family if you go quiet'
-              : checkIn.state === 'ok'
-                ? `On · every ${durationText(checkIn.intervalHours)}`
-                : checkIn.state === 'due'
-                  ? 'Check-in missed · tap to check in'
-                  : 'Family alerted · tap to check in'
-          }
-          onPress={() => router.push('/check-in')}
-        />
-      </ListGroup>
+      {vault.kind === 'child' ? null : (
+        <ListGroup>
+          <ListRow
+            icon={checkIn?.enabled ? 'event-available' : 'event-busy'}
+            iconColor={
+              checkIn?.state === 'due' || checkIn?.state === 'alerted'
+                ? colors.warning
+                : checkIn?.enabled
+                  ? colors.brandPrimary
+                  : colors.inkSecondary
+            }
+            title="Inactivity check-in"
+            subtitle={
+              !checkIn?.enabled
+                ? 'Off · alert family if you go quiet'
+                : checkIn.state === 'ok'
+                  ? `On · every ${durationText(checkIn.intervalHours)}`
+                  : checkIn.state === 'due'
+                    ? 'Check-in missed · tap to check in'
+                    : 'Family alerted · tap to check in'
+            }
+            onPress={() => router.push('/check-in')}
+          />
+        </ListGroup>
+      )}
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Nominees" trailing={`${nominees.length} set`} />
@@ -95,14 +132,25 @@ export default function Family() {
                 subtitle={`${STATUS_TEXT[n.status]} · layer ${n.layers.join(', ')} · waits ${durationText(n.waitHours ?? checkIn?.defaultWaitHours ?? 168)}`}
                 onPress={() =>
                   Alert.alert(n.label?.name ?? 'Nominee', undefined, [
-                    { text: 'Change waiting period', onPress: () => router.push({ pathname: '/nominee-wait', params: { id: n.id } }) },
+                    {
+                      text: 'Change waiting period',
+                      onPress: () =>
+                        router.push({
+                          pathname: '/nominee-wait',
+                          params: { id: n.id },
+                        }),
+                    },
                     {
                       text: 'Remove',
                       style: 'destructive',
                       onPress: () =>
                         Alert.alert('Remove this person?', 'Their access is deleted straight away.', [
                           { text: 'Keep', style: 'cancel' },
-                          { text: 'Remove', style: 'destructive', onPress: () => removeNominee(n.id) },
+                          {
+                            text: 'Remove',
+                            style: 'destructive',
+                            onPress: () => removeNominee(n.id),
+                          },
                         ]),
                     },
                     { text: 'Cancel', style: 'cancel' },
@@ -114,8 +162,42 @@ export default function Family() {
         ) : (
           <Banner tone="gold" icon="warning-amber" text="Without a nominee, nobody can open your vault. Not even us." />
         )}
-        <Button label="Invite a nominee" variant={nominees.length ? 'secondary' : 'primary'} icon="person-add" onPress={() => router.push('/invite')} />
+        <Button
+          label="Invite a nominee"
+          variant={nominees.length ? 'secondary' : 'primary'}
+          icon="person-add"
+          onPress={() => router.push('/invite')}
+        />
       </View>
+
+      {vault.kind === 'child' ? null : (
+        <View style={{ gap: space.md }}>
+          <SectionTitle title="Children's vaults" trailing={children.length ? `${children.length}` : undefined} />
+          <T variant="body" muted>
+            Keep a child's documents in their own vault. When they turn 18, hand it over and it becomes theirs.
+          </T>
+          {children.length ? (
+            <ListGroup>
+              {children.map((c) => (
+                <ListRow
+                  key={c.id}
+                  icon="child-care"
+                  title={c.child?.name ?? c.name ?? "Child's vault"}
+                  subtitle={
+                    c.child
+                      ? ageOn(c.child.birthday) >= 18
+                        ? 'Turned 18 · ready to hand over'
+                        : `Age ${ageOn(c.child.birthday)} · hand over from ${formatDate(adultYmd(c.child.birthday))}`
+                      : undefined
+                  }
+                  onPress={() => switchVault(c.id).then(() => router.replace('/home'))}
+                />
+              ))}
+            </ListGroup>
+          ) : null}
+          <Button label="Add a child" variant="secondary" icon="child-care" onPress={() => router.push('/child-new')} />
+        </View>
+      )}
 
       {requests.some((r) => r.status !== 'waiting') ? (
         <View style={{ gap: space.md }}>

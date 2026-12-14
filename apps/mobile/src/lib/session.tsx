@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
+import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, Handover, ItemShareGrant, Me, Nomination, Nominee, SharedLink, StoredItem } from '@familyvault/contract';
 import {
   fromBase64,
   toBase64,
@@ -16,6 +16,8 @@ import {
 import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, socialSignIn } from './api';
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
+import { safetyCode, type ChildInfo } from './guardian';
+import { cancelAdultReminder, scheduleAdultReminder } from './reminders';
 import { pushToken } from './push';
 import * as Notifications from 'expo-notifications';
 import { getCrypto, kdfForThisDevice } from './crypto';
@@ -58,6 +60,10 @@ export interface ActiveVault {
   keeperName: string | null;
   /** Layers this device can open right now. */
   openLayers: Layer[];
+  /** 'child' for a vault a guardian keeps for a child until they take it over at 18. */
+  kind: 'own' | 'child';
+  /** The child's name and birthday, kept encrypted inside the vault (guardian's view only). */
+  child: ChildInfo | null;
 }
 
 interface VaultState extends ActiveVault {
@@ -126,6 +132,18 @@ interface SessionValue {
 
   switchVault(vaultId: string): Promise<void>;
   createVault(name: string): Promise<void>;
+  /** A guardian starts a vault for a child, to hand over when they turn 18. */
+  createChildVault(child: ChildInfo): Promise<string>;
+  handoverFor(vaultId: string): Promise<Handover | null>;
+  startHandover(vaultId: string): Promise<{ code: string; expiresAt: string }>;
+  cancelHandover(vaultId: string): Promise<void>;
+  /** The guardian's phone seals the vault keys to the child's account and gives the vault to them. */
+  finishHandover(vaultId: string, handover: Handover): Promise<void>;
+  /** The child's side: accept the code the guardian gave them. */
+  acceptHandover(code: string): Promise<Handover>;
+  myHandovers(): Promise<Handover[]>;
+  /** This account's safety code, to compare with the guardian's screen. */
+  mySafetyCode: string | null;
   refresh(): Promise<void>;
   saveEntry(content: EntryContent, layer: Layer, id?: string, fileIds?: string[]): Promise<Entry>;
   deleteEntry(id: string): Promise<void>;
@@ -280,7 +298,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       vaultKeys.current.set(vaultId, lks);
       const l1 = lks.get(1);
       const v = await api.getVault(vaultId);
-      const nameContent = l1 ? safe(() => vc.decryptItem<{ name: string; keeperName?: string }>(v.encryptedName, l1, NAME_CTX)) : null;
+      const nameContent = l1 ? safe(() => vc.decryptItem<{ name: string; keeperName?: string; child?: ChildInfo }>(v.encryptedName, l1, NAME_CTX)) : null;
 
       const stored = await api.items(vaultId);
       for (const s of stored) rawItems.current.set(`${vaultId}/${s.id}`, s);
@@ -318,6 +336,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         name: nameContent?.name ?? null,
         keeperName: nameContent?.keeperName ?? null,
         openLayers: [...lks.keys()].sort(),
+        kind: v.kind === 'child' ? 'child' : 'own',
+        child: v.kind === 'child' ? (nameContent?.child ?? null) : null,
         entries,
         nominees,
         requests,
@@ -338,7 +358,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       for (const v of m.ownedVaults) states.push(await loadOne(vc, v.id, 'owner', null));
       for (const n of m.nominations) states.push(await loadOne(vc, n.vaultId, 'nominee', n));
       setVaultStates(states);
-      setActiveId((cur) => (cur && states.some((s) => s.id === cur) ? cur : (states[0]?.id ?? null)));
+      const home = states.find((s) => s.role === 'owner' && s.kind !== 'child') ?? states.find((s) => s.kind !== 'child') ?? states[0];
+      setActiveId((cur) => (cur && states.some((s) => s.id === cur) ? cur : (home?.id ?? null)));
 
       // People to share with, named from what this device can read.
       const raw = await api.contacts();
@@ -393,7 +414,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const m = await api.me();
     setMe(m);
-    const own = m.ownedVaults[0]?.id;
+    const own = ownVaultOf(m)?.id;
     if (own) setCheckIn(await safeAsync(() => api.getCheckIn(own)));
     await loadAll(m);
   }, [api, loadAll]);
@@ -442,7 +463,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const m = await api.me();
       setMe(m);
       // Unlocking your own vault counts as checking in (and stops alerts a missed check-in started).
-      const own = m.ownedVaults[0]?.id;
+      const own = ownVaultOf(m)?.id;
       const c = own ? await safeAsync(() => api.checkIn(own)) : null;
       setCheckIn(c);
       void scheduleCheckInReminders(c);
@@ -642,7 +663,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // ---------- vaults ----------
 
-  const myVault = vaultStates.find((v) => v.role === 'owner') ?? null;
+  const myVault = vaultStates.find((v) => v.role === 'owner' && v.kind !== 'child') ?? null;
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
   const active = vaultStates.find((v) => v.id === activeId) ?? vaultStates[0] ?? null;
 
   const switchVault = useCallback(async (vaultId: string) => {
@@ -667,9 +690,75 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api, displayName, refresh, switchVault, withBusy],
   );
 
+  // ---------- children's vaults and the handover at 18 ----------
+
+  const createChildVault = useCallback(
+    (child: ChildInfo) =>
+      withBusy(async () => {
+        const vc = await getCrypto();
+        const pk = vc.recipientKeys(keys.current!.bundle);
+        const lks = new Map<Layer, Uint8Array>(([1, 2, 3] as Layer[]).map((l) => [l, vc.generateLayerKey()]));
+        const v = await api.createVault({
+          kind: 'child',
+          encryptedName: vc.encryptItem({ name: `${child.name}'s vault`, keeperName: displayName || undefined, child }, lks.get(1)!, NAME_CTX),
+          ownerGrants: [...lks].map(([layer, key]) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(key, pk) })),
+        });
+        await scheduleAdultReminder(v.id, child.birthday);
+        await refresh();
+        return v.id;
+      }),
+    [api, displayName, refresh, withBusy],
+  );
+
+  const handoverFor = useCallback(async (vaultId: string) => (await api.getHandover(vaultId)).handover, [api]);
+
+  const startHandover = useCallback(
+    async (vaultId: string) => {
+      const r = await api.startHandover(vaultId);
+      return { code: r.inviteCode, expiresAt: r.expiresAt };
+    },
+    [api],
+  );
+
+  const cancelHandover = useCallback((vaultId: string) => api.cancelHandover(vaultId), [api]);
+
+  const finishHandover = useCallback(
+    (vaultId: string, handover: Handover) =>
+      withBusy(async () => {
+        const bundle = handover.child?.keys;
+        if (handover.status !== 'accepted' || !bundle) throw new Error('Your child has not accepted the handover yet.');
+        const lks = vaultKeys.current.get(vaultId);
+        if (!lks || lks.size < 3) throw new Error('This phone does not hold all of the vault keys.');
+        const vc = await getCrypto();
+        const to = vc.recipientKeys(bundle);
+        await api.completeHandover(vaultId, [...lks].map(([layer, key]) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(key, to) })));
+        await cancelAdultReminder(vaultId);
+        vaultKeys.current.delete(vaultId);
+        if (activeIdRef.current === vaultId) setActiveId(null);
+        await refresh();
+      }),
+    [api, refresh, withBusy],
+  );
+
+  const acceptHandover = useCallback(
+    (code: string) =>
+      withBusy(async () => {
+        const h = await api.acceptHandover(code.trim());
+        await refresh();
+        return h;
+      }),
+    [api, refresh, withBusy],
+  );
+
+  const myHandovers = useCallback(() => api.myHandovers(), [api]);
+
+  const mySafetyCode = me?.keys ? safetyCode(me.keys) : null;
+
   /** The owner's own vault and its keys, for anything that changes records. */
   const mine = useCallback(() => {
-    const v = statesRef.current.find((s) => s.role === 'owner');
+    // The vault on screen when the person keeps it (their own, or a child's), else their own.
+    const shown = statesRef.current.find((s) => s.id === activeIdRef.current && s.role === 'owner');
+    const v = shown ?? statesRef.current.find((s) => s.role === 'owner' && s.kind !== 'child');
     const lks = v && vaultKeys.current.get(v.id);
     if (!v || !lks) throw new Error('Start your own vault first.');
     return { v, lks };
@@ -850,7 +939,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [status, refresh]);
 
-  const ownVaultId = me?.ownedVaults[0]?.id ?? null;
+  const ownVaultId = (me && ownVaultOf(me)?.id) ?? null;
   const checkInNow = useCallback(async () => {
     if (!ownVaultId) return;
     const c = await api.checkIn(ownVaultId);
@@ -992,6 +1081,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     lock,
     switchVault,
     createVault,
+    createChildVault,
+    handoverFor,
+    startHandover,
+    cancelHandover,
+    finishHandover,
+    acceptHandover,
+    myHandovers,
+    mySafetyCode,
     refresh,
     saveEntry,
     deleteEntry,
@@ -1024,7 +1121,12 @@ const pick = (s: VaultState): ActiveVault => ({
   name: s.name,
   keeperName: s.keeperName,
   openLayers: s.openLayers,
+  kind: s.kind,
+  child: s.child,
 });
+
+/** The person's own vault (not a child's vault they look after). */
+const ownVaultOf = (m: Me) => m.ownedVaults.find((v) => v.kind !== 'child') ?? null;
 
 function decryptAll(vc: VaultCrypto, stored: StoredItem[], keys: Map<Layer, Uint8Array>): Entry[] {
   const out: Entry[] = [];

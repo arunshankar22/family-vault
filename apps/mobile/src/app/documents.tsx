@@ -16,12 +16,12 @@ type Tab = 'all' | DocType;
 /** Personal documents: IDs, education and work records, in one encrypted place, grouped by tabs. */
 export default function Documents() {
   const { vault: vaultParam } = useLocalSearchParams<{ vault?: string }>();
-  const { vault, myVaultId, poolFor } = useSession();
+  const { vault, vaults, poolFor } = useSession();
   const { colors } = useTheme();
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const vaultId = vaultParam ?? vault?.id;
-  const isOwner = !!vaultId && vaultId === myVaultId;
+  const isOwner = !!vaultId && vaults.some((v) => v.id === vaultId && v.role === 'owner');
   const docs = records(poolFor(vaultId)).filter(isPersonalDoc);
   const searching = query.trim().length > 0;
   const found = searching ? searchRecords(docs, query) : [];

@@ -18,7 +18,7 @@ import { space } from '../../theme/tokens';
 
 export default function ItemScreen() {
   const { id, vault: vaultParam } = useLocalSearchParams<{ id: string; vault?: string }>();
-  const { vault, vaults, myVaultId, readFile, poolFor, shared, contacts, buildPackage } = useSession();
+  const { vault, vaults, readFile, poolFor, shared, contacts, buildPackage } = useSession();
   const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -39,7 +39,7 @@ export default function ItemScreen() {
   const category = categoryById(r.category);
   const access = linked(entries, entry.id, 'access') as Entry<AccessContent> | null;
   const transfer = linked(entries, entry.id, 'transfer') as Entry<TransferContent> | null;
-  const isKeeper = !!vaultId && vaultId === myVaultId;
+  const isKeeper = !!vaultId && vaults.some((v) => v.id === vaultId && v.role === 'owner');
   const sharedIn = shared.find((x) => x.vaultId === vaultId && x.entry.id === entry.id);
   const vaultOpen = vaults.find((v) => v.id === vaultId)?.openLayers ?? [];
   // A layer counts as open here if the vault layer is open, or that piece was shared on its own.
