@@ -150,8 +150,14 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
           {stats.map((s) => (
             <ListRow
               key={s.id}
-              icon={s.count ? 'check-circle' : 'radio-button-unchecked'}
+              icon={CATEGORIES.find((c) => c.id === s.id)?.icon ?? 'folder-open'}
               iconColor={s.count ? colors.brandPrimary : colors.inkSecondary}
+              right={
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  {s.count ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
+                  <Icon name="chevron-right" size={20} color={colors.inkSecondary} />
+                </View>
+              }
               title={s.title}
               subtitle={s.count ? `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}` : CATEGORIES.find((c) => c.id === s.id)!.example}
               onPress={() =>
