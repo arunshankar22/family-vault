@@ -1241,6 +1241,45 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/feedback:
+    post:
+      tags: [account]
+      operationId: sendFeedback
+      summary: |
+        A tester's feedback, or a crash report from the app. Plain text written by the tester (or the
+        error name and where it happened); never vault contents. Kept for the test only.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackRequest' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many reports from this account in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/admin/feedback:
+    get:
+      tags: [admin]
+      operationId: adminListFeedback
+      summary: The latest feedback and crash reports, newest first (at most 200).
+      security: [{ oauth2: [admin.verify] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FeedbackEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     oauth2:
@@ -1808,3 +1847,35 @@ components:
           oneOf:
             - { type: string, format: date-time }
             - { type: 'null' }
+    FeedbackRequest:
+      type: object
+      required: [kind, message]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [idea, problem, confusing, praise, crash] }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        screen: { type: string, maxLength: 120, description: Route the tester was on, for example /add-document. }
+        detail: { type: string, maxLength: 4000, description: For crashes, the scrubbed stack trace. }
+        app:
+          type: object
+          additionalProperties: false
+          properties:
+            version: { type: string, maxLength: 40 }
+            build: { type: string, maxLength: 40 }
+            updateId: { type: string, maxLength: 80 }
+            platform: { type: string, maxLength: 20 }
+            os: { type: string, maxLength: 40 }
+            device: { type: string, maxLength: 80 }
+            channel: { type: string, maxLength: 40 }
+    FeedbackEntry:
+      type: object
+      required: [id, kind, message, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string }
+        message: { type: string }
+        screen: { type: string }
+        detail: { type: string }
+        app: { type: object, additionalProperties: { type: string } }
+        account: { type: string, description: First 8 characters of the account id, to group reports from one tester. }
+        createdAt: { type: string, format: date-time }

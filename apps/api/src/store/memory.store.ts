@@ -6,6 +6,7 @@ import type {
   HandoverRecord,
   RefreshTokenRecord,
   EmergencyRequestRecord,
+  FeedbackRecord,
   FileRecord,
   ItemRecord,
   ItemShareRecord,
@@ -274,6 +275,17 @@ export class MemoryStore implements Store {
   async getProof(id: string) {
     const p = this.proofs.get(id);
     return p ? clone(p) : null;
+  }
+
+  private feedback: FeedbackRecord[] = [];
+  async addFeedback(f: FeedbackRecord) {
+    this.feedback.push(clone(f));
+  }
+  async listFeedback(limit: number) {
+    return clone([...this.feedback].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit));
+  }
+  async countFeedbackSince(userId: string, since: Date) {
+    return this.feedback.filter((f) => f.userId === userId && f.createdAt >= since).length;
   }
 
   private snapshot() {

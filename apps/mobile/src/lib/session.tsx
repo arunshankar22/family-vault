@@ -13,6 +13,7 @@ import {
   type LinkPackage,
   type VaultCrypto,
 } from '@familyvault/crypto';
+import { setReporter } from './diagnostics';
 import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, socialSignIn } from './api';
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
@@ -229,6 +230,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const statesRef = useRef<VaultState[]>([]);
+
   statesRef.current = vaultStates;
   const contactsRef = useRef<ContactView[]>([]);
   contactsRef.current = contacts;
@@ -303,6 +305,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [api]);
+
+  // Feedback and crash reports can be sent whenever this phone is signed in (locked or not).
+  useEffect(() => {
+    const signedIn = status === 'locked' || status === 'ready' || status === 'needsKeys';
+    setReporter(signedIn ? (r) => api.sendFeedback(r) : null);
+  }, [status, api]);
 
   // ---------- loading ----------
 

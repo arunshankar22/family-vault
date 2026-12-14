@@ -17,6 +17,17 @@
       "ios": {
         "simulator": true
       }
+    },
+    "testflight": {
+      "channel": "preview",
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "testflight": {
+      "ios": {}
     }
   }
 }

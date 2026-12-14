@@ -7,14 +7,16 @@ import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFonts } from 'expo-font';
-import { Stack, router, useSegments } from 'expo-router';
+import { Stack, router, usePathname, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../lib/session';
+import { installCrashHandler, reportCrash, setCurrentScreen } from '../lib/diagnostics';
+import { TestNotice } from '../features/test-notice';
 
 // Show family alerts even while the app is open.
 Notifications.setNotificationHandler({
@@ -23,6 +25,7 @@ Notifications.setNotificationHandler({
 import { ThemeProvider, useTheme } from '../theme/theme';
 
 SplashScreen.preventAutoHideAsync();
+installCrashHandler();
 
 const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start', 'new-recovery-kit'];
 
@@ -32,6 +35,8 @@ function Gate() {
   const segments = useSegments();
   const { colors, dark } = useTheme();
   const here = segments[0] ?? '';
+  const pathname = usePathname();
+  useEffect(() => setCurrentScreen(pathname), [pathname]);
 
   useEffect(() => {
     if (status === 'loading') return;
@@ -59,6 +64,7 @@ function Gate() {
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }} />
+      <TestNotice />
     </>
   );
 }
@@ -83,5 +89,35 @@ export default function RootLayout() {
         </SessionProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * Shown instead of a blank screen when a screen crashes. Reports the error (never vault contents)
+ * and lets the tester try again. Plain styles only: the theme may be what failed.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === 'dark';
+  useEffect(() => {
+    void reportCrash(error);
+  }, [error]);
+  const ink = dark ? '#ECF2EF' : '#17242D';
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: dark ? '#0D1412' : '#FAFAF8' }}>
+      <Text style={{ fontSize: 24, fontWeight: '600', color: ink }}>Something went wrong</Text>
+      <Text style={{ fontSize: 16, lineHeight: 22, color: ink }}>
+        Sorry, this screen stopped working. We have been sent the error (not your records). Your vault is safe.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void retry()}
+        style={{ backgroundColor: dark ? '#24A17E' : '#006B4F', borderRadius: 8, padding: 14, alignItems: 'center' }}
+      >
+        <Text style={{ color: dark ? '#061E17' : '#FFFFFF', fontSize: 16, fontWeight: '600' }}>Try again</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={{ padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: ink, fontSize: 16 }}>Go to the start</Text>
+      </Pressable>
+    </View>
   );
 }

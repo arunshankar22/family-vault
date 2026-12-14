@@ -5,6 +5,7 @@
  *   npm run admin -w @familyvault/api -- verify <requestId>
  *   npm run admin -w @familyvault/api -- reject <requestId>
  *   npm run admin -w @familyvault/api -- proof <requestId>    (needs VERIFIER_PUBLIC_KEY and VERIFIER_PRIVATE_KEY)
+ *   npm run admin -w @familyvault/api -- feedback             (tester feedback and crash reports, newest first)
  *   npm run admin -w @familyvault/api -- keygen               (makes the verification team's key pair)
  */
 import { writeFileSync } from 'node:fs';
@@ -46,6 +47,20 @@ async function main() {
     const list = (await res.json()) as Array<Record<string, string>>;
     if (!list.length) return console.log('No requests waiting for a proof check.');
     for (const r of list) console.log(`${r.id}  reason=${r.reason}  created=${r.createdAt}  waitUntil=${r.waitUntil}`);
+    return;
+  }
+  if (cmd === 'feedback') {
+    const res = await fetch(`${API}/v1/admin/feedback`, { headers });
+    if (!res.ok) throw new Error(`Could not read feedback (${res.status}).`);
+    const list = (await res.json()) as Array<{ kind: string; message: string; screen?: string; detail?: string; app?: Record<string, string>; account?: string; createdAt: string }>;
+    if (!list.length) return console.log('No feedback yet.');
+    if (id === '--json') return console.log(JSON.stringify(list, null, 2));
+    for (const f of list) {
+      const app = f.app ? `${f.app.platform ?? '?'} ${f.app.os ?? ''} · app ${f.app.version ?? '?'}${f.app.updateId ? ` (${f.app.updateId.slice(0, 8)})` : ''}` : '';
+      console.log(`\n[${f.createdAt}] ${f.kind.toUpperCase()}  tester ${f.account ?? '?'}  ${f.screen ?? ''}  ${app}`);
+      console.log(`  ${f.message.replace(/\n/g, '\n  ')}`);
+      if (f.detail) console.log(`  ${f.detail.split('\n').slice(0, 6).join('\n  ')}`);
+    }
     return;
   }
   if ((cmd === 'verify' || cmd === 'reject') && id) {

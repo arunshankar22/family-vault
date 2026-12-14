@@ -1,0 +1,107 @@
+name: Send iPhone app to TestFlight
+
+# Builds a store-signed iPhone app on Expo's servers and uploads it to TestFlight, so testers
+# install it from a TestFlight invite or public link instead of registering each iPhone.
+#
+# Start it by pushing a tag that begins with "testflight-" (for example from GitHub > Releases >
+# Draft a new release > Choose a tag > type testflight-1 > Create, or `git tag testflight-1 && git push origin testflight-1`),
+# or from the Actions tab once this workflow is on the default branch.
+#
+# Needs (README > TestFlight):
+#   secrets EXPO_TOKEN, ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, APPLE_TEAM_ID (already used by app-build.yml)
+#   variable ASC_APP_ID: the app's "Apple ID" number from App Store Connect > the app > App Information
+# The build listens to the same "preview" update channel, so code-only changes still reach testers
+# without a new TestFlight build.
+on:
+  push:
+    tags: ['testflight-*']
+  workflow_dispatch:
+    inputs:
+      what_to_test:
+        description: 'What testers should try in this build (shown in TestFlight)'
+        required: false
+
+concurrency: testflight
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE || 'COMPANY_OR_ORGANIZATION' }}
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+      WHAT_TO_TEST: ${{ inputs.what_to_test || 'Thanks for testing FamilyVault! Please use made-up details only. Try signing in, adding a few records (or Settings > Load a sample family), inviting a nominee, and the inactivity check-in. Send us anything confusing from Settings > Send feedback.' }}
+    steps:
+      - name: Check setup
+        run: |
+          missing=""
+          for v in EXPO_TOKEN ASC_API_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error title=Missing secrets::Add these repository secrets:$missing"; exit 1; fi
+          if ! [[ "$ASC_APP_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error title=No App Store Connect app::Create the app in App Store Connect (README > TestFlight), then add its Apple ID number as the repository variable ASC_APP_ID."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Apple key (temp file for this job only)
+        working-directory: apps/mobile
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          {
+            echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8"
+            echo "EXPO_ASC_KEY_ID=$ASC_KEY_ID"
+            echo "EXPO_ASC_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "EXPO_APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            echo "EXPO_APPLE_TEAM_TYPE=$APPLE_TEAM_TYPE"
+          } >> "$GITHUB_ENV"
+          # eas submit reads the key and app id from eas.json, so fill them in for this run only (never committed).
+          node -e '
+            const fs = require("fs");
+            const eas = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+            eas.submit.testflight.ios = {
+              ascAppId: process.env.ASC_APP_ID,
+              appleTeamId: process.env.APPLE_TEAM_ID,
+              ascApiKeyPath: process.env.RUNNER_TEMP + "/asc.p8",
+              ascApiKeyId: process.env.ASC_KEY_ID,
+              ascApiKeyIssuerId: process.env.ASC_ISSUER_ID,
+            };
+            fs.writeFileSync("eas.json", JSON.stringify(eas, null, 2));
+          '
+      - name: Build for the App Store (waits until Expo finishes)
+        working-directory: apps/mobile
+        run: |
+          set -o pipefail
+          eas build --platform ios --profile testflight --non-interactive --wait --json | tee build.json
+          node -e '
+            const b = JSON.parse(require("fs").readFileSync("build.json", "utf8"))[0];
+            const url = `https://expo.dev/accounts/${b.project?.ownerAccount?.name ?? "arunshankarb"}/projects/${b.project?.slug ?? "familyvault"}/builds/${b.id}`;
+            console.log(`Build ${b.status}: ${url}`);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### iPhone App Store build ${b.status} (build ${b.appBuildVersion ?? "?"})\n${url}\n`);
+            require("fs").appendFileSync(process.env.GITHUB_ENV, `BUILD_ID=${b.id}\n`);
+            if (b.status !== "FINISHED") process.exit(1);
+          '
+      - name: Upload to TestFlight
+        working-directory: apps/mobile
+        run: |
+          eas submit --platform ios --profile testflight --id "$BUILD_ID" --non-interactive --wait --what-to-test "$WHAT_TO_TEST"
+          {
+            echo "### Uploaded to TestFlight"
+            echo "Apple processes the build for 5 to 30 minutes. Then App Store Connect > FamilyVault > TestFlight:"
+            echo "answer the export compliance question once, and add the build to your tester group."
+          } >> "$GITHUB_STEP_SUMMARY"
