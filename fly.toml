@@ -22,7 +22,7 @@ primary_region = 'sin'
   # Sign in with Apple / Google / Microsoft: the app's client IDs (public, not secrets). Empty = provider off.
   APPLE_AUDIENCES = 'com.familyvault.prototype'
   GOOGLE_CLIENT_IDS = ''
-  MICROSOFT_CLIENT_IDS = ''
+  MICROSOFT_CLIENT_IDS = '351e7ce1-3896-483d-ada8-d99086f14bc1'
 
 [http_service]
   internal_port = 8080
