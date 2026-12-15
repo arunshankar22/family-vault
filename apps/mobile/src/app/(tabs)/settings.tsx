@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
+import { crashReportsEnabled, setCrashReportsEnabled } from '../../lib/diagnostics';
 import { Banner, ListGroup, ListRow, Screen, T } from '../../components/ui';
 import { API_URL } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -8,6 +10,10 @@ import { useSampleFamily } from '../../features/sample-family';
 export default function Settings() {
   const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId, testNotifications } = useSession();
   const loadSample = useSampleFamily();
+  const [crashOn, setCrashOn] = useState(true);
+  useEffect(() => {
+    void crashReportsEnabled().then(setCrashOn);
+  }, []);
 
   return (
     <Screen>
@@ -40,6 +46,24 @@ export default function Settings() {
               (e: Error) => Alert.alert('Could not test', e.message),
             )
           }
+        />
+      </ListGroup>
+
+      <ListGroup>
+        <ListRow
+          icon="feedback"
+          title="Send feedback"
+          subtitle="Tell the test team what was confusing or went wrong"
+          onPress={() => router.push('/feedback')}
+        />
+        <ListRow
+          icon="bug-report"
+          title="Crash reports"
+          subtitle={crashOn ? 'On · sends the error only, never your records' : 'Off · tap to turn on'}
+          onPress={() => {
+            const next = !crashOn;
+            void setCrashReportsEnabled(next).then(() => setCrashOn(next));
+          }}
         />
       </ListGroup>
 
@@ -93,7 +117,7 @@ export default function Settings() {
           }
         />
       </ListGroup>
-      <Banner tone="gold" icon="science" text={`Prototype build · synthetic data only · API ${API_URL}`} />
+      <Banner tone="gold" icon="science" text={`Test version · use made-up details only · server outside Australia, not yet security-reviewed · ${API_URL}`} />
     </Screen>
   );
 }

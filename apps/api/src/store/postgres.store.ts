@@ -8,6 +8,7 @@ import type {
   HandoverRecord,
   RefreshTokenRecord,
   EmergencyRequestRecord,
+  FeedbackRecord,
   FileRecord,
   ItemRecord,
   ItemShareRecord,
@@ -399,6 +400,30 @@ export class PostgresStore implements Store {
       ? { id: r.id, vaultId: r.vault_id, nomineeId: r.nominee_id, sealedKey: r.sealed_key, content: r.content, createdAt: r.created_at }
       : null;
   }
+
+  async addFeedback(f: FeedbackRecord) {
+    await this.rows(
+      `INSERT INTO feedback (id, user_id, kind, message, screen, detail, app, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [f.id, f.userId, f.kind, f.message, f.screen, f.detail, JSON.stringify(f.app), f.createdAt],
+    );
+  }
+  async listFeedback(limit: number) {
+    const rows = await this.rows('SELECT * FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      kind: r.kind,
+      message: r.message,
+      screen: r.screen,
+      detail: r.detail,
+      app: r.app ?? {},
+      createdAt: r.created_at,
+    }));
+  }
+  async countFeedbackSince(userId: string, since: Date) {
+    const [r] = await this.rows('SELECT count(*)::int AS n FROM feedback WHERE user_id = $1 AND created_at >= $2', [userId, since]);
+    return (r?.n as number) ?? 0;
+  }
 }
 
 const toShare = (r: Row): ItemShareRecord => ({
@@ -480,4 +505,5 @@ const toRequest = (r: Row): EmergencyRequestRecord => ({
   createdAt: r.created_at,
   waitUntil: r.wait_until,
   cancelledAt: r.cancelled_at,
+
 });

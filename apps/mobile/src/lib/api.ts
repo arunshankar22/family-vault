@@ -8,6 +8,7 @@ import type {
   CreateLinkRequest,
   EncryptedItem,
   AuthSession,
+  FeedbackRequest,
   Handover,
   HandoverInvitation,
   SignInMethod,
@@ -165,6 +166,7 @@ export class ApiClient {
   attachProof = (requestId: string, proofFileId: string) =>
     this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/proof`, { proofFileId });
 
+  sendFeedback = (body: FeedbackRequest) => this.call<void>('POST', '/v1/feedback', body);
   setPushToken = (token: string, active: boolean) => this.call<void>('PUT', '/v1/me/push-token', { token, active });
   testPush = () =>
     this.call<{ phones: number; results: Array<{ status: string; error?: string; message?: string }> }>('POST', '/v1/me/push-test');
