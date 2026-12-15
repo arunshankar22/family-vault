@@ -200,7 +200,9 @@ Google Play internal testing is possible later (it needs a Google Play Console a
   screen with Try again) are sent the same way. `src/lib/scrub.ts` removes emails, long numbers, link keys
   after `#`, query strings and long encoded values first. No third-party crash service, no device name.
   Testers can turn crash reports off in Settings. A report that cannot be sent waits on the phone until next sign-in.
-- Read them: `API_URL=https://familyvault-test.fly.dev TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- feedback`
+- Read them in a browser: `https://familyvault-test.fly.dev/admin/feedback`, then enter the staff `ADMIN_ACCESS_CODE`
+  (only on servers that have one; 10 wrong codes lock that address out for 15 minutes). Filter by feedback or crashes, or search.
+- Or in Terminal: `API_URL=https://familyvault-test.fly.dev TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- feedback`
   (add `--json` for the raw list). `fly logs` shows one line per report, without the text.
 - First launch shows a one-time notice: made-up details only, server outside Australia and not yet security-reviewed,
   accounts may be wiped. Bump `TEST_NOTICE_VERSION` in `src/lib/diagnostics.ts` to show it again.

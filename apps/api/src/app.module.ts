@@ -12,6 +12,7 @@ import { AuthController, SignInMethodsController } from './http/auth.controller.
 import { DevTokenController } from './http/dev-token.controller.js';
 import { SOCIAL_KEYS, type ProviderKeys } from './auth/social.js';
 import { FeedbackController } from './http/feedback.controller.js';
+import { FeedbackPageController } from './http/feedback-page.controller.js';
 import { HealthController } from './http/health.controller.js';
 import { BLOB_STORAGE, type BlobStorage } from './store/blob-storage.js';
 import { STORE, type Store } from './store/store.js';
@@ -40,6 +41,7 @@ export class AppModule {
         LinkViewerController,
         HealthController,
         FeedbackController,
+        FeedbackPageController,
         AuthController,
         SignInMethodsController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),

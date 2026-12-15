@@ -65,12 +65,12 @@ describe(`tester feedback (${DB_URL ? 'postgres' : 'memory'})`, () => {
     await request(app.getHttpServer())
       .post('/v1/feedback')
       .set('Authorization', `Bearer ${t}`)
-      .send({ kind: 'crash', message: 'TypeError: x is undefined', detail: 'at render (home.tsx)', app: app_ })
+      .send({ kind: 'crash', message: `TypeError: x is undefined ${RUN}`, detail: 'at render (home.tsx)', app: app_ })
       .expect(204);
 
     const admin = await token('fb-staff', true);
     const list = (await request(app.getHttpServer()).get('/v1/admin/feedback').set('Authorization', `Bearer ${admin}`).expect(200)).body;
-    const mine = list.filter((f: { message: string; kind: string }) => f.message.includes(RUN) || f.kind === 'crash');
+    const mine = list.filter((f: { message: string; kind: string }) => f.message.includes(RUN));
     expect(mine.map((f: { kind: string }) => f.kind)).toEqual(expect.arrayContaining(['confusing', 'crash']));
     expect(mine[0].app.platform).toBe('ios');
     expect(mine[0].account).toHaveLength(8);
@@ -94,5 +94,43 @@ describe(`tester feedback (${DB_URL ? 'postgres' : 'memory'})`, () => {
     await request(app.getHttpServer()).post('/v1/feedback').set('Authorization', `Bearer ${t}`).send({ kind: 'crash', message: 'boom' }).expect(429);
     now = new Date(now.getTime() + 3_700_000);
     await request(app.getHttpServer()).post('/v1/feedback').set('Authorization', `Bearer ${t}`).send({ kind: 'crash', message: 'boom' }).expect(204);
+  });
+});
+
+describe('staff feedback page', () => {
+  let pageApp: INestApplication;
+  beforeAll(async () => {
+    const mod = await Test.createTestingModule({
+      imports: [
+        AppModule.create({
+          config: { ...config, auth: { mode: 'dev', secret: 'x'.repeat(32), issuer: 'test', audience: 'test-api', testAccessCode: null, adminAccessCode: 'staff-code-0123456789' } },
+          store,
+          blobs: new MemoryBlobStorage(),
+          clock: () => now,
+        }),
+      ],
+    }).compile();
+    pageApp = mod.createNestApplication({ logger: false });
+    await pageApp.init();
+  });
+  afterAll(async () => pageApp?.close());
+
+  it('serves the page with a strict policy, and lists feedback only for the admin code', async () => {
+    const page = await request(pageApp.getHttpServer()).get('/admin/feedback').expect(200);
+    expect(page.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(page.text).toContain('/admin/feedback/page.js');
+    await request(pageApp.getHttpServer()).get('/admin/feedback/page.js').expect(200);
+    await request(pageApp.getHttpServer()).post('/admin/feedback/list').set('x-admin-code', 'nope').expect(401);
+    const list = (await request(pageApp.getHttpServer()).post('/admin/feedback/list').set('x-admin-code', 'staff-code-0123456789').expect(200)).body;
+    expect(list.some((f: { kind: string }) => f.kind === 'crash')).toBe(true);
+  });
+
+  it('locks out after 10 wrong codes', async () => {
+    for (let i = 0; i < 10; i++) await request(pageApp.getHttpServer()).post('/admin/feedback/list').set('x-admin-code', 'x').expect(401);
+    await request(pageApp.getHttpServer()).post('/admin/feedback/list').set('x-admin-code', 'staff-code-0123456789').expect(429);
+  });
+
+  it('does not exist on a server without an admin code', async () => {
+    await request(app.getHttpServer()).get('/admin/feedback').expect(404);
   });
 });
