@@ -354,7 +354,7 @@ export default function Edit() {
         <LockNote text="Locked on this phone. Family can open these only after proof and a waiting period you can cancel." />
       </Card>
 
-      <Banner text="Prototype: use made-up details only." tone="gold" icon="science" />
+      <Banner text="Prototype: use synthetic data only." tone="gold" icon="science" />
       <ErrorText error={error} />
       <Button label={existing ? 'Save changes' : 'Save record'} onPress={save} loading={saving} disabled={!title.trim()} />
       {existing ? <Button label="Delete record" variant="danger" icon="delete-outline" onPress={remove} /> : null}

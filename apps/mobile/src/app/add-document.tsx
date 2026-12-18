@@ -497,7 +497,7 @@ export default function AddDocument() {
       <ErrorText error={error} />
       <Button label={saving ? 'Locking and saving…' : 'Save to vault'} icon="check" onPress={save} loading={saving} />
       {existing ? <Button label="Delete document" variant="danger" onPress={remove} /> : null}
-      <Banner text="Prototype: use made-up details only." tone="gold" icon="science" />
+      <Banner text="Prototype: use synthetic data only." tone="gold" icon="science" />
     </Screen>
   );
 }

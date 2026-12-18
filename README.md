@@ -204,7 +204,7 @@ Google Play internal testing is possible later (it needs a Google Play Console a
   (only on servers that have one; 10 wrong codes lock that address out for 15 minutes). Filter by feedback or crashes, or search.
 - Or in Terminal: `API_URL=https://familyvault-test.fly.dev TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- feedback`
   (add `--json` for the raw list). `fly logs` shows one line per report, without the text.
-- First launch shows a one-time notice: made-up details only, server outside Australia and not yet security-reviewed,
+- First launch shows a one-time notice: synthetic data only, server outside Australia and not yet security-reviewed,
   accounts may be wiped. Bump `TEST_NOTICE_VERSION` in `src/lib/diagnostics.ts` to show it again.
 
 ## Scan a document (fills in its details)

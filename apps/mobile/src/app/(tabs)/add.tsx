@@ -28,7 +28,7 @@ export default function Add() {
           One line is enough to start. You can add details later.
         </T>
       </View>
-      <Banner tone="gold" icon="science" text="Test version: use made-up details only. Real documents wait until our security review is done." />
+      <Banner tone="gold" icon="science" text="Test version: use synthetic data only. Real documents wait until our security review is done." />
       <ListGroup>
         <ListRow
           icon="document-scanner"

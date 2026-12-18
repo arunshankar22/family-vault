@@ -94,9 +94,9 @@ export default function Settings() {
           <ListRow
             icon="science"
             title="Load a sample family"
-            subtitle="Fills your vault with made-up Australian records to try things out"
+            subtitle="Fills your vault with synthetic Australian records to try things out"
             onPress={() =>
-              Alert.alert('Load sample family?', 'This adds about 20 made-up records, personal documents and an emergency summary.', [
+              Alert.alert('Load sample family?', 'This adds about 20 synthetic records, personal documents and an emergency summary.', [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Load', onPress: () => loadSample().then(() => router.replace('/home')) },
               ])
@@ -117,7 +117,7 @@ export default function Settings() {
           }
         />
       </ListGroup>
-      <Banner tone="gold" icon="science" text={`Test version · use made-up details only · server outside Australia, not yet security-reviewed · ${API_URL}`} />
+      <Banner tone="gold" icon="science" text={`Test version · use synthetic data only · server outside Australia, not yet security-reviewed · ${API_URL}`} />
     </Screen>
   );
 }
