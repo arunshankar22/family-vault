@@ -458,7 +458,7 @@ export class VaultService {
     const access = await this.access(userId, vaultId);
     if (access.role !== 'nominee') throw new ForbiddenException('Only a nominee can ask for emergency access.');
     if (access.nominee.status !== 'ready') {
-      throw new ForbiddenException('The Keeper has not finished setting up your access yet.');
+      throw new ForbiddenException('The primary account holder has not finished setting up your access yet.');
     }
     if (body.proofFileId) {
       const proof = await this.store.getProof(body.proofFileId);
@@ -752,7 +752,7 @@ export class VaultService {
       if (seen.has(g.recipientUserId)) throw new BadRequestException('Each person can be listed once.');
       seen.add(g.recipientUserId);
       if (!linked.has(g.recipientUserId)) {
-        throw new ForbiddenException('You can only share with your nominees or the Keepers who nominated you.');
+        throw new ForbiddenException('You can only share with your nominees or the primary account holders who nominated you.');
       }
       const files = g.fileKeys.map((k) => k.fileId).sort();
       const want = [...item.fileIds].sort();
@@ -885,7 +885,7 @@ export class VaultService {
 
   private async ownerAccess(userId: string, vaultId: string): Promise<VaultRecord> {
     const access = await this.access(userId, vaultId);
-    if (access.role !== 'owner') throw new ForbiddenException('Only the Keeper can do this.');
+    if (access.role !== 'owner') throw new ForbiddenException('Only the primary account holder can do this.');
     return access.vault;
   }
 

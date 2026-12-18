@@ -42,7 +42,7 @@ export function SuccessorHome({
       <Brand
         title={vault?.name ?? 'Family vault'}
         subtitle={`Layer ${open.join(' & ')} · Verified on device`}
-        right={preview ? <SmallButton label="Keeper" onPress={() => router.back()} /> : <VaultSwitch />}
+        right={preview ? <SmallButton label="Primary account" onPress={() => router.back()} /> : <VaultSwitch />}
       />
 
       {preview ? null : <SearchLink label="Search what was left for you" />}

@@ -68,8 +68,8 @@ export default function Vaults() {
               v.kind === 'child'
                 ? `You look after it for ${v.child?.name ?? 'a child'}`
                 : v.role === 'owner'
-                  ? 'You are the Keeper'
-                  : `Nominated by ${v.keeperName ?? 'the Keeper'} · Layer ${v.openLayers.join(' & ') || 'none yet'}`
+                  ? 'Your primary account'
+                  : `Nominated by ${v.keeperName ?? 'the primary account holder'} · Layer ${v.openLayers.join(' & ') || 'none yet'}`
             }
             onPress={() => switchVault(v.id).then(() => router.replace('/home'))}
             right={v.id === vault?.id ? <Pill label="Open" tone="success" /> : undefined}
@@ -84,7 +84,7 @@ export default function Vaults() {
             <View style={{ flex: 1 }}>
               <T variant="title">Keep your own details too</T>
               <T variant="body" muted>
-                Start your own vault for your accounts and documents. You can share single records with the Keeper, and they with you.
+                Start your own vault for your accounts and documents. You can share single records with the primary account holder, and they with you.
               </T>
             </View>
           </View>
@@ -97,7 +97,7 @@ export default function Vaults() {
         <T variant="title">Someone else invited me</T>
         <Field
           label="Personal invite code"
-          hint="From the message the Keeper sent you. Not the tester access code."
+          hint="From the message the primary account holder sent you. Not the tester access code."
           value={code}
           onChangeText={setCode}
           autoCapitalize="none"
