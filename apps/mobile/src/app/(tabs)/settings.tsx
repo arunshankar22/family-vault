@@ -21,7 +21,7 @@ export default function Settings() {
         Settings
       </T>
       <ListGroup>
-        <ListRow icon="person" title={displayName} subtitle={vault?.role === 'owner' ? 'Keeper' : 'Nominee'} />
+        <ListRow icon="person" title={displayName} subtitle={vault?.role === 'owner' ? 'Primary account' : 'Nominee'} />
         <ListRow
           icon="fingerprint"
           title="Face ID or fingerprint"

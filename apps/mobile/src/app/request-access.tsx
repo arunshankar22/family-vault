@@ -11,7 +11,7 @@ import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 
 const REASONS: Array<{ id: CreateEmergencyRequest['reason']; label: string; detail: string }> = [
-  { id: 'death', label: 'Death of the Keeper', detail: 'Faster release with a death certificate' },
+  { id: 'death', label: 'Death of the primary account holder', detail: 'Faster release with a death certificate' },
   { id: 'hospital', label: 'Hospital or incapacity', detail: 'A letter from the hospital or doctor helps' },
   { id: 'incapacity', label: 'They can no longer manage their affairs', detail: 'A power of attorney or medical letter helps' },
   { id: 'other', label: 'Something else', detail: 'Our team will contact you' },
@@ -28,7 +28,7 @@ export default function RequestAccess() {
   const [canUpload, setCanUpload] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const keeper = vault?.keeperName ?? 'The Keeper';
+  const keeper = vault?.keeperName ?? 'The primary account holder';
   const nomination = me?.nominations.find((n) => n.vaultId === vault?.id);
   const locked = ([2, 3] as const).filter((l) => nomination?.layers.includes(l));
 

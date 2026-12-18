@@ -27,11 +27,11 @@ export function RequestStatus() {
           tone={open.verification === 'verified' ? 'success' : 'gold'}
           icon="schedule"
         />
-        <T variant="title">{open.reason === 'inactivity' ? `${vault?.keeperName ?? 'The Keeper'} has not checked in` : 'Your request is in progress'}</T>
+        <T variant="title">{open.reason === 'inactivity' ? `${vault?.keeperName ?? 'The primary account holder'} has not checked in` : 'Your request is in progress'}</T>
         <T variant="body" muted>
           {open.reason === 'inactivity'
             ? `They missed their regular check-ins, so emergency access was started for you automatically. If they are fine, they can stop it by opening the app. Otherwise Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}, once our team has checked a supporting document.`
-            : `We've let the Keeper know, in case this is a mistake. If nobody stops it, Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}.`}
+            : `We've let the primary account holder know, in case this is a mistake. If nobody stops it, Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}.`}
         </T>
         {open.reason === 'inactivity' && !open.proofFileId && locked.length ? (
           <Button label="Add a supporting document" icon="upload-file" onPress={() => router.push('/request-access')} />
@@ -68,7 +68,7 @@ export function RequestStatus() {
         </View>
         <Button label="Request" onPress={() => router.push('/request-access')} style={{ paddingHorizontal: space.lg }} />
       </View>
-      {last?.status === 'cancelled' ? <Banner text="Your last request was stopped by the Keeper." tone="muted" /> : null}
+      {last?.status === 'cancelled' ? <Banner text="Your last request was stopped by the primary account holder." tone="muted" /> : null}
       {last?.status === 'rejected' ? (
         <Banner text="We couldn't confirm the proof for your last request. You can try again." tone="danger" />
       ) : null}

@@ -398,7 +398,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const label = vs?.nominees.find((n) => n.id === c.nomineeId)?.label;
           return { ...c, name: label?.name ?? 'Your nominee', detail: label?.relation ? `${label.relation} · your nominee` : 'Your nominee' };
         }
-        return { ...c, name: vs?.keeperName ?? vs?.name ?? 'Your Keeper', detail: vs?.name ? `Keeper of ${vs.name}` : 'Keeper who nominated you' };
+        return { ...c, name: vs?.keeperName ?? vs?.name ?? 'Your primary account holder', detail: vs?.name ? `Primary account holder of ${vs.name}` : 'Primary account holder who nominated you' };
       });
       setContacts(cs);
 
@@ -859,7 +859,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const vc = await getCrypto();
       const { v, lks } = mine();
       const key = lks.get(layer);
-      if (!key) throw new Error('Only the Keeper can change records.');
+      if (!key) throw new Error('Only the primary account holder can change records.');
       const ctx = { vaultId: v.id, itemId: id, layer };
       const item = vc.encryptItem(content, key, ctx);
       // A save gives the record a new key: seal it again for everyone it was shared with.
