@@ -152,6 +152,18 @@ export interface ProofRecord {
   createdAt: Date;
 }
 
+/** Tester feedback or an app crash report. Plain text the tester wrote, never vault contents. */
+export interface FeedbackRecord {
+  id: string;
+  userId: string | null;
+  kind: string;
+  message: string;
+  screen: string | null;
+  detail: string | null;
+  app: Record<string, string>;
+  createdAt: Date;
+}
+
 export interface Store {
   /** Runs fn atomically. Sharing and emergency access need this on every adapter. */
   transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T>;
@@ -234,6 +246,11 @@ export interface Store {
 
   createProof(proof: ProofRecord): Promise<void>;
   getProof(id: string): Promise<ProofRecord | null>;
+
+  addFeedback(feedback: FeedbackRecord): Promise<void>;
+  /** Newest first. */
+  listFeedback(limit: number): Promise<FeedbackRecord[]>;
+  countFeedbackSince(userId: string, since: Date): Promise<number>;
 }
 
 export const STORE = Symbol('Store');

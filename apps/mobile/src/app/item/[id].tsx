@@ -114,7 +114,7 @@ export default function ItemScreen() {
         </View>
       </View>
 
-      {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Keeper')} text={r.noteToFamily} /> : null}
+      {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Primary account holder')} text={r.noteToFamily} /> : null}
 
       {r.fields.length || r.provider || r.docNumber ? (
         <Card style={{ gap: space.sm }}>
@@ -152,7 +152,7 @@ export default function ItemScreen() {
               ? isKeeper
                 ? 'You have not added sign-in steps yet.'
                 : 'No sign-in steps were added.'
-              : 'Locked until an emergency request is approved, unless the Keeper shares it with you.'}
+              : 'Locked until an emergency request is approved, unless the primary account holder shares it with you.'}
           </T>
         )}
       </Card>

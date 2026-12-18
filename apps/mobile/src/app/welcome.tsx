@@ -146,7 +146,7 @@ export default function Welcome() {
       <Banner
         tone="gold"
         icon="science"
-        text="Prototype: use made-up details only. Please don't enter real account numbers, passwords or documents."
+        text="Prototype: use synthetic data only. Please don't enter real account numbers, passwords or documents."
       />
     </Screen>
   );

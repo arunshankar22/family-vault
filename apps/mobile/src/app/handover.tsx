@@ -83,7 +83,7 @@ export default function HandoverScreen() {
     if (!handover) return;
     Alert.alert(
       `Give this vault to ${childName}?`,
-      `${childName} becomes its Keeper. You will no longer be able to open it, unless they add you as a nominee. This cannot be undone.`,
+      `${childName} becomes its primary account holder. You will no longer be able to open it, unless they add you as a nominee. This cannot be undone.`,
       [
         { text: 'Not yet', style: 'cancel' },
         {

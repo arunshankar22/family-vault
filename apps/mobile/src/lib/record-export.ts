@@ -22,7 +22,7 @@ export function packageFor(entries: Entry[], sharedBy: string, files: LinkPackag
         ...c.fields.map((f) => ({ label: f.label, value: f.value })),
       ];
       sections.push({ rows });
-      if (c.noteToFamily) sections.push({ heading: 'Note from the Keeper', rows: [{ label: 'Note', value: c.noteToFamily }] });
+      if (c.noteToFamily) sections.push({ heading: 'Note from the primary account holder', rows: [{ label: 'Note', value: c.noteToFamily }] });
       if (c.contacts?.length) {
         sections.push({
           heading: 'Who to contact',

@@ -169,6 +169,46 @@ iPhones, to the ad hoc provisioning profile) without a Mac, add an App Store Con
 Never paste the `.p8` key into chat or commit it. A new tester iPhone still needs
 `npx eas-cli@latest device:create` once; the next build from GitHub adds it to the profile.
 
+## TestFlight (iPhone testers without registering their phones)
+
+`.github/workflows/testflight.yml` builds a store-signed iPhone app and uploads it to TestFlight with the
+same App Store Connect key as above. Testers install the free TestFlight app and open an invite or public link.
+The build listens to the `preview` update channel, so code-only changes still arrive without a new build.
+
+One-time setup (Apple account holder or Admin):
+1. App Store Connect > Apps > **+** > New App: platform iOS, name "FamilyVault" (or any free name),
+   bundle ID `com.familyvault.prototype`, SKU `familyvault`, Full Access.
+2. Open the app > App Information and copy its **Apple ID** (a number). In GitHub > Settings > Secrets and
+   variables > Actions > **Variables**, add `ASC_APP_ID` with that number. (It is not a secret.)
+3. Start a build: push a tag beginning with `testflight-` (GitHub > Releases > Draft a new release >
+   tag `testflight-1` > Publish), or run the workflow from the Actions tab once it is on the default branch.
+4. When Apple has processed the build (5 to 30 minutes), App Store Connect > TestFlight: answer the
+   **export compliance** question for the build (the app uses standard encryption to protect user data).
+   Once the answer is settled we can add `ITSAppUsesNonExemptEncryption` to `app.json` so later builds skip it.
+5. Testers:
+   - **Internal** (up to 100 people who are users on the App Store Connect team): TestFlight > Internal Testing > **+** group, add them. No review.
+   - **External** (up to 10,000, anyone with an email or a public link): TestFlight > External Testing > **+** group,
+     add the build, fill in Test Information (contact, "what to test") and the review notes. The first build of
+     each version goes through a short Beta App Review; give the reviewer the tester access code so they can sign in.
+     Then turn on the **public link** and share it.
+
+Android testers keep using the APK from `app-build.yml` (expo.dev > Builds > latest Android > Install).
+Google Play internal testing is possible later (it needs a Google Play Console account and one manual first upload).
+
+## Tester feedback and crash reports
+
+- **Settings > Send feedback** sends what the tester types, with the app version and phone OS, to `POST /v1/feedback`.
+- **Crash reports**: errors nothing else caught (and screens that crash, which show a "Something went wrong"
+  screen with Try again) are sent the same way. `src/lib/scrub.ts` removes emails, long numbers, link keys
+  after `#`, query strings and long encoded values first. No third-party crash service, no device name.
+  Testers can turn crash reports off in Settings. A report that cannot be sent waits on the phone until next sign-in.
+- Read them in a browser: `https://familyvault-test.fly.dev/admin/feedback`, then enter the staff `ADMIN_ACCESS_CODE`
+  (only on servers that have one; 10 wrong codes lock that address out for 15 minutes). Filter by feedback or crashes, or search.
+- Or in Terminal: `API_URL=https://familyvault-test.fly.dev TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- feedback`
+  (add `--json` for the raw list). `fly logs` shows one line per report, without the text.
+- First launch shows a one-time notice: synthetic data only, server outside Australia and not yet security-reviewed,
+  accounts may be wiped. Bump `TEST_NOTICE_VERSION` in `src/lib/diagnostics.ts` to show it again.
+
 ## Scan a document (fills in its details)
 
 Add document > **Scan and fill in details** opens the phone's document scanner (VisionKit on iPhone,

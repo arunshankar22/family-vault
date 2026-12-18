@@ -41,3 +41,5 @@ export type ApiError = S['Error'];
 
 export const SCOPES = ['vault.read', 'vault.write', 'share.manage', 'emergency.request', 'admin.verify'] as const;
 export type Scope = (typeof SCOPES)[number];
+export type FeedbackRequest = S['FeedbackRequest'];
+export type FeedbackEntry = S['FeedbackEntry'];

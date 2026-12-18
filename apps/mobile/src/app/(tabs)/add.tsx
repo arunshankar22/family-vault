@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { Card, ListGroup, ListRow, Screen, T } from '../../components/ui';
+import { Banner, Card, ListGroup, ListRow, Screen, T } from '../../components/ui';
 import { CATEGORIES } from '../../lib/model';
 import { useSession } from '../../lib/session';
 import { OwnVaultPrompt } from '../../features/own-vault-prompt';
@@ -28,6 +28,7 @@ export default function Add() {
           One line is enough to start. You can add details later.
         </T>
       </View>
+      <Banner tone="gold" icon="science" text="Test version: use synthetic data only. Real documents wait until our security review is done." />
       <ListGroup>
         <ListRow
           icon="document-scanner"

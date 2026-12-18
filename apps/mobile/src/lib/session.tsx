@@ -13,6 +13,7 @@ import {
   type LinkPackage,
   type VaultCrypto,
 } from '@familyvault/crypto';
+import { setReporter } from './diagnostics';
 import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, socialSignIn } from './api';
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
@@ -229,6 +230,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const statesRef = useRef<VaultState[]>([]);
+
   statesRef.current = vaultStates;
   const contactsRef = useRef<ContactView[]>([]);
   contactsRef.current = contacts;
@@ -303,6 +305,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [api]);
+
+  // Feedback and crash reports can be sent whenever this phone is signed in (locked or not).
+  useEffect(() => {
+    const signedIn = status === 'locked' || status === 'ready' || status === 'needsKeys';
+    setReporter(signedIn ? (r) => api.sendFeedback(r) : null);
+  }, [status, api]);
 
   // ---------- loading ----------
 
@@ -390,7 +398,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const label = vs?.nominees.find((n) => n.id === c.nomineeId)?.label;
           return { ...c, name: label?.name ?? 'Your nominee', detail: label?.relation ? `${label.relation} · your nominee` : 'Your nominee' };
         }
-        return { ...c, name: vs?.keeperName ?? vs?.name ?? 'Your Keeper', detail: vs?.name ? `Keeper of ${vs.name}` : 'Keeper who nominated you' };
+        return { ...c, name: vs?.keeperName ?? vs?.name ?? 'Your primary account holder', detail: vs?.name ? `Primary account holder of ${vs.name}` : 'Primary account holder who nominated you' };
       });
       setContacts(cs);
 
@@ -851,7 +859,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const vc = await getCrypto();
       const { v, lks } = mine();
       const key = lks.get(layer);
-      if (!key) throw new Error('Only the Keeper can change records.');
+      if (!key) throw new Error('Only the primary account holder can change records.');
       const ctx = { vaultId: v.id, itemId: id, layer };
       const item = vc.encryptItem(content, key, ctx);
       // A save gives the record a new key: seal it again for everyone it was shared with.

@@ -34,7 +34,7 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
     <Screen refreshControl={refreshControl}>
       <Brand
         title={vault?.name ?? 'Your vault'}
-        subtitle={`Keeper mode · ${displayName}`}
+        subtitle={`Primary account · ${displayName}`}
         right={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <VaultSwitch />

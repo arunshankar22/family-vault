@@ -170,3 +170,17 @@ CREATE TABLE IF NOT EXISTS linked_sign_ins (
   created_at  timestamptz NOT NULL
 );
 CREATE INDEX IF NOT EXISTS linked_sign_ins_user_idx ON linked_sign_ins(user_id);
+
+-- Tester feedback and app crash reports (text the tester wrote, or an error and where it happened).
+CREATE TABLE IF NOT EXISTS feedback (
+  id          uuid PRIMARY KEY,
+  user_id     uuid REFERENCES users(id) ON DELETE SET NULL,
+  kind        text NOT NULL,
+  message     text NOT NULL,
+  screen      text,
+  detail      text,
+  app         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at  timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback(created_at DESC);
+CREATE INDEX IF NOT EXISTS feedback_user_idx ON feedback(user_id, created_at);
