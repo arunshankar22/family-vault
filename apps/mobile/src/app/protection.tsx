@@ -94,7 +94,7 @@ export default function Protection() {
       <Banner
         tone="gold"
         icon="science"
-        text="This is a test version, and the test server is in Singapore. Please use made-up details only until FamilyVault launches."
+        text="This is a test version, and the test server is in Singapore. Please use synthetic data only until FamilyVault launches."
       />
     </Screen>
   );

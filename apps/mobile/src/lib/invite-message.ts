@@ -15,7 +15,7 @@ export function expoGoLink(): string | null {
  */
 export function inviteMessage(opts: { from: string; inviteCode: string; testerCode: string | null }): string {
   const link = expoGoLink();
-  const lines = [`${opts.from} added you as a trusted contact in FamilyVault (test version, made-up data only).`, ''];
+  const lines = [`${opts.from} added you as a trusted contact in FamilyVault (test version, synthetic data only).`, ''];
   let n = 1;
   lines.push(
     link

@@ -8,7 +8,7 @@ import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 
 const POINTS: Array<{ icon: string; text: string }> = [
-  { icon: 'science', text: 'This is a test version of FamilyVault. Use made-up names, numbers and documents only. The app can load a sample family for you (Settings).' },
+  { icon: 'science', text: 'This is a test version of FamilyVault. Use synthetic (fake) names, numbers and documents only. The app can load a sample family for you (Settings).' },
   { icon: 'public', text: 'The test server is outside Australia and has not had its independent security review yet. Please do not add anything real, even though everything is encrypted on your phone.' },
   { icon: 'delete-sweep', text: 'Test accounts and records may be wiped at any time.' },
   { icon: 'feedback', text: 'Tell us what confused you or went wrong: Settings > Send feedback. If the app crashes, it sends us the error (never your records). You can turn that off in Settings.' },
@@ -39,7 +39,7 @@ export function TestNotice() {
           <Icon name="science" size={28} color={colors.onBrandGold} />
         </View>
         <T variant="display" accessibilityRole="header">
-          Before you start: made-up details only
+          Before you start: synthetic data only
         </T>
         {POINTS.map((p) => (
           <View key={p.icon} style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
@@ -47,7 +47,7 @@ export function TestNotice() {
             <T style={{ flex: 1 }}>{p.text}</T>
           </View>
         ))}
-        <Button label="I'll use made-up details" icon="check" onPress={agree} />
+        <Button label="I'll use synthetic data" icon="check" onPress={agree} />
       </ScrollView>
     </Modal>
   );
