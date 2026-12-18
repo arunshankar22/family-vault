@@ -350,34 +350,62 @@ To check a release went out: GitHub > Actions, look for green runs of **Publish 
 
 ## TestFlight external testing: Test Information form
 
-App Store Connect > the app > TestFlight > External Testing (or Test Information) asks for the fields below before the first external build goes to Beta App Review. Never write the real tester access code in this guide; type it only into App Store Connect.
+App Store Connect > the app > TestFlight > Test Information asks for these before the first external build goes to Beta App Review. Paste the text below as it is. Never write the real tester access code in this guide; type it only into App Store Connect.
 
-| Field | What to enter |
-| --- | --- |
-| Beta App Description (up to 4,000 characters) | A short summary of FamilyVault, plus: “Test build. Use synthetic data only. To see a filled-in vault quickly, go to Settings > Load a sample family. Send feedback from Settings > Send feedback.” |
-| Feedback Email | A shared inbox, not a personal address |
-| Contact Information (first name, last name, phone, email) | Arun’s own details; Apple contacts this person about the review |
-| Sign-in required | Ticked |
-| User Name | A test name such as `AppReview` |
-| Password | The current `TEST_ACCESS_CODE` (the Fly secret) |
-| Review notes | “On the welcome screen, enter the password above in Tester access code, then type the user name under Test sign-in by name and tap Continue. You can also use Sign in with Apple after entering the same code. The app then asks you to choose your own passphrase and shows a recovery key. Please use synthetic data only.” |
+### Beta App Description (up to 4,000 characters)
 
-**What to Test** (per build, shown to testers in every group):
+Paste this:
 
 ```
-Thanks for testing FamilyVault. Please use synthetic data only.
-- Sign in (Apple, Google, Microsoft or test sign-in by name), set a passphrase, save the recovery key
-- Add records and attach a file or photo (or Settings > Load a sample family)
-- Invite a nominee and accept on a second phone or account
-- As the nominee, start an emergency request; as the Primary account, cancel it
-- Add a child vault and try the handover
-- Settings > Test notifications
-Send anything confusing from Settings > Send feedback.
+FamilyVault is a secure family vault for Australian families. It keeps important records, such as IDs, insurance, banking, wills and key contacts, encrypted on your phone. It also lets you choose trusted family members to get access in an emergency, after a waiting period you can cancel. This is an early test version, so please use synthetic (fake) data only. The app can load a sample family for you from Settings. Please try adding records, inviting a nominee, and the emergency request flow, and tell us what confused you through Settings > Send feedback.
 ```
 
-Keep **Automatically notify testers** ticked. The TestFlight workflow can’t fill this in itself (that needs Expo’s Enterprise plan), so its run summary shows suggested text to paste.
+### Feedback Email
 
-**Review time:** the first external build usually takes 1 to 2 days in Beta App Review, and longer over Christmas and New Year. Later builds of the same version are often approved faster or skip review. Internal testers (App Store Connect users) need no review at all.
+An inbox you check, ideally a shared one like a founders address rather than a personal one.
+
+### Contact Information
+
+Your own first name, last name, phone number and email. Apple uses these only if the reviewer needs to reach you.
+
+### Sign-in Information
+
+Tick **Sign-in required**. The test server accepts sign-in by name plus the test access code:
+
+- **User Name:** a name like `AppReview`
+- **Password:** your `TEST_ACCESS_CODE` (the Fly secret; never written here)
+
+Add this note for the reviewer:
+
+```
+On the welcome screen, first enter the password above in "Tester access code" at the top. Then type the user name under "Test sign-in by name" and tap Continue. You can also use Sign in with Apple after entering the same code. The app then asks you to choose your own passphrase and shows a recovery key. Once inside, go to Settings > Load a sample family to see a filled-in vault. Please use synthetic data only.
+```
+
+The code has to go in first: Apple sign-in and test sign-in both need it. A dedicated reviewer account with sample data already loaded is possible if Apple’s reviewer struggles; it isn’t set up yet.
+
+### What to Test
+
+Apple’s help text: “Let your testers know what you would like them to test in this build. This information will be available to testers in all groups who have access to this build.” Language: English (Australia). Paste this:
+
+```
+Thanks for testing FamilyVault! Please use synthetic (fake) data only. You can load a sample family from Settings.
+
+Please try:
+1. Signing in with Apple, Google or Microsoft, and setting up your vault.
+2. Adding records and uploading a document or photo, then opening it.
+3. Inviting a family member as a nominee and checking what they can see.
+4. Starting an emergency request from the nominee's side, then cancelling it during the waiting period.
+5. Adding a child's vault and trying the handover.
+6. Turning on notifications and sending a test from Settings.
+
+Tell us anything that confused you or went wrong in Settings > Send feedback. Test accounts may be wiped at any time.
+```
+
+Leave **Automatically notify testers** ticked so testers get an email when the build is ready. The TestFlight workflow can’t fill What to Test itself (that needs Expo’s Enterprise plan), so its run summary also shows suggested text.
+
+### Review time
+
+The first external build usually takes 1 to 2 days in Beta App Review, and longer over Christmas and New Year. Later builds of the same version are often approved faster. Internal testers (App Store Connect users) need no review at all.
 
 ## Gotchas we hit
 
