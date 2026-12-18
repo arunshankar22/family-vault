@@ -29,6 +29,7 @@ const config: AppConfig = {
   emergency: { waitHours: 168, waitHoursDeath: 72 },
   checkIn: { minHours: 24, sweepSeconds: 0 },
   inviteTtlHours: 168,
+  activityRetentionDays: 90,
   maxFileBytes: 64 * 1024,
   verifierPublicKey: null,
 };

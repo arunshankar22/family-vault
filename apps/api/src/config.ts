@@ -36,6 +36,8 @@ export interface AppConfig {
     /** How often the server looks for missed check-ins. 0 turns the timer off (tests call the sweep directly). */
     sweepSeconds: number;
   };
+  /** Staff Activity page: days to keep usage events and installs (ACTIVITY_RETENTION_DAYS, default 90). */
+  activityRetentionDays: number;
   inviteTtlHours: number;
   maxFileBytes: number;
   /** Verification team's public key (base64url X25519). Proof documents are encrypted to it on the phone. */
@@ -92,6 +94,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       sweepSeconds: Number(env.CHECKIN_SWEEP_SECONDS ?? 60),
     },
     inviteTtlHours: Number(env.INVITE_TTL_HOURS ?? 168),
+    activityRetentionDays: Math.max(1, Number(env.ACTIVITY_RETENTION_DAYS ?? 90) || 90),
     maxFileBytes: Number(env.MAX_FILE_BYTES ?? 5 * 1024 * 1024),
     verifierPublicKey: env.VERIFIER_PUBLIC_KEY || null,
     social: {

@@ -11,6 +11,7 @@ const POINTS: Array<{ icon: string; text: string }> = [
   { icon: 'science', text: 'This is a test version of FamilyVault. Use synthetic (fake) names, numbers and documents only. The app can load a sample family for you (Settings).' },
   { icon: 'public', text: 'The test server is outside Australia and has not had its independent security review yet. Please do not add anything real, even though everything is encrypted on your phone.' },
   { icon: 'delete-sweep', text: 'Test accounts and records may be wiped at any time.' },
+  { icon: 'insights', text: 'To improve the app, the test team sees which screens you open and when, the sign-in method you use and your first name. Never what is in your vault. This is kept for 90 days.' },
   { icon: 'feedback', text: 'Tell us what confused you or went wrong: Settings > Send feedback. If the app crashes, it sends us the error (never your records). You can turn that off in Settings.' },
 ];
 

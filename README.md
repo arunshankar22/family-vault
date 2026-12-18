@@ -93,7 +93,7 @@ In Expo Go the app uses a pure-JavaScript version of the encryption (`@noble` li
 The API ships as one container image (`Dockerfile` at the repository root) so testers can use the app without running anything themselves.
 
 - Build: `docker build -t familyvault-api .` CI builds the image and checks `/health` on every push.
-- Settings for the test server: `NODE_ENV=staging`, `DATABASE_URL`, `BLOB_STORE=postgres`, `DEV_AUTH=true`, `DEV_AUTH_SECRET` (32+ random characters), `TEST_ACCESS_CODE` (shared with testers), `ADMIN_ACCESS_CODE` (staff only), `EMERGENCY_WAIT_HOURS=168`, `EMERGENCY_WAIT_HOURS_DEATH=72` (or shorter while demoing).
+- Settings for the test server: `NODE_ENV=staging`, `DATABASE_URL`, `BLOB_STORE=postgres`, `DEV_AUTH=true`, `DEV_AUTH_SECRET` (32+ random characters), `TEST_ACCESS_CODE` (shared with testers), `ADMIN_ACCESS_CODE` (staff only), `EMERGENCY_WAIT_HOURS=168`, `EMERGENCY_WAIT_HOURS_DEATH=72` (or shorter while demoing), optionally `ACTIVITY_RETENTION_DAYS` (default 90).
 - The image refuses `DEV_AUTH` when `NODE_ENV=production`. Name-based sign-in is for the synthetic-data prototype only; real sign-in (Google, Apple, Microsoft) replaces it before any real data.
 - Testers type the access code on the welcome screen. Staff check proof with `API_URL=https://... TEST_ACCESS_CODE=... ADMIN_ACCESS_CODE=... npm run admin -w @familyvault/api -- list`.
 
@@ -206,6 +206,22 @@ Google Play internal testing is possible later (it needs a Google Play Console a
   (add `--json` for the raw list). `fly logs` shows one line per report, without the text.
 - First launch shows a one-time notice: synthetic data only, server outside Australia and not yet security-reviewed,
   accounts may be wiped. Bump `TEST_NOTICE_VERSION` in `src/lib/diagnostics.ts` to show it again.
+
+## App activity (staff)
+
+- Read it in a browser: `https://familyvault-test.fly.dev/admin/activity`, with the same staff `ADMIN_ACCESS_CODE`.
+  It shows installs, sign-ins, active people per day, the most-visited screens, phones and app versions,
+  and a timeline for each person (select them in the People list).
+- **Installs**: the app makes a random install id on first launch and sends it to `POST /public/activity/install`
+  (before anyone signs in). This is not a store download count; TestFlight and the EAS build page have their own.
+- **Sign-ins, app opens and screens** go to `POST /v1/activity` in batches (every 30 seconds and when the app
+  goes to the background). Screens are tracked automatically in `src/app/_layout.tsx` from the route pattern,
+  for example `item/[id]`, so new screens need nothing added. The server refuses screen names with digits or capitals,
+  so record ids cannot be sent.
+- **Never sent**: vault contents, typed text, search terms, file names, family members' names. The person's own
+  first name (kept on the phone) is sent so staff can tell testers apart.
+- **Kept for 90 days**, then deleted by the server every 6 hours. Change with `ACTIVITY_RETENTION_DAYS`.
+- The first-launch notice tells testers about this (`TEST_NOTICE_VERSION` 2).
 
 ## Scan a document (fills in its details)
 

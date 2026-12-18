@@ -184,3 +184,28 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback(created_at DESC);
 CREATE INDEX IF NOT EXISTS feedback_user_idx ON feedback(user_id, created_at);
+
+-- Staff Activity page (added 2026-12): installs, sign-ins and screens visited.
+-- Only route patterns (for example item/[id]), sign-in methods and times; never vault contents.
+-- Rows older than ACTIVITY_RETENTION_DAYS (default 90) are removed by the server.
+CREATE TABLE IF NOT EXISTS app_installs (
+  install_id  text PRIMARY KEY,
+  user_id     uuid REFERENCES users(id) ON DELETE SET NULL,
+  platform    text,
+  os          text,
+  version     text,
+  display_name text,
+  first_seen  timestamptz NOT NULL,
+  last_seen   timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS activity_events (
+  id          bigserial PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  install_id  text,
+  kind        text NOT NULL CHECK (kind IN ('app_open', 'sign_in', 'screen')),
+  name        text,
+  platform    text,
+  at          timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_events_at_idx ON activity_events(at);
+CREATE INDEX IF NOT EXISTS activity_events_user_idx ON activity_events(user_id, at DESC);
