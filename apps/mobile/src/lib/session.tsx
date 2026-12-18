@@ -14,6 +14,7 @@ import {
   type VaultCrypto,
 } from '@familyvault/crypto';
 import { setReporter } from './diagnostics';
+import { setActivitySender, trackSignIn } from './activity';
 import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, socialSignIn } from './api';
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
@@ -312,6 +313,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setReporter(signedIn ? (r) => api.sendFeedback(r) : null);
   }, [status, api]);
 
+  // Usage for the staff Activity page (screens and times only, plus the first name kept on this phone).
+  const nameRef = useRef(displayName);
+  nameRef.current = displayName;
+  useEffect(() => {
+    const signedIn = status === 'locked' || status === 'ready' || status === 'needsKeys';
+    setActivitySender(signedIn ? (b) => api.sendActivity(b) : null, () => nameRef.current);
+  }, [status, api]);
+
   // ---------- loading ----------
 
   const loadOne = useCallback(
@@ -537,6 +546,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await SecureStore.setItemAsync(K.token, token.current);
         setDisplayName(name.trim());
         setSignInNotice(null);
+        trackSignIn('test');
         const m = await api.me();
         setMe(m);
         setStatus(m.keys ? 'locked' : 'needsKeys');
@@ -568,6 +578,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await SecureStore.setItemAsync(K.name, name);
         setDisplayName(name);
         setSignInNotice(null);
+        trackSignIn(provider);
         const m = await api.me();
         setMe(m);
         setCurrentProvider(provider);

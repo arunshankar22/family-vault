@@ -43,3 +43,6 @@ export const SCOPES = ['vault.read', 'vault.write', 'share.manage', 'emergency.r
 export type Scope = (typeof SCOPES)[number];
 export type FeedbackRequest = S['FeedbackRequest'];
 export type FeedbackEntry = S['FeedbackEntry'];
+export type ActivityRequest = S['ActivityRequest'];
+export type ActivityEvent = S['ActivityEvent'];
+export type InstallPing = S['InstallPing'];

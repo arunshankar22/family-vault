@@ -1264,6 +1264,52 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/activity:
+    post:
+      tags: [account]
+      operationId: sendActivity
+      summary: |
+        Usage events for the staff Activity page: app opened, sign-in method, and screens visited as
+        route patterns (for example item/[id], never which record). Never vault contents. Kept for
+        ACTIVITY_RETENTION_DAYS (default 90) days.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityRequest' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many batches from this account in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/activity/install:
+    post:
+      tags: [account]
+      operationId: reportInstall
+      summary: |
+        The app's first launch on a phone, before anyone signs in: a random install id and the app
+        version and phone OS. Counted as an install on the staff Activity page.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstallPing' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: Too many installs from this address in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /v1/admin/feedback:
     get:
       tags: [admin]
@@ -1867,6 +1913,49 @@ components:
             os: { type: string, maxLength: 40 }
             device: { type: string, maxLength: 80 }
             channel: { type: string, maxLength: 40 }
+    ActivityApp:
+      type: object
+      additionalProperties: false
+      properties:
+        version: { type: string, maxLength: 40 }
+        build: { type: string, maxLength: 40 }
+        updateId: { type: string, maxLength: 80 }
+        platform: { type: string, maxLength: 20 }
+        os: { type: string, maxLength: 40 }
+        channel: { type: string, maxLength: 40 }
+    InstallPing:
+      type: object
+      required: [installId]
+      additionalProperties: false
+      properties:
+        installId: { type: string, format: uuid, description: Random id the app made on its first launch on this phone. }
+        app: { $ref: '#/components/schemas/ActivityApp' }
+    ActivityEvent:
+      type: object
+      required: [kind, at]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [app_open, sign_in, screen] }
+        name:
+          type: string
+          maxLength: 80
+          description: |
+            For screen, the route pattern (lower-case letters, -, _, /, brackets and parentheses only,
+            so record ids cannot be sent). For sign_in, the method (google, apple, microsoft or test).
+        at: { type: string, format: date-time }
+    ActivityRequest:
+      type: object
+      required: [installId, events]
+      additionalProperties: false
+      properties:
+        installId: { type: string, format: uuid }
+        displayName: { type: string, maxLength: 60, description: The first name the person gave in the app, so staff can tell testers apart. }
+        app: { $ref: '#/components/schemas/ActivityApp' }
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ActivityEvent' }
     FeedbackEntry:
       type: object
       required: [id, kind, message, createdAt]

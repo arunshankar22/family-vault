@@ -164,6 +164,34 @@ export interface FeedbackRecord {
   createdAt: Date;
 }
 
+/**
+ * One usage event for the staff Activity page. Only a kind, a screen route pattern (for example
+ * item/[id], never the record it showed) or a sign-in method, and a time. Never vault contents.
+ */
+export interface ActivityRecord {
+  userId: string;
+  installId: string | null;
+  kind: 'app_open' | 'sign_in' | 'screen';
+  /** Route pattern for 'screen', sign-in method for 'sign_in', null for 'app_open'. */
+  name: string | null;
+  platform: string | null;
+  at: Date;
+}
+
+/** A copy of the app on one phone: a random id the app makes on first launch. */
+export interface InstallRecord {
+  installId: string;
+  /** The last account that used this copy of the app, once someone signs in. */
+  userId: string | null;
+  platform: string | null;
+  os: string | null;
+  version: string | null;
+  /** The first name the person gave in the app, so staff can tell testers apart. Kept only with activity. */
+  displayName: string | null;
+  firstSeen: Date;
+  lastSeen: Date;
+}
+
 export interface Store {
   /** Runs fn atomically. Sharing and emergency access need this on every adapter. */
   transaction<T>(fn: (tx: Store) => Promise<T>): Promise<T>;
@@ -251,6 +279,19 @@ export interface Store {
   /** Newest first. */
   listFeedback(limit: number): Promise<FeedbackRecord[]>;
   countFeedbackSince(userId: string, since: Date): Promise<number>;
+
+  /** Every account (for the staff Activity page). */
+  listUsers(): Promise<UserRecord[]>;
+  /** Adds the install, or updates its user, app details and last seen (first seen never changes). */
+  upsertInstall(install: InstallRecord): Promise<void>;
+  listInstalls(): Promise<InstallRecord[]>;
+  addActivity(events: ActivityRecord[]): Promise<void>;
+  /** Oldest first. */
+  listActivitySince(since: Date): Promise<ActivityRecord[]>;
+  /** Newest first. */
+  listUserActivity(userId: string, limit: number): Promise<ActivityRecord[]>;
+  /** Removes events, and installs not seen, since before `before`. Returns how many events went. */
+  pruneActivity(before: Date): Promise<number>;
 }
 
 export const STORE = Symbol('Store');

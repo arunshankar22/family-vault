@@ -914,6 +914,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Usage events for the staff Activity page: app opened, sign-in method, and screens visited as
+         *     route patterns (for example item/[id], never which record). Never vault contents. Kept for
+         *     ACTIVITY_RETENTION_DAYS (default 90) days.
+         */
+        post: operations["sendActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/activity/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The app's first launch on a phone, before anyone signs in: a random install id and the app
+         *     version and phone OS. Counted as an install on the staff Activity page.
+         */
+        post: operations["reportInstall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/feedback": {
         parameters: {
             query?: never;
@@ -1282,6 +1323,41 @@ export interface components {
                 device?: string;
                 channel?: string;
             };
+        };
+        ActivityApp: {
+            version?: string;
+            build?: string;
+            updateId?: string;
+            platform?: string;
+            os?: string;
+            channel?: string;
+        };
+        InstallPing: {
+            /**
+             * Format: uuid
+             * @description Random id the app made on its first launch on this phone.
+             */
+            installId: string;
+            app?: components["schemas"]["ActivityApp"];
+        };
+        ActivityEvent: {
+            /** @enum {string} */
+            kind: "app_open" | "sign_in" | "screen";
+            /**
+             * @description For screen, the route pattern (lower-case letters, -, _, /, brackets and parentheses only,
+             *     so record ids cannot be sent). For sign_in, the method (google, apple, microsoft or test).
+             */
+            name?: string;
+            /** Format: date-time */
+            at: string;
+        };
+        ActivityRequest: {
+            /** Format: uuid */
+            installId: string;
+            /** @description The first name the person gave in the app */
+            displayName?: string;
+            app?: components["schemas"]["ActivityApp"];
+            events: components["schemas"]["ActivityEvent"][];
         };
         FeedbackEntry: {
             id: components["schemas"]["Id"];
@@ -3020,6 +3096,71 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             /** @description Too many reports from this account in a short time. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    sendActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityRequest"];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Too many batches from this account in a short time. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reportInstall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallPing"];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Too many installs from this address in a short time. */
             429: {
                 headers: {
                     [name: string]: unknown;

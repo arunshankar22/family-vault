@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  ActivityRecord,
+  InstallRecord,
   LinkedSubjectRecord,
   CheckInRecord,
   HandoverRecord,
@@ -424,7 +426,67 @@ export class PostgresStore implements Store {
     const [r] = await this.rows('SELECT count(*)::int AS n FROM feedback WHERE user_id = $1 AND created_at >= $2', [userId, since]);
     return (r?.n as number) ?? 0;
   }
+
+  async listUsers() {
+    const rows = await this.rows('SELECT id, auth_subject, NULL::jsonb AS keys, created_at FROM users');
+    return rows.map(toUser);
+  }
+  async upsertInstall(i: InstallRecord) {
+    await this.rows(
+      `INSERT INTO app_installs (install_id, user_id, platform, os, version, display_name, first_seen, last_seen)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (install_id) DO UPDATE SET
+         user_id = COALESCE(EXCLUDED.user_id, app_installs.user_id),
+         platform = EXCLUDED.platform, os = EXCLUDED.os, version = EXCLUDED.version,
+         display_name = COALESCE(EXCLUDED.display_name, app_installs.display_name),
+         last_seen = GREATEST(app_installs.last_seen, EXCLUDED.last_seen)`,
+      [i.installId, i.userId, i.platform, i.os, i.version, i.displayName, i.firstSeen, i.lastSeen],
+    );
+  }
+  async listInstalls() {
+    const rows = await this.rows('SELECT * FROM app_installs');
+    return rows.map((r) => ({
+      installId: r.install_id,
+      userId: r.user_id,
+      platform: r.platform,
+      os: r.os,
+      version: r.version,
+      displayName: r.display_name,
+      firstSeen: r.first_seen,
+      lastSeen: r.last_seen,
+    }));
+  }
+  async addActivity(events: ActivityRecord[]) {
+    if (!events.length) return;
+    const params: unknown[] = [];
+    const values = events.map((e, n) => {
+      params.push(e.userId, e.installId, e.kind, e.name, e.platform, e.at);
+      const b = n * 6;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`;
+    });
+    await this.rows(`INSERT INTO activity_events (user_id, install_id, kind, name, platform, at) VALUES ${values.join(', ')}`, params);
+  }
+  async listActivitySince(since: Date) {
+    return (await this.rows('SELECT * FROM activity_events WHERE at >= $1 ORDER BY at', [since])).map(toActivity);
+  }
+  async listUserActivity(userId: string, limit: number) {
+    return (await this.rows('SELECT * FROM activity_events WHERE user_id = $1 ORDER BY at DESC LIMIT $2', [userId, limit])).map(toActivity);
+  }
+  async pruneActivity(before: Date) {
+    const res = await this.db.query('DELETE FROM activity_events WHERE at < $1', [before]);
+    await this.db.query('DELETE FROM app_installs WHERE last_seen < $1', [before]);
+    return res.rowCount ?? 0;
+  }
 }
+
+const toActivity = (r: Row): ActivityRecord => ({
+  userId: r.user_id,
+  installId: r.install_id,
+  kind: r.kind,
+  name: r.name,
+  platform: r.platform,
+  at: r.at,
+});
 
 const toShare = (r: Row): ItemShareRecord => ({
   vaultId: r.vault_id,

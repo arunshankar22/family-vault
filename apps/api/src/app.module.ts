@@ -13,6 +13,10 @@ import { DevTokenController } from './http/dev-token.controller.js';
 import { SOCIAL_KEYS, type ProviderKeys } from './auth/social.js';
 import { FeedbackController } from './http/feedback.controller.js';
 import { FeedbackPageController } from './http/feedback-page.controller.js';
+import { ActivityController } from './http/activity.controller.js';
+import { ActivityPageController } from './http/activity-page.controller.js';
+import { AdminGate } from './http/admin-gate.js';
+import { ActivityService } from './domain/activity.service.js';
 import { HealthController } from './http/health.controller.js';
 import { BLOB_STORAGE, type BlobStorage } from './store/blob-storage.js';
 import { STORE, type Store } from './store/store.js';
@@ -42,6 +46,8 @@ export class AppModule {
         HealthController,
         FeedbackController,
         FeedbackPageController,
+        ActivityController,
+        ActivityPageController,
         AuthController,
         SignInMethodsController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),
@@ -55,6 +61,8 @@ export class AppModule {
         ...(deps.socialKeys ? [{ provide: SOCIAL_KEYS, useValue: deps.socialKeys }] : []),
         VaultService,
         CheckInTimer,
+        AdminGate,
+        ActivityService,
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     };

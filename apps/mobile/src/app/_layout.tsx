@@ -17,6 +17,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../lib/session';
 import { installCrashHandler, reportCrash, setCurrentScreen } from '../lib/diagnostics';
 import { TestNotice } from '../features/test-notice';
+import { startActivity, trackScreen } from '../lib/activity';
+import { reportInstall } from '../lib/api';
 
 // Show family alerts even while the app is open.
 Notifications.setNotificationHandler({
@@ -26,6 +28,7 @@ import { ThemeProvider, useTheme } from '../theme/theme';
 
 SplashScreen.preventAutoHideAsync();
 installCrashHandler();
+startActivity(reportInstall);
 
 const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start', 'new-recovery-kit'];
 
@@ -37,6 +40,9 @@ function Gate() {
   const here = segments[0] ?? '';
   const pathname = usePathname();
   useEffect(() => setCurrentScreen(pathname), [pathname]);
+  // Every screen is tracked here by its route pattern (item/[id], not which item), so new screens need nothing.
+  const route = segments.join('/');
+  useEffect(() => trackScreen(route ? route.split('/') : []), [route]);
 
   useEffect(() => {
     if (status === 'loading') return;

@@ -129,5 +129,5 @@ export function installCrashHandler() {
 }
 
 /** Shown in the test-data notice; bump to show the notice again after a change. */
-export const TEST_NOTICE_VERSION = '1';
+export const TEST_NOTICE_VERSION = '2';
 export const TEST_NOTICE_KEY = 'fv.testNoticeSeen';

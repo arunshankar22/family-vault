@@ -8,7 +8,9 @@ import type {
   CreateLinkRequest,
   EncryptedItem,
   AuthSession,
+  ActivityRequest,
   FeedbackRequest,
+  InstallPing,
   Handover,
   HandoverInvitation,
   SignInMethod,
@@ -167,6 +169,7 @@ export class ApiClient {
     this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/proof`, { proofFileId });
 
   sendFeedback = (body: FeedbackRequest) => this.call<void>('POST', '/v1/feedback', body);
+  sendActivity = (body: ActivityRequest) => this.call<void>('POST', '/v1/activity', body);
   setPushToken = (token: string, active: boolean) => this.call<void>('PUT', '/v1/me/push-token', { token, active });
   testPush = () =>
     this.call<{ phones: number; results: Array<{ status: string; error?: string; message?: string }> }>('POST', '/v1/me/push-test');
@@ -243,6 +246,8 @@ export async function serverAuth(): Promise<ServerAuth> {
 export const socialSignIn = (body: { provider: string; idToken: string; nonce?: string; accessCode?: string }) =>
   publicPost<AuthSession>('/public/auth/sign-in', body);
 export const refreshSession = (refreshToken: string) => publicPost<AuthSession>('/public/auth/refresh', { refreshToken });
+/** First launch on this phone, before sign-in (counted as an install on the staff Activity page). */
+export const reportInstall = (body: InstallPing) => publicPost<void>('/public/activity/install', body);
 export const endSession = (refreshToken: string) => publicPost<void>('/public/auth/sign-out', { refreshToken }).catch(() => undefined);
 
 /** UTF-8 byte length (the ciphertext JSON is ASCII, but be exact anyway). */

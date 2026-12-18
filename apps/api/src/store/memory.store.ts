@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AccountKeyBundle, Layer } from '@familyvault/contract';
 import type {
+  ActivityRecord,
+  InstallRecord,
   LinkedSubjectRecord,
   CheckInRecord,
   HandoverRecord,
@@ -286,6 +288,43 @@ export class MemoryStore implements Store {
   }
   async countFeedbackSince(userId: string, since: Date) {
     return this.feedback.filter((f) => f.userId === userId && f.createdAt >= since).length;
+  }
+
+  async listUsers() {
+    return clone([...this.users.values()]);
+  }
+
+  private installs = new Map<string, InstallRecord>();
+  private activity: ActivityRecord[] = [];
+  async upsertInstall(i: InstallRecord) {
+    const cur = this.installs.get(i.installId);
+    const next = cur
+      ? { ...i, userId: i.userId ?? cur.userId, displayName: i.displayName ?? cur.displayName, firstSeen: cur.firstSeen, lastSeen: i.lastSeen > cur.lastSeen ? i.lastSeen : cur.lastSeen }
+      : i;
+    this.installs.set(i.installId, clone(next));
+  }
+  async listInstalls() {
+    return clone([...this.installs.values()]);
+  }
+  async addActivity(events: ActivityRecord[]) {
+    this.activity.push(...clone(events));
+  }
+  async listActivitySince(since: Date) {
+    return clone(this.activity.filter((e) => e.at >= since).sort((a, b) => a.at.getTime() - b.at.getTime()));
+  }
+  async listUserActivity(userId: string, limit: number) {
+    return clone(
+      this.activity
+        .filter((e) => e.userId === userId)
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, limit),
+    );
+  }
+  async pruneActivity(before: Date) {
+    const n = this.activity.length;
+    this.activity = this.activity.filter((e) => e.at >= before);
+    for (const [id, i] of this.installs) if (i.lastSeen < before) this.installs.delete(id);
+    return n - this.activity.length;
   }
 
   private snapshot() {
