@@ -1,6 +1,6 @@
 # FamilyVault developer setup guide
 
-Last updated 2026-12-14. Editable copy: https://claude.ai/artifact/QEtwmWJ73kgVVMkPuvNxEm. Never add secret values to this file.
+Last updated 2026-12-18. Editable copy: https://claude.ai/artifact/QEtwmWJ73kgVVMkPuvNxEm. Never add secret values to this file.
 
 ## Overview
 
@@ -336,6 +336,49 @@ Commands written as `NAME=value npm run ...` in the README work in Mac Terminal,
 - `npm run build:pdf-viewer -w @familyvault/mobile` (regenerates the in-app PDF viewer)
 - `npx expo install <package>` in `apps/mobile` (never plain `npm install` for Expo packages)
 
+## Releasing changes to testers
+
+Most changes reach testers with no new build. Once a change is merged into `prototype-v1`, GitHub publishes the app update (`expo-update.yml`) and redeploys the server (`deploy-test-server.yml`) by itself.
+
+| Change | New build? | How testers get it |
+| --- | --- | --- |
+| Wording, screens, app logic (JavaScript/TypeScript only) | No | EAS Update to `preview`. Testers fully close the app and reopen it, sometimes twice (it downloads on one open and applies on the next) |
+| Server (API) only | No | Fly deploy; live within minutes |
+| Native: new native package, `app.json` / `app.config.js` / `eas.json`, `modules/`, icon or splash, permissions | Yes | `app-build.yml` makes new Android and ad hoc iPhone builds; for TestFlight, publish a new `testflight-N` release |
+
+To check a release went out: GitHub > Actions, look for green runs of **Publish app for testers (EAS Update)** and **Deploy test server (Fly.io)** on the merge commit.
+
+## TestFlight external testing: Test Information form
+
+App Store Connect > the app > TestFlight > External Testing (or Test Information) asks for the fields below before the first external build goes to Beta App Review. Never write the real tester access code in this guide; type it only into App Store Connect.
+
+| Field | What to enter |
+| --- | --- |
+| Beta App Description (up to 4,000 characters) | A short summary of FamilyVault, plus: “Test build. Use synthetic data only. To see a filled-in vault quickly, go to Settings > Load a sample family. Send feedback from Settings > Send feedback.” |
+| Feedback Email | A shared inbox, not a personal address |
+| Contact Information (first name, last name, phone, email) | Arun’s own details; Apple contacts this person about the review |
+| Sign-in required | Ticked |
+| User Name | A test name such as `AppReview` |
+| Password | The current `TEST_ACCESS_CODE` (the Fly secret) |
+| Review notes | “On the welcome screen, enter the password above in Tester access code, then type the user name under Test sign-in by name and tap Continue. You can also use Sign in with Apple after entering the same code. The app then asks you to choose your own passphrase and shows a recovery key. Please use synthetic data only.” |
+
+**What to Test** (per build, shown to testers in every group):
+
+```
+Thanks for testing FamilyVault. Please use synthetic data only.
+- Sign in (Apple, Google, Microsoft or test sign-in by name), set a passphrase, save the recovery key
+- Add records and attach a file or photo (or Settings > Load a sample family)
+- Invite a nominee and accept on a second phone or account
+- As the nominee, start an emergency request; as the Primary account, cancel it
+- Add a child vault and try the handover
+- Settings > Test notifications
+Send anything confusing from Settings > Send feedback.
+```
+
+Keep **Automatically notify testers** ticked. The TestFlight workflow can’t fill this in itself (that needs Expo’s Enterprise plan), so its run summary shows suggested text to paste.
+
+**Review time:** the first external build usually takes 1 to 2 days in Beta App Review, and longer over Christmas and New Year. Later builds of the same version are often approved faster or skip review. Internal testers (App Store Connect users) need no review at all.
+
 ## Gotchas we hit
 
 | What happened | Why | Fix |
@@ -361,4 +404,4 @@ Commands written as `NAME=value npm run ...` in the README work in Mac Terminal,
 - Never paste keys (`.p8`, Firebase service account, AWS keys, access codes) into chat or commit them. GitHub, Fly and EAS hold them.
 - Keep `runtimeVersion` as `{ "policy": "sdkVersion" }`.
 - Only native changes need a new build; everything else ships by EAS Update.
-- Made-up data only until the server is in Australia and has had a security review.
+- Synthetic data only until the server is in Australia and has had a security review.
