@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.expo/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/api/storage/
+ios/
+android/
+# Local Expo modules keep their native code in git (only the generated app projects are ignored).
+!apps/mobile/modules/*/ios/
+!apps/mobile/modules/*/android/
+coverage/
+.DS_Store

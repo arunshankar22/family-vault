@@ -1,0 +1,74 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Banner, Button, Choice, ErrorText, Field, Header, Screen, T } from '../components/ui';
+import { appInfo, sendFeedback, type FeedbackKind } from '../lib/diagnostics';
+import { space } from '../theme/tokens';
+
+const KINDS: Array<{ value: FeedbackKind; title: string; subtitle: string; icon: string }> = [
+  { value: 'confusing', title: 'Something was confusing', subtitle: 'I was not sure what to do or what happened', icon: 'help-outline' },
+  { value: 'problem', title: 'Something went wrong', subtitle: 'An error, a crash, or it did not do what I expected', icon: 'report-problem' },
+  { value: 'idea', title: 'An idea', subtitle: 'Something I wish it did', icon: 'lightbulb-outline' },
+  { value: 'praise', title: 'Something I liked', subtitle: 'Worth keeping as it is', icon: 'thumb-up-off-alt' },
+];
+
+/** Tester feedback. Only what is typed here is sent, with the app version and phone type. */
+export default function Feedback() {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const [kind, setKind] = useState<FeedbackKind>('confusing');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const info = appInfo();
+
+  const send = async () => {
+    setSending(true);
+    setError(null);
+    try {
+      await sendFeedback(kind, text, from);
+      setSent(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (sent) {
+    return (
+      <Screen>
+        <Header title="Thank you" />
+        <T>Your feedback reached the FamilyVault team. Every note helps us make this simpler for families.</T>
+        <Button label="Send another" variant="secondary" icon="add-comment" onPress={() => { setSent(false); setText(''); }} />
+        <Button label="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Header title="Send feedback" subtitle="Tell us what worked and what did not" />
+      <View style={{ gap: space.sm }}>
+        {KINDS.map((k) => (
+          <Choice key={k.value} title={k.title} subtitle={k.subtitle} icon={k.icon} selected={kind === k.value} onPress={() => setKind(k.value)} />
+        ))}
+      </View>
+      <Field
+        label="What happened?"
+        hint="Say which screen you were on and what you were trying to do. Please do not include real names, numbers or documents."
+        placeholder="For example: I could not find where to add my nominee's waiting period."
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={4000}
+      />
+      <Banner
+        icon="info-outline"
+        text={`Sent to the FamilyVault test team with your message: app ${info.version}, ${info.platform} ${info.os}. Nothing from your vault is included.`}
+      />
+      <ErrorText error={error} />
+      <Button label="Send feedback" icon="send" onPress={send} loading={sending} disabled={text.trim().length < 3} />
+    </Screen>
+  );
+}

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fv
+          POSTGRES_PASSWORD: fv
+          POSTGRES_DB: fv_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fv" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Crypto tests
+        run: npm test -w @familyvault/crypto
+      - name: Mobile tests (scan reading)
+        run: npm test -w @familyvault/mobile
+      - name: API tests (in-memory store)
+        run: npm test -w @familyvault/api
+      - name: API tests (PostgreSQL)
+        run: npm test -w @familyvault/api
+        env:
+          TEST_DATABASE_URL: postgres://fv:fv@localhost:5432/fv_test
+      - name: Link viewer bundle is up to date
+        run: npm run build:viewer -w @familyvault/api
+      - name: Generated files are up to date
+        run: git diff --exit-code packages/contract/src/generated apps/api/src/http/link-viewer.generated.ts
+
+  api-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API container image
+        run: docker build -t familyvault-api:ci .
+      - name: Start the image and check /health
+        run: |
+          docker run -d --name fv -p 8080:8080 -e NODE_ENV=staging -e DEV_AUTH=true \
+            -e DEV_AUTH_SECRET=ci-only-secret-0123456789abcdef0123 -e TEST_ACCESS_CODE=ci-access-code familyvault-api:ci
+          for i in $(seq 1 20); do curl -fs localhost:8080/health && exit 0; sleep 1; done
+          docker logs fv; exit 1

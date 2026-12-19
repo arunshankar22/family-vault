@@ -1,0 +1,19 @@
+{
+  "name": "@familyvault/contract",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenAPI 3.1 contract: the single source of truth for app and API.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "react-native": "src/index.ts",
+  "files": ["dist", "src", "openapi.yaml"],
+  "scripts": {
+    "generate": "openapi-typescript openapi.yaml -o src/generated/schema.ts",
+    "build": "npm run generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~6.0.3"
+  }
+}

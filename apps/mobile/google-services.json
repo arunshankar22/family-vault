@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1041629727374",
+    "project_id": "familyvault-d77e1",
+    "storage_bucket": "familyvault-d77e1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1041629727374:android:4760e132d44e7de2fdd7df",
+        "android_client_info": {
+          "package_name": "com.familyvault.prototype"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBvPV6mYDxoblQJldyISdjSoOGWIsR7mzc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

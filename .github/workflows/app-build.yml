@@ -1,0 +1,90 @@
+name: Build app for testers (EAS Build)
+
+# Builds the installable apps on Expo's servers: an Android APK and an iPhone ad hoc build.
+# Both listen to the "preview" update channel, so code changes still arrive without a new build;
+# a rebuild is only needed when native parts change (native packages, local modules, app config).
+# The job waits for each build, so a failed native build shows up here as a failed run.
+on:
+  push:
+    branches: [main, prototype-v1]
+    paths:
+      - 'apps/mobile/package.json'
+      - 'apps/mobile/app.json'
+      - 'apps/mobile/app.config.js'
+      - 'apps/mobile/eas.json'
+      - 'apps/mobile/react-native.config.js'
+      - 'apps/mobile/google-services.json'
+      - 'apps/mobile/modules/**'
+      - '.github/workflows/app-build.yml'
+  workflow_dispatch:
+
+concurrency: app-build
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Check setup
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::Add the EXPO_TOKEN repository secret first."; exit 1; fi
+      - uses: actions/checkout@v4
+      - name: Check Firebase file
+        if: matrix.platform == 'android'
+        run: |
+          if [ ! -f apps/mobile/google-services.json ]; then
+            echo "::warning title=No Firebase file::apps/mobile/google-services.json is missing, so push notifications will not work on Android. See README > Android app."
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Apple key for iPhone builds
+        # With an App Store Connect team API key (README > iPhone app), Expo can talk to Apple from here:
+        # it adds new capabilities (like Sign in with Apple) and newly registered iPhones to the
+        # provisioning profile, so no Mac is needed. The key is written to a temp file only for this job.
+        if: matrix.platform == 'ios'
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_TYPE: ${{ vars.APPLE_TEAM_TYPE || 'COMPANY_OR_ORGANIZATION' }}
+        run: |
+          if [ -z "$ASC_API_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::warning title=No Apple key::iPhone builds reuse the existing profile. Add ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID (README > iPhone app) so new capabilities and iPhones are added from here."
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$ASC_API_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          {
+            echo "EXPO_ASC_API_KEY_PATH=$RUNNER_TEMP/asc.p8"
+            echo "EXPO_ASC_KEY_ID=$ASC_KEY_ID"
+            echo "EXPO_ASC_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "EXPO_APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            echo "EXPO_APPLE_TEAM_TYPE=$APPLE_TEAM_TYPE"
+            echo "IOS_EXTRA=--refresh-ad-hoc-provisioning-profile"
+          } >> "$GITHUB_ENV"
+      - name: Build (waits until Expo finishes)
+        working-directory: apps/mobile
+        run: |
+          set -o pipefail
+          eas build --platform ${{ matrix.platform }} --profile preview --non-interactive $IOS_EXTRA --wait --json | tee build.json
+          node -e '
+            const b = JSON.parse(require("fs").readFileSync("build.json", "utf8"))[0];
+            const url = `https://expo.dev/accounts/${b.project?.ownerAccount?.name ?? "arunshankarb"}/projects/${b.project?.slug ?? "familyvault"}/builds/${b.id}`;
+            console.log(`Build ${b.status}: ${url}`);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${b.platform} build ${b.status}\n${url}\n`);
+            if (b.status !== "FINISHED") process.exit(1);
+          '

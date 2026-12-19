@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.expo
+**/storage
+**/.env
+.git
+apps/mobile/*
+!apps/mobile/package.json

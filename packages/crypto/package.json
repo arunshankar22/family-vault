@@ -1,0 +1,32 @@
+{
+  "name": "@familyvault/crypto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client-side encryption core: account keys, layer keys, item encryption, key sharing. Never runs on the server.",
+  "type": "commonjs",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "react-native": "src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/libsodium-wrappers-sumo": "*",
+    "libsodium-wrappers-sumo": "^0.8.4",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@noble/post-quantum": "^0.8.0"
+  }
+}

@@ -1,0 +1,1970 @@
+openapi: 3.1.0
+info:
+  title: FamilyVault API
+  version: 0.1.0
+  summary: Coordination API for an end-to-end encrypted family vault.
+  description: |
+    The server never sees vault content, titles, categories or keys in readable form.
+    Every vault payload in this API is ciphertext produced by `@familyvault/crypto` on the device.
+    The server stores ciphertext, public keys, wrapped (encrypted) keys, and the minimum
+    coordination state needed for sharing and emergency access.
+
+    Prototype rule: synthetic data only. No real family data until the company, insurance
+    and an independent penetration test are in place.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+security:
+  - oauth2: []
+tags:
+  - name: account
+  - name: vaults
+  - name: items
+  - name: files
+  - name: nominees
+  - name: sharing
+  - name: emergency
+  - name: admin
+
+paths:
+  /v1/me:
+    get:
+      tags: [account]
+      operationId: getMe
+      summary: The signed-in account, its key bundle, and the vaults it owns or is nominated to.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/me/keys:
+    put:
+      tags: [account]
+      operationId: putMyKeys
+      summary: Register or update this account's key bundle (public key plus encrypted private key).
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountKeyBundle' }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: |
+            A different public key is already registered, or the post-quantum key would be removed
+            or replaced. Key rotation is not supported in the prototype; adding a post-quantum key
+            to a version 1 account is allowed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/me/push-token:
+    put:
+      tags: [account]
+      operationId: putPushToken
+      summary: |
+        Register (active true) or remove (active false) this phone's push token, so the server can alert this
+        person without vault content (for example "a family member has not checked in"). A token belongs to
+        one account at a time: signing in as someone else on the same phone moves it.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, active]
+              additionalProperties: false
+              properties:
+                token: { type: string, pattern: '^ExponentPushToken\[[A-Za-z0-9_-]{10,200}\]$' }
+                active: { type: boolean }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/me/sign-in-methods:
+    get:
+      tags: [account]
+      operationId: listSignInMethods
+      summary: The sign-in methods on this account (provider names only).
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: The account's sign-in methods; main is the one it was made with
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SignInMethod' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: addSignInMethod
+      summary: |
+        Links another provider to this account, so either one opens it. Refused (409) when that
+        provider account already belongs to another FamilyVault account that has been set up.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, idToken]
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [google, apple, microsoft] }
+                idToken: { type: string, maxLength: 8000 }
+                nonce: { type: string, maxLength: 200 }
+      responses:
+        '201':
+          description: The account's sign-in methods after linking
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SignInMethod' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: That sign-in belongs to another account }
+  /v1/me/sign-in-methods/{provider}:
+    delete:
+      tags: [account]
+      operationId: removeSignInMethod
+      summary: Unlinks a provider. The one the account was made with cannot be removed.
+      security: [{ oauth2: [vault.write] }]
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, apple, microsoft] } }
+      responses:
+        '204': { description: Removed }
+        '409': { description: That is the account's main sign-in }
+
+  /v1/me/push-test:
+    post:
+      tags: [account]
+      operationId: testPush
+      summary: |
+        Sends a test notification to this account's registered phones and reports what Expo and
+        Apple or Google said, so a tester can see why alerts do not arrive.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: What happened for each registered phone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [phones, results]
+                properties:
+                  phones: { type: integer, description: Phones registered for this account. }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [status]
+                      properties:
+                        status: { type: string, enum: [delivered-to-provider, accepted, error] }
+                        error: { type: string, description: Expo's error code, for example DeviceNotRegistered or InvalidCredentials. }
+                        message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/vaults:
+    post:
+      tags: [vaults]
+      operationId: createVault
+      summary: Create a vault. The owner sends its three layer keys, each wrapped to the owner's own public key.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateVaultRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vault' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '412':
+          description: Register account keys first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [vaults]
+      operationId: getVault
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vault' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/key-grants:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [vaults]
+      operationId: listMyKeyGrants
+      summary: Layer keys wrapped to the caller. Owners always get theirs; nominees only after emergency access is released.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/KeyGrant' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [vaults]
+      operationId: replaceOwnerKeyGrants
+      summary: |
+        The owner replaces their own wrapped layer keys, for example re-wrapped with the
+        post-quantum hybrid after upgrading the account. The layer keys themselves do not change.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grants]
+              additionalProperties: false
+              properties:
+                grants:
+                  type: array
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Not exactly one key per layer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/items:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [items]
+      operationId: listItems
+      summary: Encrypted items in layers the caller can currently open.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/StoredItem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/items/{itemId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/ItemId' }
+    put:
+      tags: [items]
+      operationId: putItem
+      summary: Create or replace an encrypted item. Owner only.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutItemRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [items]
+      operationId: deleteItem
+      security: [{ oauth2: [vault.write] }]
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/files:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    post:
+      tags: [files]
+      operationId: uploadFile
+      summary: Upload an encrypted file (photo or scan). The body is ciphertext only.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadFileRequest' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFileRef' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: File too large (MAX_FILE_BYTES on the server).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/files/{fileId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [files]
+      operationId: getFile
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/upload-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    post:
+      tags: [files]
+      operationId: createFileUploadLink
+      summary: |
+        A short-lived link to upload one encrypted file straight to object storage. The phone
+        PUTs the ciphertext JSON (the same body as UploadFileRequest.file) to the link, then calls
+        completeFileUpload. url is null when the server keeps files itself; then use uploadFile.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layer, sizeBytes]
+              additionalProperties: false
+              properties:
+                layer: { $ref: '#/components/schemas/Layer' }
+                sizeBytes: { type: integer, minimum: 1, description: Exact byte length of the body to upload. }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: File id already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/complete:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    post:
+      tags: [files]
+      operationId: completeFileUpload
+      summary: Record a file uploaded with an upload link.
+      security: [{ oauth2: [vault.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layer]
+              additionalProperties: false
+              properties:
+                layer: { $ref: '#/components/schemas/Layer' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFileRef' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: File id already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/files/{fileId}/download-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [files]
+      operationId: getFileDownloadLink
+      summary: A short-lived link to download the encrypted file from object storage. url is null when getFile should be used instead.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/shared-files/{fileId}/download-link:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [sharing]
+      operationId: getSharedFileDownloadLink
+      summary: Like getFileDownloadLink, for a file of a record someone shared with the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferLink' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/nominees:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [nominees]
+      operationId: listNominees
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Nominee' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [nominees]
+      operationId: inviteNominee
+      summary: Create an invitation. The Keeper shares the invite code with the nominee directly.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteNomineeRequest' }
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NomineeInvitation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/vaults/{vaultId}/nominees/{nomineeId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/NomineeId' }
+    delete:
+      tags: [nominees]
+      operationId: removeNominee
+      summary: Remove a nominee and delete every key grant held for them.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/nominees/{nomineeId}/grants:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/NomineeId' }
+    put:
+      tags: [nominees]
+      operationId: putNomineeGrants
+      summary: |
+        The Keeper's device wraps each allowed layer key to the nominee's public key and uploads it.
+        The server holds these and releases them only after emergency access is granted.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grants]
+              properties:
+                grants:
+                  type: array
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '200':
+          description: Saved; nominee is ready.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Nominee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Nominee has not accepted yet, or a layer outside their allowed layers was sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/invites/{inviteCode}/accept:
+    parameters:
+      - name: inviteCode
+        in: path
+        required: true
+        schema: { type: string, minLength: 8, maxLength: 64 }
+    post:
+      tags: [nominees]
+      operationId: acceptInvite
+      summary: The nominee accepts while the Keeper is well. Requires the nominee's own key bundle.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Nomination' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Invite already used, expired, or the caller is the vault owner.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '412':
+          description: Register account keys first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/handover:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [handover]
+      operationId: getHandover
+      summary: The open handover of a child's vault (guardian only), with the child's keys once accepted.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [handover]
+                properties:
+                  handover:
+                    oneOf:
+                      - { $ref: '#/components/schemas/Handover' }
+                      - { type: 'null' }
+    post:
+      tags: [handover]
+      operationId: startHandover
+      summary: The guardian starts handing a child's vault to the child and gets a one-time code to give them.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '201':
+          description: Handover started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoverInvitation' }
+        '409':
+          description: Not a child's vault.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [handover]
+      operationId: cancelHandover
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '204': { description: Cancelled }
+
+  /v1/vaults/{vaultId}/handover/complete:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    post:
+      tags: [handover]
+      operationId: completeHandover
+      summary: |
+        The guardian's phone sends the vault's layer keys wrapped to the child's account keys.
+        The child becomes the owner and the guardian's keys to the vault are removed, in one step.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerGrants]
+              additionalProperties: false
+              properties:
+                ownerGrants:
+                  type: array
+                  minItems: 3
+                  maxItems: 3
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '200':
+          description: Handed over
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vault' }
+        '409':
+          description: The child has not accepted yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/handovers:
+    get:
+      tags: [handover]
+      operationId: myHandovers
+      summary: Handovers this account accepted as the child.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Handover' }
+
+  /v1/handovers/{inviteCode}/accept:
+    parameters:
+      - name: inviteCode
+        in: path
+        required: true
+        schema: { type: string, minLength: 8, maxLength: 64 }
+    post:
+      tags: [handover]
+      operationId: acceptHandover
+      summary: The child, signed in with their own account, accepts the handover code. Requires their key bundle.
+      security: [{ oauth2: [vault.write] }]
+      responses:
+        '200':
+          description: Accepted; the guardian's phone completes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Handover' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Code used, expired, or the guardian's own account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/emergency-requests:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [emergency]
+      operationId: listEmergencyRequests
+      summary: Requests on this vault. The owner sees all; a nominee sees their own.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/EmergencyRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [emergency]
+      operationId: createEmergencyRequest
+      summary: A ready nominee says "I need access". Starts the waiting period and notifies the Keeper.
+      security: [{ oauth2: [emergency.request] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEmergencyRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: An open request already exists for this nominee.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/emergency-requests/{requestId}/cancel:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      tags: [emergency]
+      operationId: cancelEmergencyRequest
+      summary: The Keeper stops a request. Works any time before release.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Already released or cancelled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/check-in:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [emergency]
+      operationId: getCheckIn
+      summary: The Keeper's inactivity check-in settings and where the current cycle stands. Owner only.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: Settings and state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [emergency]
+      operationId: putCheckIn
+      summary: |
+        Turn the inactivity check-in on or off and set how often. If the Keeper misses a check-in,
+        they get reminders first; after the grace period every ready nominee gets an emergency request
+        with its usual waiting period, which the Keeper can cancel. Layers 2 and 3 still need verified proof.
+        Saving counts as a check-in.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckInSettings' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [emergency]
+      operationId: checkIn
+      summary: "I'm OK. Starts a new cycle, and cancels emergency requests that a missed check-in started and that are still waiting."
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: Checked in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckIn' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/vaults/{vaultId}/nominees/{nomineeId}/waiting-period:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/NomineeId' }
+    put:
+      tags: [nominees]
+      operationId: putNomineeWaitingPeriod
+      summary: The Keeper sets how long this nominee waits after any emergency request, during which the Keeper can cancel. null uses the standard period.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [waitHours]
+              additionalProperties: false
+              properties:
+                waitHours:
+                  oneOf:
+                    - { type: number, minimum: 0.01, maximum: 720 }
+                    - { type: 'null' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Nominee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/emergency-requests/{requestId}/proof:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      tags: [emergency]
+      operationId: attachEmergencyProof
+      summary: The nominee adds a proof document to their open request (for example one a missed check-in started).
+      security: [{ oauth2: [emergency.request] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proofFileId]
+              additionalProperties: false
+              properties:
+                proofFileId: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Attached
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The request is no longer waiting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/items/{itemId}/shares:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/ItemId' }
+    put:
+      tags: [sharing]
+      operationId: putItemShares
+      summary: Replace who this one record is shared with. Vault owner only; recipients must be linked to the owner as nominee or Keeper.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shares]
+              additionalProperties: false
+              properties:
+                shares:
+                  type: array
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/ItemShareGrant' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/shared-with-me:
+    get:
+      tags: [sharing]
+      operationId: listSharedWithMe
+      summary: Single records other people shared with the caller, each with its record key sealed to the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SharedRecord' }
+
+  /v1/vaults/{vaultId}/shared-files/{fileId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/FileId' }
+    get:
+      tags: [sharing]
+      operationId: getSharedFile
+      summary: A file attached to a record shared with the caller.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoredFile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/contacts:
+    get:
+      tags: [sharing]
+      operationId: listContacts
+      summary: People the caller can share records with (their nominees, and the Keepers who nominated them).
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Contact' }
+
+  /v1/vaults/{vaultId}/links:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    get:
+      tags: [sharing]
+      operationId: listLinks
+      summary: Links to single records for people outside the family. Owner only.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SharedLink' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [sharing]
+      operationId: createLink
+      summary: Store a sealed package for an expiring link. The key is only in the link the owner sends, never here.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateLinkRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedLink' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: Package too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/vaults/{vaultId}/links/{linkId}:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/LinkId' }
+    delete:
+      tags: [sharing]
+      operationId: revokeLink
+      summary: Stop a link working now. The sealed package is deleted.
+      security: [{ oauth2: [share.manage] }]
+      responses:
+        '204': { description: Revoked }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/auth/providers:
+    get:
+      tags: [auth]
+      operationId: authProviders
+      summary: Public. Which sign-in providers this server accepts, and whether a test access code is needed.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers, accessCodeRequired, testSignIn]
+                properties:
+                  providers:
+                    type: array
+                    items: { type: string, enum: [google, apple, microsoft] }
+                  accessCodeRequired: { type: boolean }
+                  testSignIn: { type: boolean, description: The test-name sign-in (POST /dev/token) is available. }
+
+  /public/auth/sign-in:
+    post:
+      tags: [auth]
+      operationId: signIn
+      summary: |
+        Public. Exchanges a Google, Apple or Microsoft ID token (checked against the provider's keys and
+        our client IDs) for our own session. Only the provider's account id is stored, never the email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, idToken]
+              additionalProperties: false
+              properties:
+                provider: { type: string, enum: [google, apple, microsoft] }
+                idToken: { type: string, maxLength: 8000 }
+                nonce: { type: string, maxLength: 200, description: The raw nonce the app sent to the provider. }
+                accessCode: { type: string, maxLength: 200, description: Test server only. }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '401':
+          description: The ID token could not be verified.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshSession
+      summary: Public. Swaps a refresh token (single use) for a new session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              additionalProperties: false
+              properties:
+                refreshToken: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthSession' }
+        '401':
+          description: Expired or already used.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/auth/sign-out:
+    post:
+      tags: [auth]
+      operationId: signOut
+      summary: Public. Ends the session's refresh token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              additionalProperties: false
+              properties:
+                refreshToken: { type: string, maxLength: 200 }
+      responses:
+        '204': { description: Signed out }
+
+  /public/links/{linkId}:
+    parameters: [{ $ref: '#/components/parameters/LinkId' }]
+    get:
+      tags: [sharing]
+      operationId: openLink
+      summary: Public. Returns the sealed package for a live link; the browser opens it with the key from the link.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, package, expiresAt]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  package: { $ref: '#/components/schemas/SealedBox' }
+                  expiresAt: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/verifier-key:
+    get:
+      tags: [emergency]
+      operationId: getVerifierKey
+      summary: Public key of the verification team. Proof documents are encrypted to it on the device.
+      security: [{ oauth2: [emergency.request] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    oneOf:
+                      - { $ref: '#/components/schemas/B64' }
+                      - { type: 'null' }
+
+  /v1/vaults/{vaultId}/proofs:
+    parameters: [{ $ref: '#/components/parameters/VaultId' }]
+    post:
+      tags: [emergency]
+      operationId: uploadProof
+      summary: A nominee uploads a proof document (death certificate, medical letter), encrypted to the verification team.
+      security: [{ oauth2: [emergency.request] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UploadProofRequest' }
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, createdAt]
+                properties:
+                  id: { $ref: '#/components/schemas/Id' }
+                  createdAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: File too large.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/admin/emergency-requests/{requestId}/proof:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    get:
+      tags: [admin]
+      operationId: adminGetProof
+      summary: The encrypted proof document for a request. Only the verification team's private key opens it.
+      security: [{ oauth2: [admin.verify] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proof' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/emergency-requests:
+    get:
+      tags: [admin]
+      operationId: adminListEmergencyRequests
+      summary: Requests waiting for a proof check.
+      security: [{ oauth2: [admin.verify] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/EmergencyRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/emergency-requests/{requestId}/decision:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      tags: [admin]
+      operationId: adminDecideEmergencyRequest
+      summary: Record the result of the manual proof check. Approval alone never releases keys before the waiting period ends.
+      security: [{ oauth2: [admin.verify] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [verified, rejected] }
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Request is not pending.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/feedback:
+    post:
+      tags: [account]
+      operationId: sendFeedback
+      summary: |
+        A tester's feedback, or a crash report from the app. Plain text written by the tester (or the
+        error name and where it happened); never vault contents. Kept for the test only.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackRequest' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many reports from this account in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/activity:
+    post:
+      tags: [account]
+      operationId: sendActivity
+      summary: |
+        Usage events for the staff Activity page: app opened, sign-in method, and screens visited as
+        route patterns (for example item/[id], never which record). Never vault contents. Kept for
+        ACTIVITY_RETENTION_DAYS (default 90) days.
+      security: [{ oauth2: [vault.read] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActivityRequest' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: Too many batches from this account in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /public/activity/install:
+    post:
+      tags: [account]
+      operationId: reportInstall
+      summary: |
+        The app's first launch on a phone, before anyone signs in: a random install id and the app
+        version and phone OS. Counted as an install on the staff Activity page.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstallPing' }
+      responses:
+        '204': { description: Received }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429':
+          description: Too many installs from this address in a short time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/admin/feedback:
+    get:
+      tags: [admin]
+      operationId: adminListFeedback
+      summary: The latest feedback and crash reports, newest first (at most 200).
+      security: [{ oauth2: [admin.verify] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FeedbackEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    oauth2:
+      type: oauth2
+      description: Authorization Code with PKCE. The app is a public client and holds no secret.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.example.invalid/authorize
+          tokenUrl: https://auth.example.invalid/token
+          scopes:
+            vault.read: Read your vaults and those you are nominated to
+            vault.write: Change your vault
+            share.manage: Manage nominees and cancel emergency requests
+            emergency.request: Ask for emergency access
+            admin.verify: Staff only. Check emergency proof documents
+
+  parameters:
+    VaultId:
+      name: vaultId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    NomineeId:
+      name: nomineeId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    LinkId:
+      name: linkId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+
+  responses:
+    BadRequest:
+      description: The request is malformed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Signed in, but not allowed to do this.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found, or not visible to the caller.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+    B64:
+      type: string
+      description: Base64url without padding.
+      pattern: '^[A-Za-z0-9_-]*$'
+      maxLength: 8000000
+    Layer:
+      type: integer
+      enum: [1, 2, 3]
+      description: 1 what and where, 2 how to get in, 3 take over or transfer.
+    Error:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode: { type: integer }
+        message: { type: string }
+        error: { type: string }
+    SealedBox:
+      type: object
+      required: [nonce, ciphertext]
+      additionalProperties: false
+      properties:
+        nonce: { $ref: '#/components/schemas/B64' }
+        ciphertext: { $ref: '#/components/schemas/B64' }
+    KdfParams:
+      type: object
+      required: [alg, salt, opsLimit, memLimit]
+      additionalProperties: false
+      properties:
+        alg: { type: string, enum: [argon2id13] }
+        salt: { $ref: '#/components/schemas/B64' }
+        opsLimit: { type: integer, minimum: 1, maximum: 20 }
+        memLimit: { type: integer, minimum: 8388608, maximum: 1073741824 }
+    AccountKeyBundle:
+      type: object
+      required: [version, publicKey, kdf, privateKeyByPassphrase, privateKeyByRecoveryKey]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          enum: [1, 2]
+          description: 1 = X25519 only (early test accounts). 2 = adds the post-quantum key in pq.
+        publicKey: { $ref: '#/components/schemas/B64' }
+        kdf: { $ref: '#/components/schemas/KdfParams' }
+        privateKeyByPassphrase: { $ref: '#/components/schemas/SealedBox' }
+        privateKeyByRecoveryKey: { $ref: '#/components/schemas/SealedBox' }
+        pq: { $ref: '#/components/schemas/PqKeyBundle' }
+    PqKeyBundle:
+      type: object
+      description: |
+        Post-quantum key for sharing: X-Wing, the hybrid of ML-KEM-768 and X25519. The secret
+        is a 32-byte seed, locked under the passphrase and the recovery key like the X25519 key.
+      required: [alg, publicKey, seedByPassphrase, seedByRecoveryKey]
+      additionalProperties: false
+      properties:
+        alg: { type: string, enum: [x-wing] }
+        publicKey: { $ref: '#/components/schemas/B64' }
+        seedByPassphrase: { $ref: '#/components/schemas/SealedBox' }
+        seedByRecoveryKey: { $ref: '#/components/schemas/SealedBox' }
+    EncryptedItem:
+      type: object
+      required: [version, wrappedItemKey, content]
+      additionalProperties: false
+      properties:
+        version: { type: integer, enum: [1] }
+        wrappedItemKey: { $ref: '#/components/schemas/SealedBox' }
+        content: { $ref: '#/components/schemas/SealedBox' }
+    WrappedLayerKey:
+      type: object
+      required: [layer, wrappedKey]
+      additionalProperties: false
+      properties:
+        layer: { $ref: '#/components/schemas/Layer' }
+        wrappedKey:
+          $ref: '#/components/schemas/B64'
+          description: The layer key sealed to the recipient's public key.
+    Me:
+      type: object
+      required: [userId, keys, ownedVaults, nominations]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        keys:
+          oneOf:
+            - { $ref: '#/components/schemas/AccountKeyBundle' }
+            - { type: 'null' }
+        ownedVaults:
+          type: array
+          items: { $ref: '#/components/schemas/Vault' }
+        nominations:
+          type: array
+          items: { $ref: '#/components/schemas/Nomination' }
+    CreateVaultRequest:
+      type: object
+      required: [ownerGrants, encryptedName]
+      additionalProperties: false
+      properties:
+        encryptedName:
+          $ref: '#/components/schemas/EncryptedItem'
+          description: The vault's display name, encrypted under the layer 1 key.
+        ownerGrants:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: '#/components/schemas/WrappedLayerKey' }
+        kind:
+          type: string
+          enum: [own, child]
+          description: child = kept by a guardian for a minor and handed over to them later.
+    Vault:
+      type: object
+      required: [id, ownerId, role, encryptedName, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ownerId: { $ref: '#/components/schemas/Id' }
+        role: { type: string, enum: [owner, nominee] }
+        kind: { type: string, enum: [own, child] }
+        encryptedName: { $ref: '#/components/schemas/EncryptedItem' }
+        createdAt: { type: string, format: date-time }
+    Handover:
+      type: object
+      required: [id, vaultId, status, expiresAt, createdAt, completedAt, child]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [invited, accepted, completed, cancelled] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        completedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        child:
+          description: Once accepted, the child's account keys, so the guardian's phone can wrap the vault keys to them.
+          oneOf:
+            - type: object
+              required: [userId, keys]
+              properties:
+                userId: { $ref: '#/components/schemas/Id' }
+                keys:
+                  oneOf:
+                    - { $ref: '#/components/schemas/AccountKeyBundle' }
+                    - { type: 'null' }
+            - { type: 'null' }
+    HandoverInvitation:
+      type: object
+      required: [handover, inviteCode, expiresAt]
+      properties:
+        handover: { $ref: '#/components/schemas/Handover' }
+        inviteCode: { type: string }
+        expiresAt: { type: string, format: date-time }
+    SignInMethod:
+      type: object
+      required: [provider, main, addedAt]
+      properties:
+        provider: { type: string }
+        main: { type: boolean }
+        addedAt: { type: string, format: date-time }
+    AuthSession:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer }
+    KeyGrant:
+      type: object
+      required: [vaultId, layer, wrappedKey]
+      properties:
+        vaultId: { $ref: '#/components/schemas/Id' }
+        layer: { $ref: '#/components/schemas/Layer' }
+        wrappedKey: { $ref: '#/components/schemas/B64' }
+    PutItemRequest:
+      type: object
+      required: [layer, item]
+      additionalProperties: false
+      properties:
+        layer: { $ref: '#/components/schemas/Layer' }
+        item: { $ref: '#/components/schemas/EncryptedItem' }
+        fileIds:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/Id' }
+        shares:
+          type: array
+          maxItems: 50
+          description: |
+            Saving a record gives it a new record key, so earlier shares stop working.
+            Send the shares again here (sealed to the new key) to keep them; omitted means none.
+          items: { $ref: '#/components/schemas/ItemShareGrant' }
+    StoredItem:
+      type: object
+      required: [id, vaultId, layer, item, fileIds, sharedWith, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        layer: { $ref: '#/components/schemas/Layer' }
+        item: { $ref: '#/components/schemas/EncryptedItem' }
+        fileIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        sharedWith:
+          type: array
+          description: User ids this record is shared with. Shown to the vault owner only; empty for others.
+          items: { $ref: '#/components/schemas/Id' }
+        sharesNeedRefresh:
+          type: boolean
+          description: Owner only. A person this is shared with now has a post-quantum key, but their copy of the key was wrapped the older way.
+        updatedAt: { type: string, format: date-time }
+    UploadFileRequest:
+      type: object
+      required: [id, layer, file]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Chosen by the device, because it is bound into the ciphertext.
+        layer: { $ref: '#/components/schemas/Layer' }
+        file: { $ref: '#/components/schemas/EncryptedItem' }
+    TransferLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          description: Signed link, valid for a few minutes. Null when the server keeps files itself.
+          oneOf:
+            - { type: string }
+            - { type: 'null' }
+        headers:
+          type: object
+          additionalProperties: { type: string }
+          description: Headers to send with the upload.
+        expiresAt: { type: string, format: date-time }
+    StoredFileRef:
+      type: object
+      required: [id, vaultId, layer, sizeBytes, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        layer: { $ref: '#/components/schemas/Layer' }
+        sizeBytes: { type: integer }
+        createdAt: { type: string, format: date-time }
+    StoredFile:
+      allOf:
+        - { $ref: '#/components/schemas/StoredFileRef' }
+        - type: object
+          required: [file]
+          properties:
+            file: { $ref: '#/components/schemas/EncryptedItem' }
+    InviteNomineeRequest:
+      type: object
+      required: [layers, encryptedLabel]
+      additionalProperties: false
+      properties:
+        layers:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Layer' }
+        encryptedLabel:
+          $ref: '#/components/schemas/EncryptedItem'
+          description: Who this is ("Priya, my wife"), encrypted under the layer 1 key so the server cannot read it.
+    NomineeInvitation:
+      type: object
+      required: [nominee, inviteCode, expiresAt]
+      properties:
+        nominee: { $ref: '#/components/schemas/Nominee' }
+        inviteCode: { type: string }
+        expiresAt: { type: string, format: date-time }
+    Nominee:
+      type: object
+      required: [id, vaultId, status, layers, encryptedLabel, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        status:
+          type: string
+          enum: [invited, accepted, ready]
+          description: invited = code not used; accepted = waiting for the Keeper's device to share keys; ready = keys held for release.
+        layers:
+          type: array
+          items: { $ref: '#/components/schemas/Layer' }
+        encryptedLabel: { $ref: '#/components/schemas/EncryptedItem' }
+        publicKey:
+          oneOf:
+            - { $ref: '#/components/schemas/B64' }
+            - { type: 'null' }
+        pqPublicKey:
+          description: The nominee's post-quantum (X-Wing) public key, when their account has one.
+          oneOf:
+            - { $ref: '#/components/schemas/B64' }
+            - { type: 'null' }
+        needsKeyRefresh:
+          type: boolean
+          description: The nominee now has a post-quantum key but holds layer keys wrapped the older way. The Keeper's device re-wraps them.
+        waitHours:
+          description: This nominee's waiting period after an emergency request, set by the Keeper. null = the standard period.
+          oneOf:
+            - { type: number }
+            - { type: 'null' }
+        createdAt: { type: string, format: date-time }
+    Nomination:
+      type: object
+      required: [nomineeId, vaultId, status, layers, accessReleased]
+      properties:
+        nomineeId: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [accepted, ready] }
+        layers:
+          type: array
+          items: { $ref: '#/components/schemas/Layer' }
+        accessReleased: { type: boolean }
+    ItemShareGrant:
+      type: object
+      required: [recipientUserId, wrappedItemKey, fileKeys]
+      additionalProperties: false
+      properties:
+        recipientUserId: { $ref: '#/components/schemas/Id' }
+        wrappedItemKey:
+          $ref: '#/components/schemas/B64'
+          description: The record's own key sealed to the recipient's public key.
+        fileKeys:
+          type: array
+          maxItems: 20
+          description: One per attached file, each file key sealed to the recipient.
+          items:
+            type: object
+            required: [fileId, wrappedKey]
+            additionalProperties: false
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              wrappedKey: { $ref: '#/components/schemas/B64' }
+    SharedRecord:
+      type: object
+      required: [vaultId, ownerId, item, wrappedItemKey, fileKeys]
+      properties:
+        vaultId: { $ref: '#/components/schemas/Id' }
+        ownerId: { $ref: '#/components/schemas/Id' }
+        item: { $ref: '#/components/schemas/StoredItem' }
+        wrappedItemKey: { $ref: '#/components/schemas/B64' }
+        fileKeys:
+          type: array
+          items:
+            type: object
+            required: [fileId, wrappedKey]
+            properties:
+              fileId: { $ref: '#/components/schemas/Id' }
+              wrappedKey: { $ref: '#/components/schemas/B64' }
+    Contact:
+      type: object
+      required: [userId, publicKey, relation, vaultId, nomineeId]
+      properties:
+        userId: { $ref: '#/components/schemas/Id' }
+        publicKey: { $ref: '#/components/schemas/B64' }
+        pqPublicKey:
+          oneOf:
+            - { $ref: '#/components/schemas/B64' }
+            - { type: 'null' }
+        relation:
+          type: string
+          enum: [my-nominee, my-keeper]
+          description: my-nominee = someone the caller nominated; my-keeper = someone who nominated the caller.
+        vaultId:
+          $ref: '#/components/schemas/Id'
+          description: The vault that links the two people.
+        nomineeId: { $ref: '#/components/schemas/Id' }
+    CreateLinkRequest:
+      type: object
+      required: [id, itemId, encryptedLabel, package, expiresInDays]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Chosen by the device, because it is bound into the sealed package.
+        itemId: { $ref: '#/components/schemas/Id' }
+        encryptedLabel:
+          $ref: '#/components/schemas/EncryptedItem'
+          description: Who the link was for ("Sarah Chen, lawyer"), under the vault's layer 1 key.
+        package: { $ref: '#/components/schemas/SealedBox' }
+        expiresInDays: { type: integer, minimum: 1, maximum: 30 }
+    SharedLink:
+      type: object
+      required: [id, vaultId, itemId, encryptedLabel, createdAt, expiresAt, revokedAt, openCount]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        itemId: { $ref: '#/components/schemas/Id' }
+        encryptedLabel: { $ref: '#/components/schemas/EncryptedItem' }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        openCount: { type: integer }
+    UploadProofRequest:
+      type: object
+      required: [id, sealedKey, content]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Chosen by the device, because it is bound into the ciphertext.
+        sealedKey:
+          $ref: '#/components/schemas/B64'
+          description: Document key sealed to the verification team's public key.
+        content: { $ref: '#/components/schemas/SealedBox' }
+    Proof:
+      allOf:
+        - { $ref: '#/components/schemas/UploadProofRequest' }
+        - type: object
+          required: [vaultId, nomineeId, createdAt]
+          properties:
+            vaultId: { $ref: '#/components/schemas/Id' }
+            nomineeId: { $ref: '#/components/schemas/Id' }
+            createdAt: { type: string, format: date-time }
+    CreateEmergencyRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, enum: [death, hospital, incapacity, other] }
+        proofFileId:
+          $ref: '#/components/schemas/Id'
+          description: Id of a proof uploaded with uploadProof, encrypted on the device to the verification team's key (not the vault's keys).
+    CheckInSettings:
+      type: object
+      required: [enabled, intervalHours, graceHours]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        intervalHours:
+          type: number
+          minimum: 0.01
+          maximum: 8760
+          description: How often the Keeper must check in. The server sets its own minimum (a day in production, minutes on the test server).
+        graceHours:
+          type: number
+          minimum: 0.01
+          maximum: 720
+          description: After a missed check-in, how long the Keeper gets reminders before nominees are alerted.
+    CheckIn:
+      allOf:
+        - { $ref: '#/components/schemas/CheckInSettings' }
+        - type: object
+          required: [state, lastCheckInAt, dueAt, alertAt, minHours]
+          properties:
+            state:
+              type: string
+              enum: [off, ok, due, alerted]
+              description: ok = before the due time; due = missed, reminding the Keeper; alerted = nominees alerted and emergency requests started.
+            lastCheckInAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            dueAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            alertAt:
+              oneOf:
+                - { type: string, format: date-time }
+                - { type: 'null' }
+            minHours: { type: number, description: Shortest interval, grace or waiting period this server accepts. }
+            defaultWaitHours: { type: number, description: The standard waiting period when a nominee has none of their own. }
+    EmergencyRequest:
+      type: object
+      required: [id, vaultId, nomineeId, reason, status, verification, createdAt, waitUntil]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vaultId: { $ref: '#/components/schemas/Id' }
+        nomineeId: { $ref: '#/components/schemas/Id' }
+        reason: { type: string, enum: [death, hospital, incapacity, other, inactivity] }
+          # inactivity = started by the server after the Keeper missed a check-in
+        proofFileId:
+          oneOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+        status:
+          type: string
+          enum: [waiting, released, cancelled, rejected]
+          description: waiting = waiting period running or proof not yet checked; released = keys available to the nominee.
+        verification: { type: string, enum: [pending, verified, rejected] }
+        createdAt: { type: string, format: date-time }
+        waitUntil: { type: string, format: date-time }
+        releasedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        cancelledAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+    FeedbackRequest:
+      type: object
+      required: [kind, message]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [idea, problem, confusing, praise, crash] }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        screen: { type: string, maxLength: 120, description: Route the tester was on, for example /add-document. }
+        detail: { type: string, maxLength: 4000, description: For crashes, the scrubbed stack trace. }
+        app:
+          type: object
+          additionalProperties: false
+          properties:
+            version: { type: string, maxLength: 40 }
+            build: { type: string, maxLength: 40 }
+            updateId: { type: string, maxLength: 80 }
+            platform: { type: string, maxLength: 20 }
+            os: { type: string, maxLength: 40 }
+            device: { type: string, maxLength: 80 }
+            channel: { type: string, maxLength: 40 }
+    ActivityApp:
+      type: object
+      additionalProperties: false
+      properties:
+        version: { type: string, maxLength: 40 }
+        build: { type: string, maxLength: 40 }
+        updateId: { type: string, maxLength: 80 }
+        platform: { type: string, maxLength: 20 }
+        os: { type: string, maxLength: 40 }
+        channel: { type: string, maxLength: 40 }
+    InstallPing:
+      type: object
+      required: [installId]
+      additionalProperties: false
+      properties:
+        installId: { type: string, format: uuid, description: Random id the app made on its first launch on this phone. }
+        app: { $ref: '#/components/schemas/ActivityApp' }
+    ActivityEvent:
+      type: object
+      required: [kind, at]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [app_open, sign_in, screen] }
+        name:
+          type: string
+          maxLength: 80
+          description: |
+            For screen, the route pattern (lower-case letters, -, _, /, brackets and parentheses only,
+            so record ids cannot be sent). For sign_in, the method (google, apple, microsoft or test).
+        at: { type: string, format: date-time }
+    ActivityRequest:
+      type: object
+      required: [installId, events]
+      additionalProperties: false
+      properties:
+        installId: { type: string, format: uuid }
+        displayName: { type: string, maxLength: 60, description: The first name the person gave in the app, so staff can tell testers apart. }
+        app: { $ref: '#/components/schemas/ActivityApp' }
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ActivityEvent' }
+    FeedbackEntry:
+      type: object
+      required: [id, kind, message, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string }
+        message: { type: string }
+        screen: { type: string }
+        detail: { type: string }
+        app: { type: object, additionalProperties: { type: string } }
+        account: { type: string, description: First 8 characters of the account id, to group reports from one tester. }
+        createdAt: { type: string, format: date-time }

@@ -1,0 +1,45 @@
+# Fly.io config for the FamilyVault hosted test server (synthetic data only).
+# If the app name is taken, change it here and in apps/mobile/app.json (extra.apiUrl).
+app = 'familyvault-test'
+primary_region = 'sin'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  NODE_ENV = 'staging'
+  PORT = '8080'
+  # Object storage once a bucket is attached (`fly storage create`), the database until then.
+  BLOB_STORE = 'auto'
+  # 15 MB per file: scanned PDFs of certificates and IDs.
+  MAX_FILE_BYTES = '15728640'
+  DEV_AUTH = 'true'
+  # Short waiting periods so testers can see the whole emergency flow. The real product uses 168 and 72.
+  EMERGENCY_WAIT_HOURS = '1'
+  EMERGENCY_WAIT_HOURS_DEATH = '1'
+  # Test server only: lets testers try the inactivity check-in in minutes (production default is 24 hours).
+  CHECKIN_MIN_HOURS = '0.05'
+  # Sign in with Apple / Google / Microsoft: the app's client IDs (public, not secrets). Empty = provider off.
+  APPLE_AUDIENCES = 'com.familyvault.prototype'
+  GOOGLE_CLIENT_IDS = '529420161586-4m8o7oloc5h1q4k451df4s8de7fldsis.apps.googleusercontent.com,529420161586-1hi45h4786g9cmp11sv92sqc4d1stje2.apps.googleusercontent.com'
+  MICROSOFT_CLIENT_IDS = '351e7ce1-3896-483d-ada8-d99086f14bc1'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Keep one machine running: the check-in timer must run even when nobody has the app open
+  # (a stopped machine only wakes on a request, which delayed alerts). About US$3-4 a month.
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = 'GET'
+    path = '/health'
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '15s'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'

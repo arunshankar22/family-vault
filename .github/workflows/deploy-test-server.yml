@@ -1,0 +1,32 @@
+name: Deploy test server (Fly.io)
+
+on:
+  push:
+    branches: [main, prototype-v1]
+    paths: ['apps/api/**', 'packages/contract/**', 'Dockerfile', 'fly.toml', 'package-lock.json']
+  workflow_dispatch:
+
+concurrency: deploy-test-server
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Skip when Fly is not set up yet
+        if: env.FLY_API_TOKEN == ''
+        run: echo "::notice::Add the FLY_API_TOKEN repository secret to turn on deploys."
+      - uses: actions/checkout@v4
+        if: env.FLY_API_TOKEN != ''
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+      - name: Deploy
+        if: env.FLY_API_TOKEN != ''
+        run: flyctl deploy --remote-only
+      - name: Check the server answers
+        if: env.FLY_API_TOKEN != ''
+        run: |
+          APP=$(grep -E "^app *=" fly.toml | sed -E "s/.*'(.*)'.*/\1/")
+          for i in $(seq 1 20); do curl -fs "https://$APP.fly.dev/health" && exit 0; sleep 3; done
+          exit 1

@@ -1,0 +1,2 @@
+apps/mobile/src/lib/pdfjs.generated.ts linguist-generated=true -diff
+apps/api/src/http/link-viewer.generated.ts linguist-generated=true -diff

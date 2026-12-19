@@ -1,0 +1,96 @@
+{
+  "expo": {
+    "name": "FamilyVault",
+    "slug": "familyvault",
+    "version": "0.1.0",
+    "scheme": "familyvault",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.familyvault.prototype",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock your family vault with Face ID.",
+        "NSCameraUsageDescription": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+      },
+      "usesAppleSignIn": true
+    },
+    "android": {
+      "package": "com.familyvault.prototype",
+      "adaptiveIcon": {
+        "backgroundColor": "#2A7354",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock your family vault with Face ID."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+        }
+      ],
+      "expo-notifications",
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Snap a policy or certificate to add it to your vault. Photos are encrypted on your phone before upload."
+        }
+      ],
+      "expo-apple-authentication",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#246B4F",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#123F30"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://familyvault-test.fly.dev",
+      "eas": {
+        "projectId": "7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
+      },
+      "auth": {
+        "googleWebClientId": "529420161586-4m8o7oloc5h1q4k451df4s8de7fldsis.apps.googleusercontent.com",
+        "googleIosClientId": "529420161586-1hi45h4786g9cmp11sv92sqc4d1stje2.apps.googleusercontent.com",
+        "googleAndroidClientId": "529420161586-tf14u6e9g6fup0ep0p9rlqspkg08gt0a.apps.googleusercontent.com",
+        "microsoftClientId": "351e7ce1-3896-483d-ada8-d99086f14bc1"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/7183b8e6-0640-4ada-9a6d-bb08f2cfc5da"
+    }
+  }
+}
