@@ -40,6 +40,11 @@ export default function Feedback() {
       <Screen>
         <Header title="Thank you" />
         <T>Your feedback reached the FamilyVault team. Every note helps us make this simpler for families.</T>
+        <T muted>
+          We will tell you what we do with it. You will get a notification when we plan it or ship it, and you can see it any time in
+          Settings, under Your feedback.
+        </T>
+        <Button label="See your feedback" variant="secondary" icon="mark-chat-read" onPress={() => router.replace('/my-feedback')} />
         <Button label="Send another" variant="secondary" icon="add-comment" onPress={() => { setSent(false); setText(''); }} />
         <Button label="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </Screen>

@@ -52,7 +52,7 @@ async function main() {
   if (cmd === 'feedback') {
     const res = await fetch(`${API}/v1/admin/feedback`, { headers });
     if (!res.ok) throw new Error(`Could not read feedback (${res.status}).`);
-    const list = (await res.json()) as Array<{ kind: string; message: string; screen?: string; detail?: string; app?: Record<string, string>; account?: string; createdAt: string }>;
+    const list = (await res.json()) as Array<{ kind: string; message: string; screen?: string; detail?: string; app?: Record<string, string>; account?: string; createdAt: string; status?: string; note?: string; reply?: string }>;
     if (!list.length) return console.log('No feedback yet.');
     if (id === '--json') return console.log(JSON.stringify(list, null, 2));
     for (const f of list) {
@@ -60,6 +60,7 @@ async function main() {
       console.log(`\n[${f.createdAt}] ${f.kind.toUpperCase()}  tester ${f.account ?? '?'}  ${f.screen ?? ''}  ${app}`);
       console.log(`  ${f.message.replace(/\n/g, '\n  ')}`);
       if (f.detail) console.log(`  ${f.detail.split('\n').slice(0, 6).join('\n  ')}`);
+      if (f.kind !== 'crash') console.log(`  status: ${f.status ?? 'received'}${f.note ? ` · note: ${f.note}` : ''}${f.reply ? `\n  tester replied: ${f.reply}` : ''}`);
     }
     return;
   }

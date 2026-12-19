@@ -1,13 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Logger, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { FeedbackEntry, FeedbackRequest } from '@familyvault/contract';
+import type { FeedbackEntry, FeedbackReply, FeedbackRequest, FeedbackStatusUpdate, MyFeedback } from '@familyvault/contract';
 import { CurrentUser, RequireScopes, type AuthUser } from '../auth/auth.js';
 import { ContractBody } from '../contract/validation.js';
 import { CLOCK, type Clock } from '../domain/vault.service.js';
+import { FeedbackService, staffEntry, testerEntry } from '../domain/feedback.service.js';
 import { STORE, type Store } from '../store/store.js';
 
 /** At most this many reports per account per hour, so a crash loop cannot flood the table. */
 const PER_HOUR = 30;
+const uuid = new ParseUUIDPipe({ version: '4' });
 
 /**
  * Tester feedback and app crash reports for the usability test. The text is what the tester
@@ -21,6 +23,7 @@ export class FeedbackController {
   constructor(
     @Inject(STORE) private readonly store: Store,
     @Inject(CLOCK) private readonly now: Clock,
+    @Inject(FeedbackService) private readonly feedback: FeedbackService,
   ) {}
 
   @Post('feedback')
@@ -41,24 +44,54 @@ export class FeedbackController {
       detail: body.detail ?? null,
       app,
       createdAt: now,
+      status: 'received',
+      teamNote: null,
+      statusAt: null,
+      testerReply: null,
+      testerReplyAt: null,
     });
     // Only the kind and where, so `fly logs` shows reports arriving without repeating the text.
     this.log.log(`${body.kind} from ${user.id.slice(0, 8)} on ${body.screen ?? '?'} (${app.platform ?? '?'} ${app.version ?? ''})`);
   }
 
+  /** The tester's own feedback with the team's status and note, so they can see they were heard. */
+  @Get('feedback/mine')
+  @RequireScopes('vault.read')
+  async mine(@CurrentUser() user: AuthUser): Promise<MyFeedback[]> {
+    return (await this.store.listFeedbackForUser(user.id, 100)).map(testerEntry);
+  }
+
+  /** One reply under the team's note, so a tester can clarify without it becoming a chat. */
+  @Post('feedback/:feedbackId/reply')
+  @HttpCode(200)
+  @RequireScopes('vault.read')
+  async reply(
+    @CurrentUser() user: AuthUser,
+    @Param('feedbackId', uuid) id: string,
+    @Body(new ContractBody('FeedbackReply')) body: FeedbackReply,
+  ): Promise<MyFeedback> {
+    const f = await this.store.getFeedback(id);
+    if (!f || f.userId !== user.id || f.kind === 'crash') throw new NotFoundException('No such feedback.');
+    if (!f.teamNote) throw new ConflictException('You can reply once the team has written a note.');
+    const text = body.message.trim();
+    if (!text) throw new HttpException('Write a reply first.', HttpStatus.BAD_REQUEST);
+    if (!(await this.store.setFeedbackReply(id, text, this.now()))) throw new ConflictException('You have already replied to this note.');
+    this.log.log(`reply from ${user.id.slice(0, 8)} on feedback ${id.slice(0, 8)}`);
+    return testerEntry((await this.store.getFeedback(id))!);
+  }
+
   @Get('admin/feedback')
   @RequireScopes('admin.verify')
   async list(): Promise<FeedbackEntry[]> {
-    const rows = await this.store.listFeedback(200);
-    return rows.map((f) => ({
-      id: f.id,
-      kind: f.kind,
-      message: f.message,
-      ...(f.screen ? { screen: f.screen } : {}),
-      ...(f.detail ? { detail: f.detail } : {}),
-      app: f.app,
-      ...(f.userId ? { account: f.userId.slice(0, 8) } : {}),
-      createdAt: f.createdAt.toISOString(),
-    }));
+    return (await this.store.listFeedback(200)).map(staffEntry);
+  }
+
+  @Put('admin/feedback/:feedbackId/status')
+  @RequireScopes('admin.verify')
+  async setStatus(
+    @Param('feedbackId', uuid) id: string,
+    @Body(new ContractBody('FeedbackStatusUpdate')) body: FeedbackStatusUpdate,
+  ): Promise<FeedbackEntry> {
+    return staffEntry(await this.feedback.setStatus(id, body));
   }
 }

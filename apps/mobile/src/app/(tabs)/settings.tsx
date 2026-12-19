@@ -1,19 +1,33 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { crashReportsEnabled, setCrashReportsEnabled } from '../../lib/diagnostics';
-import { Banner, ListGroup, ListRow, Screen, T } from '../../components/ui';
+import { feedbackSeenAt, unseenUpdates } from '../../lib/feedback-updates';
+import { Banner, ListGroup, ListRow, Pill, Screen, T } from '../../components/ui';
 import { API_URL } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { useSampleFamily } from '../../features/sample-family';
 
 export default function Settings() {
-  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId, testNotifications } = useSession();
+  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId, testNotifications, myFeedback } = useSession();
   const loadSample = useSampleFamily();
   const [crashOn, setCrashOn] = useState(true);
   useEffect(() => {
     void crashReportsEnabled().then(setCrashOn);
   }, []);
+  // How many pieces of feedback the team has answered since the tester last looked.
+  const [updates, setUpdates] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void Promise.all([myFeedback(), feedbackSeenAt()])
+        .then(([list, seen]) => live && setUpdates(unseenUpdates(list, seen)))
+        .catch(() => undefined);
+      return () => {
+        live = false;
+      };
+    }, [myFeedback]),
+  );
 
   return (
     <Screen>
@@ -55,6 +69,13 @@ export default function Settings() {
           title="Send feedback"
           subtitle="Tell the test team what was confusing or went wrong"
           onPress={() => router.push('/feedback')}
+        />
+        <ListRow
+          icon="mark-chat-read"
+          title="Your feedback"
+          subtitle={updates ? `The team replied to ${updates === 1 ? '1 piece' : `${updates} pieces`} of your feedback` : 'See what we did with what you told us'}
+          onPress={() => router.push('/my-feedback')}
+          right={updates ? <Pill label={updates === 1 ? '1 new' : `${updates} new`} tone="warning" /> : undefined}
         />
         <ListRow
           icon="bug-report"

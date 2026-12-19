@@ -13,6 +13,7 @@ import { DevTokenController } from './http/dev-token.controller.js';
 import { SOCIAL_KEYS, type ProviderKeys } from './auth/social.js';
 import { FeedbackController } from './http/feedback.controller.js';
 import { FeedbackPageController } from './http/feedback-page.controller.js';
+import { FeedbackService } from './domain/feedback.service.js';
 import { ActivityController } from './http/activity.controller.js';
 import { ActivityPageController } from './http/activity-page.controller.js';
 import { AdminGate } from './http/admin-gate.js';
@@ -63,6 +64,7 @@ export class AppModule {
         CheckInTimer,
         AdminGate,
         ActivityService,
+        FeedbackService,
         { provide: APP_GUARD, useClass: AuthGuard },
       ],
     };

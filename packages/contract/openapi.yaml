@@ -1264,6 +1264,54 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/feedback/mine:
+    get:
+      tags: [account]
+      operationId: myFeedback
+      summary: |
+        The signed-in tester's own feedback (not crash reports), newest first (at most 100), with where
+        the team is with each one and the team's note.
+      security: [{ oauth2: [vault.read] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MyFeedback' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/feedback/{feedbackId}/reply:
+    post:
+      tags: [account]
+      operationId: replyToFeedback
+      summary: |
+        The tester's one reply under the team's note (for example to clarify). Only after the team has
+        written a note, and only once per piece of feedback.
+      security: [{ oauth2: [vault.read] }]
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackReply' }
+      responses:
+        '200':
+          description: The feedback with the reply.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyFeedback' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Not this tester's feedback. }
+        '409':
+          description: Already replied, or the team has not written a note yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /v1/activity:
     post:
       tags: [account]
@@ -1325,6 +1373,31 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/FeedbackEntry' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/feedback/{feedbackId}/status:
+    put:
+      tags: [admin]
+      operationId: adminSetFeedbackStatus
+      summary: |
+        Sets where the team is with a piece of feedback, with an optional short note the tester sees.
+        When the status or note changes, the tester gets a phone notification (generic words only).
+      security: [{ oauth2: [admin.verify] }]
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackStatusUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: No such feedback. }
 
 components:
   securitySchemes:
@@ -1958,7 +2031,7 @@ components:
           items: { $ref: '#/components/schemas/ActivityEvent' }
     FeedbackEntry:
       type: object
-      required: [id, kind, message, createdAt]
+      required: [id, kind, message, createdAt, status]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         kind: { type: string }
@@ -1968,3 +2041,40 @@ components:
         app: { type: object, additionalProperties: { type: string } }
         account: { type: string, description: First 8 characters of the account id, to group reports from one tester. }
         createdAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        note: { type: string, description: The team's note to the tester. }
+        statusAt: { type: string, format: date-time }
+        reply: { type: string, description: The tester's one reply under the team's note. }
+        replyAt: { type: string, format: date-time }
+    FeedbackStatus:
+      type: string
+      enum: [received, planned, shipped, not_now]
+      description: |
+        Where the team is with a piece of feedback. received (new), planned (we will do it),
+        shipped (it is in an update), not_now (not planned for now).
+    FeedbackStatusUpdate:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        note: { type: string, maxLength: 1000, description: Short note shown to the tester. Empty or missing clears it. }
+    FeedbackReply:
+      type: object
+      required: [message]
+      additionalProperties: false
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1000 }
+    MyFeedback:
+      type: object
+      required: [id, kind, message, createdAt, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [idea, problem, confusing, praise] }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/FeedbackStatus' }
+        note: { type: string, description: The team's note to the tester. }
+        statusAt: { type: string, format: date-time, description: When the team last changed the status or note. }
+        reply: { type: string, description: The tester's reply under the note. }
+        replyAt: { type: string, format: date-time }

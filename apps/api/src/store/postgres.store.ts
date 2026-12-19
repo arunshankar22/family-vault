@@ -11,6 +11,7 @@ import type {
   RefreshTokenRecord,
   EmergencyRequestRecord,
   FeedbackRecord,
+  FeedbackStatus,
   FileRecord,
   ItemRecord,
   ItemShareRecord,
@@ -411,20 +412,32 @@ export class PostgresStore implements Store {
   }
   async listFeedback(limit: number) {
     const rows = await this.rows('SELECT * FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
-    return rows.map((r) => ({
-      id: r.id,
-      userId: r.user_id,
-      kind: r.kind,
-      message: r.message,
-      screen: r.screen,
-      detail: r.detail,
-      app: r.app ?? {},
-      createdAt: r.created_at,
-    }));
+    return rows.map(feedbackRow);
   }
   async countFeedbackSince(userId: string, since: Date) {
     const [r] = await this.rows('SELECT count(*)::int AS n FROM feedback WHERE user_id = $1 AND created_at >= $2', [userId, since]);
     return (r?.n as number) ?? 0;
+  }
+  async getFeedback(id: string) {
+    const [r] = await this.rows('SELECT * FROM feedback WHERE id = $1', [id]);
+    return r ? feedbackRow(r) : null;
+  }
+  async listFeedbackForUser(userId: string, limit: number) {
+    const rows = await this.rows(
+      `SELECT * FROM feedback WHERE user_id = $1 AND kind <> 'crash' ORDER BY created_at DESC LIMIT $2`,
+      [userId, limit],
+    );
+    return rows.map(feedbackRow);
+  }
+  async setFeedbackStatus(id: string, status: FeedbackStatus, teamNote: string | null, at: Date) {
+    await this.rows('UPDATE feedback SET status = $2, team_note = $3, status_at = $4 WHERE id = $1', [id, status, teamNote, at]);
+  }
+  async setFeedbackReply(id: string, reply: string, at: Date) {
+    const rows = await this.rows(
+      'UPDATE feedback SET tester_reply = $2, tester_reply_at = $3 WHERE id = $1 AND tester_reply IS NULL RETURNING id',
+      [id, reply, at],
+    );
+    return rows.length > 0;
   }
 
   async listUsers() {
@@ -569,3 +582,21 @@ const toRequest = (r: Row): EmergencyRequestRecord => ({
   cancelledAt: r.cancelled_at,
 
 });
+
+function feedbackRow(r: Row): FeedbackRecord {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    kind: r.kind,
+    message: r.message,
+    screen: r.screen,
+    detail: r.detail,
+    app: r.app ?? {},
+    createdAt: r.created_at,
+    status: r.status ?? 'received',
+    teamNote: r.team_note ?? null,
+    statusAt: r.status_at ?? null,
+    testerReply: r.tester_reply ?? null,
+    testerReplyAt: r.tester_reply_at ?? null,
+  };
+}

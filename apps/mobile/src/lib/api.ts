@@ -10,6 +10,7 @@ import type {
   AuthSession,
   ActivityRequest,
   FeedbackRequest,
+  MyFeedback,
   InstallPing,
   Handover,
   HandoverInvitation,
@@ -169,6 +170,8 @@ export class ApiClient {
     this.call<EmergencyRequest>('POST', `/v1/emergency-requests/${requestId}/proof`, { proofFileId });
 
   sendFeedback = (body: FeedbackRequest) => this.call<void>('POST', '/v1/feedback', body);
+  myFeedback = () => this.call<MyFeedback[]>('GET', '/v1/feedback/mine');
+  replyToFeedback = (id: string, message: string) => this.call<MyFeedback>('POST', `/v1/feedback/${id}/reply`, { message });
   sendActivity = (body: ActivityRequest) => this.call<void>('POST', '/v1/activity', body);
   setPushToken = (token: string, active: boolean) => this.call<void>('PUT', '/v1/me/push-token', { token, active });
   testPush = () =>
