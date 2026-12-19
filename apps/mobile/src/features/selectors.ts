@@ -1,10 +1,14 @@
-import { CATEGORIES, type CategoryId, type Entry, type RecordContent, type SummaryContent } from '../lib/model';
+import { CATEGORIES, type CategoryId, type Entry, type NoteContent, type RecordContent, type SummaryContent } from '../lib/model';
 
 export const records = (entries: Entry[]) =>
   entries.filter((e): e is Entry<RecordContent> => e.content.kind === 'record');
 
 export const summaryOf = (entries: Entry[]) =>
   entries.find((e): e is Entry<SummaryContent> => e.content.kind === 'summary') ?? null;
+
+/** The welcome note this phone can read, if any (the after-emergency one stays locked until release). */
+export const welcomeNoteOf = (entries: Entry[]) =>
+  entries.find((e): e is Entry<NoteContent> => e.content.kind === 'note') ?? null;
 
 export const linked = (entries: Entry[], parentId: string, kind: 'access' | 'transfer') =>
   entries.find((e) => e.content.kind === kind && 'parentId' in e.content && e.content.parentId === parentId) ?? null;

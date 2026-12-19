@@ -62,7 +62,7 @@ export default function StartHere() {
       ) : (
         <Card muted>
           <T variant="body" muted>
-            No contacts were added to the emergency summary. Look under Documents for a lawyer or accountant.
+            No contacts were added to the emergency summary. The welcome page lists places that can help, and none needs a lawyer to start.
           </T>
         </Card>
       )}

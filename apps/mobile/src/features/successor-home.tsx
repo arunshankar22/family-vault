@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
+import * as SecureStore from 'expo-secure-store';
+import { useEffect, type ComponentProps } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { Brand, SmallButton } from '../components/brand';
 import { Button, Card, Icon, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../components/ui';
@@ -8,7 +9,7 @@ import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 import { RequestStatus } from './request-status';
-import { categoryStats, lastUpdated, records, summaryOf } from './selectors';
+import { categoryStats, lastUpdated, records, summaryOf, welcomeNoteOf } from './selectors';
 import { SharedWithYou } from './shared-with-you';
 import { SearchLink } from './search-link';
 import { VaultSwitch } from './vault-switch';
@@ -36,6 +37,19 @@ export function SuccessorHome({
   const open = vault?.openLayers ?? [];
   const missing = [2, 3].filter((l) => !open.includes(l as 2 | 3));
   const keeper = vault?.keeperName ?? 'your family';
+  const note = welcomeNoteOf(entries)?.content.text;
+
+  // Family see the Welcome page by themselves the first time they open this vault, and again when
+  // emergency access opens more layers (an after-emergency note may have just become readable).
+  const seenKey = vault ? `welcome-seen-${vault.id}-${open.join('')}`.replace(/[^A-Za-z0-9._-]/g, '_') : null;
+  useEffect(() => {
+    if (preview || !seenKey) return;
+    (async () => {
+      if ((await SecureStore.getItemAsync(seenKey).catch(() => null)) === '1') return;
+      await SecureStore.setItemAsync(seenKey, '1').catch(() => undefined);
+      router.push('/family-welcome');
+    })();
+  }, [preview, seenKey]);
 
   return (
     <Screen refreshControl={refreshControl}>
@@ -83,15 +97,15 @@ export function SuccessorHome({
             <T variant="eyebrow" color={colors.brandPrimary}>
               Start here
             </T>
-            <T variant="title">First-week guide and urgent calls</T>
+            <T variant="title">Welcome, first-week guide and urgent calls</T>
           </View>
           <Pill label="Priority" tone="gold" />
         </View>
-        <T variant="body" muted>
-          We&apos;re sorry you&apos;re going through this. Start with the calls below. Everything else can wait.
+        <T variant="body" muted numberOfLines={note ? 3 : undefined}>
+          {note ? `\u201C${note}\u201D` : 'We\u2019re sorry you\u2019re going through this. Start with the welcome page. Everything else can wait.'}
         </T>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button label="Open guide" icon="arrow-forward" onPress={() => router.push('/start-here')} style={{ flex: 1 }} />
+          <Button label="Start here" icon="arrow-forward" onPress={() => router.push('/family-welcome')} style={{ flex: 1 }} />
           {firstCall ? (
             <Button
               label={`Call ${firstCall.role.toLowerCase() || firstCall.name.split(' ')[0]}`}
