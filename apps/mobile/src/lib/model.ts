@@ -118,7 +118,20 @@ export interface SummaryContent {
   firstWeek: Array<{ title: string; detail?: string }>;
 }
 
-export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent;
+/**
+ * The primary account holder's personal welcome note to family. Encrypted on the phone like every entry.
+ * Saved in Layer 1 when family may read it now, or Layer 2 when it should only open after emergency access
+ * (Layer 2 keys reach a nominee only once their request is released).
+ */
+export interface NoteContent {
+  kind: 'note';
+  text: string;
+}
+
+/** Where the welcome note is saved: the layer decides when family can read it. */
+export const NOTE_LAYER = { now: 1, afterEmergency: 2 } as const;
+
+export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent | NoteContent;
 
 export interface Entry<T extends EntryContent = EntryContent> {
   id: string;

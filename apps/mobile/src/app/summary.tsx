@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, ErrorText, Field, Header, Screen, SectionTitle, T } from '../components/ui';
-import { summaryOf } from '../features/selectors';
-import type { Contact, SummaryContent } from '../lib/model';
+import { Button, Card, Choice, ErrorText, Field, Header, LockNote, Screen, SectionTitle, T } from '../components/ui';
+import { defaultWelcome } from '../features/welcome-guide';
+import { summaryOf, welcomeNoteOf } from '../features/selectors';
+import { NOTE_LAYER, type Contact, type SummaryContent } from '../lib/model';
 import { useSession } from '../lib/session';
 import { space } from '../theme/tokens';
 
@@ -11,8 +12,11 @@ const EMPTY_CONTACT: Contact = { name: '', role: '', phone: '', why: '' };
 
 /** The one-page emergency summary: who to call first and what to do in week one. Onboarding starts here. */
 export default function Summary() {
-  const { entries, saveEntry } = useSession();
+  const { entries, saveEntry, deleteEntry, vault } = useSession();
   const existing = summaryOf(entries);
+  const existingNote = welcomeNoteOf(entries);
+  const [note, setNote] = useState(existingNote?.content.text ?? '');
+  const [noteWhen, setNoteWhen] = useState<'now' | 'afterEmergency'>(existingNote?.layer === NOTE_LAYER.now ? 'now' : 'afterEmergency');
   const [contacts, setContacts] = useState<Contact[]>(existing?.content.callFirst.length ? existing.content.callFirst : [EMPTY_CONTACT]);
   const [steps, setSteps] = useState(existing?.content.firstWeek.map((s) => (s.detail ? `${s.title} | ${s.detail}` : s.title)).join('\n') ?? '');
   const [saving, setSaving] = useState(false);
@@ -37,6 +41,12 @@ export default function Summary() {
           }),
       };
       await saveEntry(content, 1, existing?.id);
+      // The note's layer decides when family can read it, so moving it between "now" and "after
+      // emergency access" means saving it again in the other layer and removing the old copy.
+      const text = note.trim();
+      const layer = NOTE_LAYER[noteWhen];
+      if (existingNote && (!text || existingNote.layer !== layer)) await deleteEntry(existingNote.id);
+      if (text) await saveEntry({ kind: 'note', text }, layer, existingNote?.layer === layer ? existingNote.id : undefined);
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -51,6 +61,34 @@ export default function Summary() {
       <T variant="bodyLarge" muted>
         If you only do one thing today, do this. Your family will open this page first.
       </T>
+
+      <View style={{ gap: space.md }}>
+        <SectionTitle title="A note to your family" />
+        <Card style={{ gap: space.md }}>
+          <Field
+            label="Your words, shown first"
+            value={note}
+            onChangeText={setNote}
+            multiline
+            placeholder={defaultWelcome(vault?.keeperName ?? 'me')}
+            hint="Leave it empty and family will see the calming message above instead."
+          />
+          <T variant="label">When can family read it?</T>
+          <Choice
+            title="Only after emergency access"
+            subtitle="Opens once their request is verified and the waiting period ends."
+            selected={noteWhen === 'afterEmergency'}
+            onPress={() => setNoteWhen('afterEmergency')}
+          />
+          <Choice
+            title="Now, with the emergency summary"
+            subtitle="Family you invited can read it straight away."
+            selected={noteWhen === 'now'}
+            onPress={() => setNoteWhen('now')}
+          />
+          <LockNote />
+        </Card>
+      </View>
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Who to call first" trailing="Up to 3" />
@@ -77,7 +115,7 @@ export default function Summary() {
         />
       </Card>
       <ErrorText error={error} />
-      <Button label="Save summary" onPress={save} loading={saving} disabled={!contacts.some((c) => c.name.trim())} />
+      <Button label="Save summary" onPress={save} loading={saving} disabled={!contacts.some((c) => c.name.trim()) && !note.trim() && !steps.trim()} />
     </Screen>
   );
 }
