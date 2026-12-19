@@ -74,7 +74,7 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
           Your family vault
         </T>
         <Card style={{ gap: space.md }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: space.md }}>
             <T variant="title">{pct}% complete</T>
             <T variant="caption" muted>
               {essentialsDone} of {essentialsTotal} essentials

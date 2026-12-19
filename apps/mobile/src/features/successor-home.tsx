@@ -79,7 +79,7 @@ export function SuccessorHome({
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flex: 1 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brandPrimary }} />
-            <T variant="label">
+            <T variant="label" style={{ flexShrink: 1 }}>
               {total} record{total === 1 ? '' : 's'} ready · Layer {open.join(' & ')}
             </T>
           </View>

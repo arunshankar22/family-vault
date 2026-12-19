@@ -166,7 +166,7 @@ export function Button({
       ) : (
         <>
           {icon && variant !== 'primary' ? <Icon name={icon} size={18} color={variant === 'danger' ? fg : colors.brandPrimary} /> : null}
-          <Text maxFontSizeMultiplier={1.6} style={[type.label, { fontFamily: fonts.bodySemiBold, color: fg }]}>
+          <Text maxFontSizeMultiplier={1.6} style={[type.label, { fontFamily: fonts.bodySemiBold, color: fg, flexShrink: 1, textAlign: 'center' }]}>
             {label}
           </Text>
           {icon && variant === 'primary' ? <Icon name={icon} size={18} color={fg} /> : null}
@@ -189,7 +189,7 @@ export function Pill({ label, tone = 'brand', icon }: { label: string; tone?: 'b
   return (
     <View style={[styles.pill, { backgroundColor: bg }]}>
       {icon ? <Icon name={icon} size={14} color={fg} /> : null}
-      <Text maxFontSizeMultiplier={1.6} style={[type.caption, { fontFamily: fonts.bodyMedium, color: fg }]}>
+      <Text maxFontSizeMultiplier={1.6} style={[type.caption, { fontFamily: fonts.bodyMedium, color: fg, flexShrink: 1 }]}>
         {label}
       </Text>
     </View>
@@ -254,7 +254,7 @@ export function ListGroup({ children }: { children: ReactNode }) {
 export function SectionTitle({ title, trailing }: { title: string; trailing?: string }) {
   return (
     <View style={styles.sectionTitle}>
-      <T variant="section" accessibilityRole="header">
+      <T variant="section" accessibilityRole="header" style={{ flexShrink: 1 }}>
         {title}
       </T>
       {trailing ? (
@@ -273,7 +273,7 @@ export function NoteToFamily({ from, text }: { from: string; text: string }) {
     <View style={[styles.card, { backgroundColor: colors.brandGoldSoft, borderColor: 'transparent', gap: space.sm }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Icon name="format-quote" color={colors.onBrandGold} />
-        <T variant="label" color={colors.onBrandGold}>
+        <T variant="label" color={colors.onBrandGold} style={{ flex: 1 }}>
           {from}&apos;s note to family
         </T>
       </View>
@@ -286,18 +286,31 @@ export function NoteToFamily({ from, text }: { from: string; text: string }) {
 
 export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
   const { colors } = useTheme();
+  // Plain text fields wrap and grow instead of running past the box edge (a long
+  // value or placeholder on iOS spilled out of single-line inputs). Return still
+  // finishes the field unless the screen asked for a real multi-line box.
+  // Passwords and number/phone keyboards stay single-line, as iOS needs.
+  const paragraph = props.multiline === true;
+  const wraps = paragraph || (props.multiline !== false && !props.secureTextEntry && !props.keyboardType);
   return (
     <View style={{ gap: space.sm }}>
       <T variant="label">{label}</T>
       <TextInput
         placeholderTextColor={colors.inkSecondary}
         maxFontSizeMultiplier={2}
+        submitBehavior={paragraph ? 'newline' : 'blurAndSubmit'}
+        returnKeyType={paragraph ? undefined : 'done'}
         {...props}
+        multiline={wraps}
+        scrollEnabled={wraps ? false : props.scrollEnabled}
         style={[
-          type.body,
+          // lineHeight is left off on purpose: iOS misplaces text in inputs that set it.
+          { fontFamily: type.body.fontFamily, fontSize: type.body.fontSize },
           styles.input,
+          wraps ? styles.inputWraps : styles.inputSingle,
           { color: colors.inkPrimary, backgroundColor: colors.surface, borderColor: colors.hairline },
-          props.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: space.md },
+          paragraph && { minHeight: 96 },
+          props.style,
         ]}
       />
       {hint ? (
@@ -320,7 +333,7 @@ export function SecretValue({ value, masked }: { value: string; masked: string }
       accessibilityLabel={shown ? `${value}. Hide` : 'Hidden. Show'}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min }}
     >
-      <T variant="rowTitle" style={{ fontVariant: ['tabular-nums'] }}>
+      <T variant="rowTitle" style={{ fontVariant: ['tabular-nums'], flexShrink: 1 }}>
         {shown ? value : masked}
       </T>
       <Icon name={shown ? 'visibility-off' : 'visibility'} size={18} />
@@ -397,6 +410,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     paddingHorizontal: 10,
     paddingVertical: space.xs,
     borderRadius: radius.button,
@@ -409,8 +423,10 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
-  sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   input: { minHeight: touch.min, borderWidth: 1, borderRadius: 12, paddingHorizontal: space.lg },
+  inputSingle: { paddingVertical: 0 },
+  inputWraps: { paddingTop: 14, paddingBottom: 14, textAlignVertical: 'top' },
   banner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.card, alignItems: 'flex-start' },
 });
 
@@ -497,13 +513,14 @@ export function Segmented<V extends string>({
             style={{
               flex: 1,
               minHeight: 44,
+              paddingHorizontal: space.xs,
               borderRadius: radius.button,
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: on ? colors.surface : 'transparent',
             }}
           >
-            <T variant="label" color={on ? colors.brandPrimary : colors.inkSecondary}>
+            <T variant="label" color={on ? colors.brandPrimary : colors.inkSecondary} style={{ textAlign: 'center' }}>
               {o.label}
             </T>
           </Pressable>
