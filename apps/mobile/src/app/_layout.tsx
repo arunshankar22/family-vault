@@ -11,7 +11,7 @@ import { Stack, router, usePathname, useSegments, type ErrorBoundaryProps } from
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../lib/session';
@@ -32,6 +32,47 @@ startActivity(reportInstall);
 
 const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start', 'new-recovery-kit'];
 
+/** Screens a tapped notification may open (the server sends { open: '/my-feedback' }). */
+const NOTIFICATION_SCREENS = ['/my-feedback'] as const;
+type NotificationScreen = (typeof NOTIFICATION_SCREENS)[number];
+function screenFrom(response: Notifications.NotificationResponse | null): NotificationScreen | null {
+  const open = response?.notification.request.content.data?.open;
+  return NOTIFICATION_SCREENS.find((s) => s === open) ?? null;
+}
+
+/**
+ * Opens the screen a tapped notification points to, once the vault is unlocked
+ * (the app locks in the background, so the tap usually lands on the unlock screen first).
+ */
+function useNotificationTaps(ready: boolean) {
+  const [pending, setPending] = useState<NotificationScreen | null>(null);
+  useEffect(() => {
+    void Notifications.getLastNotificationResponseAsync().then((r) => {
+      const to = screenFrom(r);
+      if (to) setPending(to);
+    }).catch(() => undefined);
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const to = screenFrom(r);
+      if (to) setPending(to);
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!ready || !pending) return;
+    // Let the gate finish its own redirect (for example unlock to home) first.
+    const t = setTimeout(() => {
+      router.push(pending);
+      setPending(null);
+      try {
+        Notifications.clearLastNotificationResponse();
+      } catch {
+        // Older native module: the same screen may open once more on the next start, which is harmless.
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [ready, pending]);
+}
+
 /** Sends the user to the screen that matches where they are: signed out, setting up, locked or in the vault. */
 function Gate() {
   const { status, vault, lock, newRecoveryKey } = useSession();
@@ -43,6 +84,7 @@ function Gate() {
   // Every screen is tracked here by its route pattern (item/[id], not which item), so new screens need nothing.
   const route = segments.join('/');
   useEffect(() => trackScreen(route ? route.split('/') : []), [route]);
+  useNotificationTaps(status === 'ready' && !!vault && !newRecoveryKey);
 
   useEffect(() => {
     if (status === 'loading') return;

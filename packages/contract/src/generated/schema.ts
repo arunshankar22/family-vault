@@ -914,6 +914,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/feedback/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in tester's own feedback (not crash reports), newest first (at most 100), with where
+         *     the team is with each one and the team's note.
+         */
+        get: operations["myFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/feedback/{feedbackId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The tester's one reply under the team's note (for example to clarify). Only after the team has
+         *     written a note, and only once per piece of feedback.
+         */
+        post: operations["replyToFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/activity": {
         parameters: {
             query?: never;
@@ -965,6 +1005,26 @@ export interface paths {
         /** The latest feedback and crash reports, newest first (at most 200). */
         get: operations["adminListFeedback"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/feedback/{feedbackId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets where the team is with a piece of feedback, with an optional short note the tester sees.
+         *     When the status or note changes, the tester gets a phone notification (generic words only).
+         */
+        put: operations["adminSetFeedbackStatus"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1372,6 +1432,49 @@ export interface components {
             account?: string;
             /** Format: date-time */
             createdAt: string;
+            status: components["schemas"]["FeedbackStatus"];
+            /** @description The team's note to the tester. */
+            note?: string;
+            /** Format: date-time */
+            statusAt?: string;
+            /** @description The tester's one reply under the team's note. */
+            reply?: string;
+            /** Format: date-time */
+            replyAt?: string;
+        };
+        /**
+         * @description Where the team is with a piece of feedback. received (new), planned (we will do it),
+         *     shipped (it is in an update), not_now (not planned for now).
+         * @enum {string}
+         */
+        FeedbackStatus: "received" | "planned" | "shipped" | "not_now";
+        FeedbackStatusUpdate: {
+            status: components["schemas"]["FeedbackStatus"];
+            /** @description Short note shown to the tester. Empty or missing clears it. */
+            note?: string;
+        };
+        FeedbackReply: {
+            message: string;
+        };
+        MyFeedback: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "idea" | "problem" | "confusing" | "praise";
+            message: string;
+            /** Format: date-time */
+            createdAt: string;
+            status: components["schemas"]["FeedbackStatus"];
+            /** @description The team's note to the tester. */
+            note?: string;
+            /**
+             * Format: date-time
+             * @description When the team last changed the status or note.
+             */
+            statusAt?: string;
+            /** @description The tester's reply under the note. */
+            reply?: string;
+            /** Format: date-time */
+            replyAt?: string;
         };
     };
     responses: {
@@ -3106,6 +3209,71 @@ export interface operations {
             };
         };
     };
+    myFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFeedback"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    replyToFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedbackId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackReply"];
+            };
+        };
+        responses: {
+            /** @description The feedback with the reply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFeedback"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Not this tester's feedback. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already replied, or the team has not written a note yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     sendActivity: {
         parameters: {
             query?: never;
@@ -3190,6 +3358,41 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    adminSetFeedbackStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedbackId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description No such feedback. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

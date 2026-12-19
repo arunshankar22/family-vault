@@ -162,7 +162,19 @@ export interface FeedbackRecord {
   detail: string | null;
   app: Record<string, string>;
   createdAt: Date;
+  /** Where the team is with it. The tester sees this (and the note) in the app. */
+  status: FeedbackStatus;
+  /** The team's short note to the tester, shown under their feedback. */
+  teamNote: string | null;
+  /** When the team last changed the status or note. */
+  statusAt: Date | null;
+  /** The tester's one reply under the team's note. */
+  testerReply: string | null;
+  testerReplyAt: Date | null;
 }
+
+export const FEEDBACK_STATUSES = ['received', 'planned', 'shipped', 'not_now'] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 /**
  * One usage event for the staff Activity page. Only a kind, a screen route pattern (for example
@@ -279,6 +291,12 @@ export interface Store {
   /** Newest first. */
   listFeedback(limit: number): Promise<FeedbackRecord[]>;
   countFeedbackSince(userId: string, since: Date): Promise<number>;
+  getFeedback(id: string): Promise<FeedbackRecord | null>;
+  /** This tester's feedback (not crash reports), newest first. */
+  listFeedbackForUser(userId: string, limit: number): Promise<FeedbackRecord[]>;
+  setFeedbackStatus(id: string, status: FeedbackStatus, teamNote: string | null, at: Date): Promise<void>;
+  /** Saves the tester's reply only if there is none yet. False if they already replied. */
+  setFeedbackReply(id: string, reply: string, at: Date): Promise<boolean>;
 
   /** Every account (for the staff Activity page). */
   listUsers(): Promise<UserRecord[]>;

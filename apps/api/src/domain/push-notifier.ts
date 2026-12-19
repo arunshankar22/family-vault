@@ -12,6 +12,8 @@ export interface PushMessage {
   priority: 'high';
   /** Android: the app's "Family alerts" channel (created by the app). */
   channelId: 'default';
+  /** Read by the app when the notification is tapped, for example { open: '/my-feedback' }. */
+  data?: Record<string, string>;
 }
 export interface PushTicket {
   status: 'ok' | 'error';
@@ -106,15 +108,21 @@ export class PushNotifier implements Notifier {
     await this.push(e.nomineeUserId, 'A family member has not checked in', 'Open FamilyVault to see what to do next.');
   }
 
+  async feedbackUpdated(e: { userId: string; feedbackId: string; status: string }) {
+    await this.inner.feedbackUpdated(e);
+    const title = e.status === 'shipped' ? 'Your feedback is in the app' : 'The FamilyVault team replied';
+    await this.push(e.userId, title, 'Open FamilyVault to see what we did with your feedback.', { open: '/my-feedback' });
+  }
+
   /** Never fails the caller: a missed push must not undo an emergency request. */
-  private async push(userId: string, title: string, body: string) {
+  private async push(userId: string, title: string, body: string, data?: Record<string, string>) {
     try {
       const tokens = await this.store.listPushTokens(userId);
       if (!tokens.length) {
         this.log.log(`"${title}" to ${userId}: no phone registered`);
         return;
       }
-      const tickets = await this.send(tokens.map((to) => ({ to, title, body, sound: 'default', priority: 'high', channelId: 'default' })));
+      const tickets = await this.send(tokens.map((to) => ({ to, title, body, sound: 'default', priority: 'high', channelId: 'default', ...(data ? { data } : {}) })));
       const summary = tickets.map((t) => (t.status === 'ok' ? 'ok' : (t.details?.error ?? t.message ?? 'error'))).join(', ');
       this.log.log(`"${title}" to ${userId}: ${tokens.length} phone(s): ${summary}`);
       await this.forgetGone(tokens, tickets);

@@ -184,6 +184,14 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 CREATE INDEX IF NOT EXISTS feedback_created_idx ON feedback(created_at DESC);
 CREATE INDEX IF NOT EXISTS feedback_user_idx ON feedback(user_id, created_at);
+-- Closing the loop (added 2026-12): the team's status and short note, which the tester sees in the app,
+-- and the tester's one reply under that note.
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'received'
+  CHECK (status IN ('received', 'planned', 'shipped', 'not_now'));
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS team_note text;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS status_at timestamptz;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS tester_reply text;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS tester_reply_at timestamptz;
 
 -- Staff Activity page (added 2026-12): installs, sign-ins and screens visited.
 -- Only route patterns (for example item/[id]), sign-in methods and times; never vault contents.

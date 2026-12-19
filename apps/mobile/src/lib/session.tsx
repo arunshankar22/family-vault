@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, Handover, ItemShareGrant, Me, Nomination, Nominee, SharedLink, SignInMethod, StoredItem } from '@familyvault/contract';
+import type { CheckIn, CheckInSettings, Contact, CreateEmergencyRequest, EmergencyRequest, Handover, ItemShareGrant, Me, MyFeedback, Nomination, Nominee, SharedLink, SignInMethod, StoredItem } from '@familyvault/contract';
 import {
   fromBase64,
   toBase64,
@@ -176,6 +176,10 @@ interface SessionValue {
   setNomineeWait(nomineeId: string, waitHours: number | null): Promise<void>;
   /** Registers this phone for alerts and sends a test one; says what happened in plain words. */
   testNotifications(): Promise<{ ok: boolean; text: string }>;
+  /** The tester's own feedback, with the team's status and note on each. */
+  myFeedback(): Promise<MyFeedback[]>;
+  /** The tester's one reply under the team's note. */
+  replyToFeedback(id: string, message: string): Promise<MyFeedback>;
 
   shareEntries(entryIds: string[], recipientUserIds: string[]): Promise<void>;
   createLink(input: { entryIds: string[]; label: string; days: number; message?: string }): Promise<string>;
@@ -494,6 +498,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         : (errors[0].message ?? '');
     return { ok: false, text: `Not delivered (${codes}). ${hint}` };
   }, [api, registerPush]);
+
+  const myFeedback = useCallback(() => api.myFeedback(), [api]);
+  const replyToFeedback = useCallback((id: string, message: string) => api.replyToFeedback(id, message), [api]);
 
   const becomeReady = useCallback(
     async (secrets: AccountSecrets, bundle: AccountKeyBundle) => {
@@ -1170,6 +1177,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     saveCheckIn,
     setNomineeWait,
     testNotifications,
+    myFeedback,
+    replyToFeedback,
     acceptInvite,
     requestEmergency,
     proofUploadAvailable,
