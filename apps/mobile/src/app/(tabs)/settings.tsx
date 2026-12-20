@@ -92,7 +92,7 @@ export default function Settings() {
         <ListRow
           icon="verified-user"
           title="How we protect you"
-          subtitle="Only you and the people you choose can open your vault"
+          subtitle="Only you and your nominated contacts can open your vault"
           onPress={() => router.push('/protection')}
         />
         <ListRow icon="info-outline" title="About FamilyVault" subtitle="Why we built it, and answers to common questions" onPress={() => router.push('/about')} />
