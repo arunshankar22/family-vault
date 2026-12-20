@@ -8,7 +8,7 @@ import { space } from '../theme/tokens';
 const POINTS = [
   {
     icon: 'lock',
-    title: 'Only you and the people you choose can open it',
+    title: 'Only you and your nominated contacts can open it',
     body: 'Everything is locked on your phone before it is saved. We only ever hold a locked copy, so not even our team can read it.',
   },
   {

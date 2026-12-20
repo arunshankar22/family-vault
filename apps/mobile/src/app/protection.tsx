@@ -10,7 +10,7 @@ import { space } from '../theme/tokens';
 const PROMISES = [
   {
     icon: 'lock',
-    title: 'Only you and the people you choose can open it',
+    title: 'Only you and your nominated contacts can open it',
     body: 'Not us, not our staff, and not anyone who breaks into our servers. We only ever store a locked copy, and we never have the key.',
   },
   {

@@ -65,7 +65,7 @@ export default function Welcome() {
           Everything your family needs, in one safe place
         </T>
         <T variant="bodyLarge" muted>
-          Record your accounts, policies and documents once. If something happens to you, the people you choose can find
+          Record your accounts, policies and documents once. If something happens to you, your nominated contacts can find
           them and know exactly what to do.
         </T>
       </View>
