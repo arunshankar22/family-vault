@@ -24,7 +24,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'How secure is it?',
-        a: 'It uses the same kind of locks used by secure messaging apps, and the keys you share with family use newer protection designed to stay safe for decades. Even so, no app can promise perfect security. That is why we make sure that a break-in at our end only reveals locked boxes.',
+        a: 'Everything is locked on your phone before it is saved, and only you and the family you choose hold the keys. We never have them, so even if our servers were broken into, nobody could read your vault. It uses the same kind of locks as secure messaging apps, plus newer protection built to stay safe for decades. No app can promise perfect security, so we built FamilyVault so that a break-in at our end reveals only locked boxes.',
       },
       {
         q: 'How does it work?',
