@@ -32,7 +32,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'Why should I use it?',
-        a: 'After a death or a serious illness, families can spend months hunting for accounts, policies and passwords while they are grieving. FamilyVault gives them a clear list of what exists, where it is, and who to call first.',
+        a: 'So the people you love are not left guessing at the hardest time. FamilyVault gives them a clear list of what exists, where it is, and who to call first, without giving anyone your private details before they need them.',
       },
       {
         q: 'When should I start?',

@@ -141,7 +141,7 @@ export default function Protection() {
             icon="help-outline"
             title="More questions"
             subtitle="Lost phone, backups, updates and more"
-            onPress={() => router.push('/help')}
+            onPress={() => router.push('/about')}
           />
         </ListGroup>
       </View>
