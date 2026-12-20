@@ -2,6 +2,8 @@
  * Emerald & gold brand palette (Dec 2026): Deep Emerald #005B45, Rich Emerald #008F68,
  * Soft Teal #65B8A5, Solar Gold #FFC107, Champagne Gold #FFE8A3, Deep Forest #003D2B.
  * Gold is only used as a fill, border or icon, never as text (too little contrast on white).
+ * Hero cards (vault progress) are solid Deep Emerald with a Solar Gold bar in both modes;
+ * gold pills are solid Solar Gold with Deep Forest text.
  * Status colours (success, warning, danger) are unchanged.
  * Layout and type scale follow the Family Vault design system:
  * 20 px margins, 8-point spacing, 48 px touch targets, body text never under 16 px in content.
@@ -20,6 +22,10 @@ export const palette = {
     inkPrimary: '#003D2B',
     inkSecondary: '#4F655D',
     hairline: '#D5E6DF',
+    heroBg: '#005B45',
+    onHero: '#FFFFFF',
+    onHeroMuted: '#FFE8A3',
+    onGoldStrong: '#003D2B',
     success: '#2E7D4F',
     successSoft: '#E8F5ED',
     warning: '#B45309',
@@ -40,6 +46,10 @@ export const palette = {
     inkPrimary: '#FFFFFF',
     inkSecondary: '#A7C4BA',
     hairline: '#14523F',
+    heroBg: '#005B45',
+    onHero: '#FFFFFF',
+    onHeroMuted: '#FFE8A3',
+    onGoldStrong: '#003D2B',
     success: '#5DBB83',
     successSoft: '#163323',
     warning: '#F0A04B',

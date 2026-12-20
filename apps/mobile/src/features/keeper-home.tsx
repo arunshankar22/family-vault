@@ -73,23 +73,25 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
         <T variant="display" accessibilityRole="header">
           Your family vault
         </T>
-        <Card style={{ gap: space.md }}>
+        <Card style={{ gap: space.md, backgroundColor: colors.heroBg, borderColor: 'transparent' }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: space.md }}>
-            <T variant="title">{pct}% complete</T>
-            <T variant="caption" muted>
+            <T variant="title" color={colors.onHero}>
+              {pct}% complete
+            </T>
+            <T variant="caption" color={colors.onHeroMuted}>
               {essentialsDone} of {essentialsTotal} essentials
             </T>
           </View>
           <View
-            style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}
+            style={{ height: 8, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}
             accessibilityRole="progressbar"
             accessibilityValue={{ min: 0, max: 100, now: pct }}
           >
-            <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.brandPrimary }} />
+            <View style={{ width: `${pct}%`, height: '100%', backgroundColor: colors.brandGold }} />
           </View>
           <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>
-            <Icon name="lock-outline" size={16} />
-            <T variant="caption" muted style={{ flex: 1 }}>
+            <Icon name="lock-outline" size={16} color={colors.brandGold} />
+            <T variant="caption" color={colors.onHeroMuted} style={{ flex: 1 }}>
               End-to-end encrypted. Only you and your nominees hold keys.
             </T>
           </View>
