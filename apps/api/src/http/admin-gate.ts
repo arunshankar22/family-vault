@@ -19,17 +19,17 @@ export const STAFF_CSP = [
 
 /** Look shared by the staff pages (app colours, light and dark). */
 export const STAFF_CSS = `
-:root{--primary:#006B4F;--canvas:#FAFAF8;--surface:#fff;--ink:#17242D;--muted:#56645F;--line:#DCE4DE;--danger:#B42318;--gold:#FDF5E2;--on-gold:#6E4A00}
-@media (prefers-color-scheme:dark){:root{--primary:#24A17E;--canvas:#0D1412;--surface:#151F1C;--ink:#ECF1F0;--muted:#A7B3B1;--line:#26332F;--danger:#F2766B;--gold:#2A2312;--on-gold:#F2C46B}}
+:root{--primary:#005B45;--on-primary:#fff;--canvas:#FAFAF8;--surface:#fff;--ink:#003D2B;--muted:#4F655D;--line:#D5E6DF;--danger:#B42318;--gold:#FFF4D1;--on-gold:#003D2B}
+@media (prefers-color-scheme:dark){:root{--primary:#65B8A5;--on-primary:#003D2B;--canvas:#00261B;--surface:#003D2B;--ink:#FFFFFF;--muted:#A7C4BA;--line:#14523F;--danger:#F2766B;--gold:#3A3410;--on-gold:#FFE8A3}}
 *{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
 header{padding:20px;display:flex;gap:10px;align-items:center;font-weight:600;max-width:900px;margin:0 auto}
-header .logo{width:32px;height:32px;border-radius:8px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:14px}
+header .logo{width:32px;height:32px;border-radius:8px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font-size:14px}
 header nav{margin-left:auto;display:flex;gap:16px;font-weight:500}header nav a{color:var(--primary)}
 main{max-width:900px;margin:0 auto;padding:0 20px 48px;display:grid;gap:12px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
 h1{font-size:24px;margin:0 0 4px}.muted{color:var(--muted)}.error{color:var(--danger)}
 input,select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-button{background:var(--primary);color:#fff;border:0;font-weight:600;cursor:pointer}
+button{background:var(--primary);color:var(--on-primary);border:0;font-weight:600;cursor:pointer}
 form,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-bottom:6px}
 .kind{font-weight:600;padding:2px 8px;border-radius:999px;background:var(--gold);color:var(--on-gold);font-size:13px;text-transform:uppercase}

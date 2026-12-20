@@ -19,7 +19,7 @@
     "android": {
       "package": "com.familyvault.prototype",
       "adaptiveIcon": {
-        "backgroundColor": "#2A7354",
+        "backgroundColor": "#005B45",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -60,10 +60,10 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#246B4F",
+          "backgroundColor": "#005B45",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#123F30"
+            "backgroundColor": "#003D2B"
           }
         }
       ]
