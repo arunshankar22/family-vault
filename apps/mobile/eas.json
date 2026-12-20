@@ -23,11 +23,26 @@
       "distribution": "store",
       "environment": "preview",
       "autoIncrement": true
+    },
+    "playstore": {
+      "channel": "preview",
+      "distribution": "store",
+      "environment": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {
     "testflight": {
       "ios": {}
+    },
+    "playstore": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
     }
   }
 }

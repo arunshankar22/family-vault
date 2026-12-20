@@ -192,8 +192,15 @@ One-time setup (Apple account holder or Admin):
      each version goes through a short Beta App Review; give the reviewer the tester access code so they can sign in.
      Then turn on the **public link** and share it.
 
-Android testers keep using the APK from `app-build.yml` (expo.dev > Builds > latest Android > Install).
-Google Play internal testing is possible later (it needs a Google Play Console account and one manual first upload).
+## Google Play internal testing (Android testers with automatic updates)
+
+`.github/workflows/play-internal.yml` builds an Android App Bundle (`eas.json` profile `playstore`) and uploads
+it to Google Play's internal testing track. Testers join once from an opt-in link and install from the Play Store,
+which then updates the app automatically. Start it with a `play-N` tag or from the Actions tab.
+One-time setup (Play Console account, service account key, second Google sign-in client, testers):
+docs/SETUP.md > Android: Google Play internal testing.
+
+Until then, Android testers can keep using the APK from `app-build.yml` (expo.dev > Builds > latest Android > Install).
 
 ## Tester feedback and crash reports
 
