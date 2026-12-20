@@ -1,0 +1,113 @@
+name: Send Android app to Google Play internal testing
+
+# Builds a store-signed Android App Bundle (.aab) on Expo's servers and uploads it to the Google Play
+# "Internal testing" track. Testers join once from an opt-in link, install from the Play Store, and
+# from then on the Play Store updates the app for them automatically (like TestFlight on iPhone).
+#
+# Start it by pushing a tag that begins with "play-" (for example GitHub > Releases > Draft a new
+# release > Choose a tag > type play-1 > Publish, or `git tag play-1 && git push origin play-1`),
+# or from the Actions tab once this workflow is on the default branch.
+#
+# Needs (docs/SETUP.md > Google Play internal testing):
+#   secret EXPO_TOKEN (already set)
+#   the app created in Google Play Console with package com.familyvault.prototype
+#   a Google service account key, EITHER uploaded to Expo (expo.dev > familyvault > Credentials >
+#   Android > com.familyvault.prototype > Google service account key) OR saved as the repository
+#   secret GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (the whole JSON file).
+# The build listens to the same "preview" update channel, so code-only changes still reach testers
+# without a new Play build. Only native changes need a new play-N release.
+on:
+  push:
+    tags: ['play-*']
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'What testers should try in this build (paste into Play Console release notes)'
+        required: false
+
+concurrency: play-internal
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+      RELEASE_NOTES: ${{ inputs.release_notes || 'Thanks for testing FamilyVault! Please use made-up data only. Send anything confusing from Settings > Send feedback.' }}
+    steps:
+      - name: Check setup
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error title=Missing secret::Add the EXPO_TOKEN repository secret."; exit 1; fi
+          if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice title=Google Play key::No GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret, so the upload uses the key assigned to the app on expo.dev."
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Google Play key (temp file for this job only)
+        if: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
+        working-directory: apps/mobile
+        run: |
+          umask 077
+          printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play.json"
+          node -e '
+            const fs = require("fs");
+            JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/play.json", "utf8")); // fails loudly if the secret is not the JSON file
+            const eas = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+            eas.submit.playstore.android.serviceAccountKeyPath = process.env.RUNNER_TEMP + "/play.json";
+            fs.writeFileSync("eas.json", JSON.stringify(eas, null, 2));
+          '
+      - name: Build the Play Store bundle (waits until Expo finishes)
+        working-directory: apps/mobile
+        run: |
+          set -o pipefail
+          eas build --platform android --profile playstore --non-interactive --wait --json | tee build.json
+          node -e '
+            const b = JSON.parse(require("fs").readFileSync("build.json", "utf8"))[0];
+            const url = `https://expo.dev/accounts/${b.project?.ownerAccount?.name ?? "arunshankarb"}/projects/${b.project?.slug ?? "familyvault"}/builds/${b.id}`;
+            console.log(`Build ${b.status}: ${url}`);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Android Play Store build ${b.status} (version code ${b.appBuildVersion ?? "?"})\n${url}\n`);
+            require("fs").appendFileSync(process.env.GITHUB_ENV, `BUILD_ID=${b.id}\n`);
+            if (b.status !== "FINISHED") process.exit(1);
+          '
+      - name: Upload to Google Play internal testing
+        working-directory: apps/mobile
+        run: |
+          set -o pipefail
+          if eas submit --platform android --profile playstore --id "$BUILD_ID" --non-interactive --wait 2>&1 | tee submit.log; then
+            {
+              echo "### Released to Google Play internal testing"
+              echo "Testers who have joined get it from the Play Store within a few minutes to an hour (Play updates apps automatically)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif grep -qi "draft app" submit.log; then
+            # Until the app has finished Play Console's setup, Google only accepts draft releases from the API.
+            echo "Google only accepts a draft release for this app yet, so uploading it as a draft."
+            node -e '
+              const fs = require("fs");
+              const eas = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+              eas.submit.playstore.android.releaseStatus = "draft";
+              fs.writeFileSync("eas.json", JSON.stringify(eas, null, 2));
+            '
+            eas submit --platform android --profile playstore --id "$BUILD_ID" --non-interactive --wait
+            {
+              echo "### Uploaded to Google Play internal testing as a draft"
+              echo "Google still treats the app as a draft, so finish the release by hand: Play Console > FamilyVault >"
+              echo "Test and release > Testing > Internal testing > Edit release > Next > **Save and publish**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit 1
+          fi
+          {
+            echo ""
+            echo "Release notes to paste if you edit the release:"
+            echo ""
+            echo "> $RELEASE_NOTES"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -24,13 +24,14 @@ All set in GitHub > repository Settings > Secrets and variables > Actions.
 
 | Name | Kind | Used by | What it is |
 | --- | --- | --- | --- |
-| `EXPO_TOKEN` | Secret | expo-update, app-build, testflight | Expo access token for `arunshankarb` |
+| `EXPO_TOKEN` | Secret | expo-update, app-build, testflight, play-internal | Expo access token for `arunshankarb` |
 | `FLY_API_TOKEN` | Secret | deploy-test-server | Fly deploy token (`fly tokens create deploy`) |
 | `ASC_API_KEY_P8` | Secret | app-build (iOS), testflight | Whole contents of the App Store Connect team key `.p8` |
 | `ASC_KEY_ID` | Secret | same | That key's Key ID |
 | `ASC_ISSUER_ID` | Secret | same | Issuer ID shown above the keys table |
 | `APPLE_TEAM_ID` | Secret | same | Team ID from developer.apple.com > Membership |
 | `ASC_APP_ID` | Variable (a secret also works) | testflight | `6847054623`; the workflow falls back to it |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Secret, optional | play-internal | Whole Google Play service account JSON. Not needed if the key is uploaded to expo.dev instead |
 | `APPLE_TEAM_TYPE` | Variable, optional | app-build, testflight | Only if the team is not a company: `INDIVIDUAL` |
 
 ### What runs automatically
@@ -42,6 +43,7 @@ All set in GitHub > repository Settings > Secrets and variables > Actions.
 | `expo-update.yml` | push to `main` or `prototype-v1` touching the app or packages | `eas update --channel preview` (code-only changes reach phones) |
 | `app-build.yml` | push touching native files (package.json, app.json, app.config.js, eas.json, modules, google-services.json) | EAS Build: Android APK + iPhone ad hoc, waits for result |
 | `testflight.yml` | tag `testflight-*`, or manual once on the default branch | Store build + `eas submit` to TestFlight |
+| `play-internal.yml` | tag `play-*`, or manual once on the default branch | Android App Bundle + `eas submit` to Google Play internal testing |
 
 ## Expo and EAS (app delivery)
 
@@ -66,6 +68,7 @@ The app ships through Expo: EAS Update pushes JavaScript changes to the `preview
 | `preview` | Android APK and iPhone ad hoc build (internal distribution) | `preview` |
 | `preview-simulator` | iOS Simulator build (Mac only) | `preview` |
 | `testflight` | Store-signed iPhone build, build number auto-incremented | `preview` |
+| `playstore` | Android App Bundle (.aab) for Google Play, version code auto-incremented; submit profile `playstore` sends it to the internal testing track | `preview` |
 
 ### Redo it from your own computer
 
@@ -202,6 +205,30 @@ Today a new tester iPhone needs only step 3. The next GitHub build adds it to th
 5. Testers: Internal Testing group (App Store Connect users, no review), or External Testing group (needs Test Information and a short Beta App Review; give the reviewer the tester access code), then the public link.
 
 TestFlight builds listen to `preview`, so code-only changes still arrive by update.
+
+## Android: Google Play internal testing
+
+Play's internal testing track is Android's TestFlight. Testers join once from an opt-in link, install FamilyVault from the Play Store, and the Play Store then installs every new build by itself, native changes included. Up to 100 testers, no review, usually available within minutes.
+
+### One-time setup
+
+1. **Developer account.** play.google.com/console > sign up (one-time US$25). Choose Personal or Organization; Google verifies your identity (and the organization's D-U-N-S number for Organization), which can take a few days. New personal accounts must run a closed test with 12 testers for 14 days before *production*; internal testing has no such wait.
+2. **Create the app.** Play Console > **Create app**: name "FamilyVault", default language, App, Free, accept the declarations. The package name is fixed by the first upload (`com.familyvault.prototype`) and can never change.
+3. **Service account key** (lets GitHub upload for you):
+   - Google Cloud console (the "FamilyVault" project is fine) > IAM & Admin > Service accounts > **Create**, name `play-upload`, no roles. Open it > Keys > Add key > JSON. Also enable the **Google Play Android Developer API** for that project.
+   - Play Console > **Users and permissions** > Invite new users > the service account's email > App permissions > FamilyVault > **Admin (all permissions)**, or at least Release to testing tracks + Manage testing tracks. Invite.
+   - Upload the JSON to expo.dev > familyvault > **Credentials** > Android > `com.familyvault.prototype` > Google service account key. (Or save the whole file as the GitHub secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.) Then delete the downloaded file.
+4. **First build.** GitHub > Releases > Draft a new release > tag `play-1` > Target `main` > Publish (or Actions > **Send Android app to Google Play internal testing** > Run workflow). The bundle is signed with the same EAS keystore as the APK; Play keeps it as the *upload key* and re-signs the app with its own *app signing key* (Play App Signing, on by default).
+   If the run says it uploaded a **draft**, finish it once by hand: Play Console > Test and release > Testing > Internal testing > Edit release > Next > Save and publish.
+5. **Google sign-in on the Play build.** Because Play re-signs the app, add a second Google Android client: Play Console > Test and release > App integrity > App signing > copy the **App signing key certificate SHA-1**. Google Cloud > Google Auth Platform > Clients > Create > Android, package `com.familyvault.prototype`, that SHA-1. Keep the existing client (it still covers the APK). Nothing changes in the app or server. Without it, Google sign-in shows "developer error" in the Play build only.
+6. **Testers.** Play Console > Internal testing > **Testers** > Create email list, add each tester's Google account (the one signed in to Play on their phone) > Save. Copy the **opt-in link** ("Join on the web") and send it, or a QR code of it. Each tester opens it, taps Accept, then Download it on Google Play.
+
+### Gotchas
+
+- A phone that has the APK from expo.dev must **uninstall it first**: the Play version is signed with a different key, so Android refuses to install it over the APK. Testers then sign in again and use "Using a new phone?" with their recovery kit, as on a new phone (the vault is kept on the server).
+- Testers must open the opt-in link while signed in to the same Google account that is on the tester list.
+- The Play listing may say "item not found" for up to an hour after the very first release.
+- Code-only changes still arrive by EAS Update (channel `preview`), so a new `play-N` release is only needed for native changes.
 
 ## Sign in with Apple, Google and Microsoft
 
@@ -344,7 +371,7 @@ Most changes reach testers with no new build. Once a change is merged into `prot
 | --- | --- | --- |
 | Wording, screens, app logic (JavaScript/TypeScript only) | No | EAS Update to `preview`. Testers fully close the app and reopen it, sometimes twice (it downloads on one open and applies on the next) |
 | Server (API) only | No | Fly deploy; live within minutes |
-| Native: new native package, `app.json` / `app.config.js` / `eas.json`, `modules/`, icon or splash, permissions | Yes | `app-build.yml` makes new Android and ad hoc iPhone builds; for TestFlight, publish a new `testflight-N` release |
+| Native: new native package, `app.json` / `app.config.js` / `eas.json`, `modules/`, icon or splash, permissions | Yes | `app-build.yml` makes new Android and ad hoc iPhone builds; for TestFlight, publish a new `testflight-N` release; for Google Play, a new `play-N` release |
 
 To check a release went out: GitHub > Actions, look for green runs of **Publish app for testers (EAS Update)** and **Deploy test server (Fly.io)** on the merge commit.
 
@@ -424,6 +451,7 @@ The first external build usually takes 1 to 2 days in Beta App Review, and longe
 | Microsoft portal: "account does not exist in tenant Microsoft Services" | Personal Microsoft accounts have no Entra directory | Create a free Azure account with the same login first |
 | Google sign-in "could not be checked" on iPhone | Google's iOS SDK adds its own nonce | API checks the Google nonce only when the app sent one |
 | Google on Android says "developer error" | Android client SHA-1 doesn't match the APK keystore | Copy the SHA-1 from `eas credentials -p android` > preview |
+| Google on Android says "developer error" only in the Play Store version | Play re-signs the app with its own key | Add an Android client with the Play **app signing** SHA-1 (Google Play internal testing, step 5) |
 | Microsoft button missing in Expo Go | Expo Go can't receive the `familyvault://auth` redirect | Use an installed build |
 | GitHub timed out adding a variable | GitHub UI hiccup | Retry later; `APPLE_TEAM_TYPE` isn't needed for our company team anyway |
 
