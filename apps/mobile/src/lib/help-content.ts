@@ -10,13 +10,32 @@ export interface HelpQuestion {
 }
 
 export interface HelpTopic {
-  id: 'about' | 'privacy' | 'access' | 'protect' | 'more';
+  id: 'top' | 'about' | 'privacy' | 'access' | 'protect' | 'more';
   title: string;
   icon: string;
   questions: HelpQuestion[];
 }
 
 export const HELP_TOPICS: HelpTopic[] = [
+  {
+    id: 'top',
+    title: 'Top questions',
+    icon: 'star-outline',
+    questions: [
+      {
+        q: 'How secure is it?',
+        a: 'It uses the same kind of locks used by secure messaging apps, and the keys you share with family use newer protection designed to stay safe for decades. Even so, no app can promise perfect security. That is why we make sure that a break-in at our end only reveals locked boxes.',
+      },
+      {
+        q: 'How does it work?',
+        a: 'You add records and documents on your phone, and they are locked there before they are saved. You invite the family members you trust. Day to day they see only what you choose. In an emergency they ask for more, show proof, and wait a set time, which you can cancel if you are fine.',
+      },
+      {
+        q: 'Why should I use it?',
+        a: 'So the people you love are not left guessing at the hardest time. FamilyVault gives them a clear list of what exists, where it is, and who to call first, without giving anyone your private details before they need them.',
+      },
+    ],
+  },
   {
     id: 'about',
     title: 'What FamilyVault is',
@@ -31,16 +50,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         a: 'Anyone who keeps track of the family’s money, papers and accounts, so the rest of the family would be left guessing without them. It also suits parents setting things up for their children, and families looking after ageing parents.',
       },
       {
-        q: 'Why should I use it?',
-        a: 'So the people you love are not left guessing at the hardest time. FamilyVault gives them a clear list of what exists, where it is, and who to call first, without giving anyone your private details before they need them.',
-      },
-      {
         q: 'When should I start?',
         a: 'Now, while you are well. It works best when it is ready long before anyone needs it. Start with a few important things, such as your main bank, super and insurance, and add more over time.',
-      },
-      {
-        q: 'How does it work?',
-        a: 'You add records and documents on your phone, and they are locked there before they are saved. You invite the family members you trust. Day to day they see only what you choose. In an emergency they ask for more, show proof, and wait a set time, which you can cancel if you are fine.',
       },
       {
         q: 'How does my family get in if something happens to me?',
@@ -68,10 +79,6 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         q: 'What if FamilyVault gets hacked?',
         a: 'Whoever broke in would only find locked boxes they cannot open, because the keys are never on our servers.',
-      },
-      {
-        q: 'How secure is it?',
-        a: 'It uses the same kind of locks used by secure messaging apps, and the keys you share with family use newer protection designed to stay safe for decades. Even so, no app can promise perfect security. That is why we make sure that a break-in at our end only reveals locked boxes.',
       },
       {
         q: 'Is my information stored in the cloud?',

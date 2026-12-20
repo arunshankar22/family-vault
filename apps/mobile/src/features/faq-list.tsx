@@ -6,9 +6,9 @@ import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 
 /** Tap-to-open questions. One answer is open at a time. */
-export function FaqList({ questions }: { questions: HelpQuestion[] }) {
+export function FaqList({ questions, initialOpen = null }: { questions: HelpQuestion[]; initialOpen?: number | null }) {
   const { colors } = useTheme();
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(initialOpen);
   return (
     <ListGroup>
       {questions.map((f, i) => (

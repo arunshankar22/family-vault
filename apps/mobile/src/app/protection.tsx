@@ -135,7 +135,7 @@ export default function Protection() {
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Common questions" />
-        <FaqList questions={helpTopic('privacy').questions.filter((q) => !q.q.startsWith('What does “end-to-end'))} />
+        <FaqList questions={[helpTopic('top').questions[0], ...helpTopic('privacy').questions.filter((q) => !q.q.startsWith('What does “end-to-end'))]} />
         <ListGroup>
           <ListRow
             icon="help-outline"

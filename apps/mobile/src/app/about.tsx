@@ -32,6 +32,7 @@ const WHY = [
 
 /** About FamilyVault: why we built it, then plain answers to what people ask, grouped by topic. */
 export default function About() {
+  const [top, ...rest] = HELP_TOPICS;
   const { colors } = useTheme();
   return (
     <Screen>
@@ -43,6 +44,16 @@ export default function About() {
         <T variant="bodyLarge" muted>
           Why we are building FamilyVault, and plain answers to the questions people ask us.
         </T>
+      </View>
+
+      <View style={{ gap: space.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Icon name={top.icon} size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <SectionTitle title={top.title} />
+          </View>
+        </View>
+        <FaqList questions={top.questions} initialOpen={0} />
       </View>
 
       <View style={{ gap: space.md }}>
@@ -74,10 +85,10 @@ export default function About() {
       </View>
 
       <T variant="body" muted>
-        Tap a question below to see the answer.
+        More questions. Tap one to see the answer.
       </T>
 
-      {HELP_TOPICS.map((topic) => (
+      {rest.map((topic) => (
         <View key={topic.id} style={{ gap: space.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Icon name={topic.icon} size={20} color={colors.brandPrimary} />
