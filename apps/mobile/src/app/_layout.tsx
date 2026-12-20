@@ -93,7 +93,7 @@ function Gate() {
       if (`/${here}` !== to) router.replace(to);
     };
     if (status === 'ready' && newRecoveryKey) go('/new-recovery-kit');
-    else if (status === 'signedOut') here !== 'protection' && go('/welcome');
+    else if (status === 'signedOut') here !== 'protection' && here !== 'help' && go('/welcome');
     else if (status === 'needsKeys') here !== 'setup' && go('/setup');
     else if (status === 'locked') here !== 'recover' && go('/unlock');
     else if (status === 'ready' && !vault) here !== 'setup' && go('/start');

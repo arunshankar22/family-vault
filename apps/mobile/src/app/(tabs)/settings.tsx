@@ -95,6 +95,7 @@ export default function Settings() {
           subtitle="Only you and the people you choose can open your vault"
           onPress={() => router.push('/protection')}
         />
+        <ListRow icon="help-outline" title="Help & questions" subtitle="Lost phone, backups, updates and more" onPress={() => router.push('/help')} />
       </ListGroup>
 
       <ListGroup>

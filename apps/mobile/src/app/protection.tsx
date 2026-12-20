@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Banner, Card, Header, Icon, ListGroup, Screen, SectionTitle, T } from '../components/ui';
+import { router } from 'expo-router';
+import { View } from 'react-native';
+import { Banner, Card, Header, Icon, ListGroup, ListRow, Screen, SectionTitle, T } from '../components/ui';
+import { FaqList } from '../features/faq-list';
+import { helpTopic } from '../lib/help-content';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 
@@ -45,42 +47,6 @@ const E2E_STEPS = [
   '“End to end” means it stays locked the whole way, from your phone to your family’s phone. It is only unlocked at either end.',
 ];
 
-/** Questions non-technical testers asked. Every answer must stay true of what is built today. */
-const FAQ = [
-  {
-    q: 'Can FamilyVault staff read my vault?',
-    a: 'No. We only hold the locked copy. We never have your passphrase or your keys, so there is nothing we could open it with.',
-  },
-  {
-    q: 'What if FamilyVault gets hacked?',
-    a: 'Whoever broke in would only find locked boxes they cannot open. Titles and categories are locked too, so they would not even know what kind of records you keep.',
-  },
-  {
-    q: 'What can FamilyVault see?',
-    a: 'That you have an account, when the app is opened, and which screens are used, so we can fix problems. We never see what you write or upload, or your email.',
-  },
-  {
-    q: 'What if someone picks up my phone?',
-    a: 'They still need your passphrase, or your Face ID or fingerprint if you turned that on, before anything in the vault can be opened.',
-  },
-  {
-    q: 'What if I lose my phone?',
-    a: 'Install FamilyVault on your new phone, sign in, and use your recovery kit. Your vault comes back just as it was.',
-  },
-  {
-    q: 'What if I forget my passphrase?',
-    a: 'Use your recovery kit. We can’t reset it for you, because we never had it. That is the price of nobody else being able to get in.',
-  },
-  {
-    q: 'How does my family get in if something happens to me?',
-    a: 'Only people you invited can ask. For sensitive records they send proof, such as a death certificate, and then wait. If you are fine, you can cancel their request during that wait.',
-  },
-  {
-    q: 'Could anyone force you to hand my vault over?',
-    a: 'Even if we were asked, we could only hand over the locked copy, which nobody can read without your key.',
-  },
-];
-
 const DETAILS = [
   'Each record and file has its own key. Your records are sealed with XChaCha20-Poly1305.',
   'Your passphrase is stretched with Argon2id on your phone, so guessing it is slow and costly.',
@@ -91,7 +57,6 @@ const DETAILS = [
 
 export default function Protection() {
   const { colors } = useTheme();
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
   return (
     <Screen>
       <Header title="How we protect you" />
@@ -170,34 +135,14 @@ export default function Protection() {
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Common questions" />
+        <FaqList questions={helpTopic('privacy').questions.filter((q) => !q.q.startsWith('What does “end-to-end'))} />
         <ListGroup>
-          {FAQ.map((f, i) => (
-            <Pressable
-              key={f.q}
-              onPress={() => setOpenFaq(openFaq === i ? null : i)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: openFaq === i }}
-              style={{ padding: space.lg, gap: space.sm, minHeight: 56 }}
-            >
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.md,
-                }}
-              >
-                <T variant="rowTitle" style={{ flex: 1 }}>
-                  {f.q}
-                </T>
-                <Icon name={openFaq === i ? 'expand-less' : 'expand-more'} color={colors.inkSecondary} />
-              </View>
-              {openFaq === i ? (
-                <T variant="body" muted>
-                  {f.a}
-                </T>
-              ) : null}
-            </Pressable>
-          ))}
+          <ListRow
+            icon="help-outline"
+            title="More questions"
+            subtitle="Lost phone, backups, updates and more"
+            onPress={() => router.push('/help')}
+          />
         </ListGroup>
       </View>
 

@@ -52,6 +52,7 @@ export function TrustPoints() {
           </View>
         ))}
         <Button label="Read how we protect you" variant="secondary" icon="shield" onPress={() => router.push('/protection')} />
+        <Button label="Questions? Read the answers" variant="secondary" icon="help-outline" onPress={() => router.push('/help')} />
       </Card>
     </View>
   );
