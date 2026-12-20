@@ -9,7 +9,7 @@ import { useSession } from '../../lib/session';
 import { useSampleFamily } from '../../features/sample-family';
 
 export default function Settings() {
-  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, vault, vaults, myVaultId, testNotifications, myFeedback } = useSession();
+  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, disableBiometrics, vault, vaults, myVaultId, testNotifications, myFeedback } = useSession();
   const loadSample = useSampleFamily();
   const [crashOn, setCrashOn] = useState(true);
   useEffect(() => {
@@ -39,8 +39,16 @@ export default function Settings() {
         <ListRow
           icon="fingerprint"
           title="Face ID or fingerprint"
-          subtitle={biometricsEnabled ? 'On' : 'Off · tap to turn on'}
-          onPress={biometricsEnabled ? undefined : () => enableBiometrics().then((ok) => !ok && Alert.alert('Not available', 'Set up Face ID or a fingerprint on this phone first.'))}
+          subtitle={biometricsEnabled ? 'On · tap to turn off' : 'Off · tap to turn on'}
+          onPress={
+            biometricsEnabled
+              ? () =>
+                  Alert.alert('Turn off Face ID or fingerprint?', 'You will need your passphrase to unlock the vault on this phone. You can turn it back on at any time.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Turn off', style: 'destructive', onPress: () => void disableBiometrics() },
+                  ])
+              : () => enableBiometrics().then((ok) => !ok && Alert.alert('Not available', 'Set up Face ID or a fingerprint on this phone first.'))
+          }
         />
         <ListRow icon="login" title="Sign-in methods" subtitle="Apple, Google or Microsoft on one account" onPress={() => router.push('/sign-in-methods')} />
         <ListRow icon="lock-outline" title="Lock now" onPress={lock} />
