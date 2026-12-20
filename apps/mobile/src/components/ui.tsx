@@ -180,7 +180,7 @@ export function Pill({ label, tone = 'brand', icon }: { label: string; tone?: 'b
   const { colors } = useTheme();
   const map = {
     brand: [colors.surfaceMuted, colors.brandPrimary],
-    gold: [colors.brandGoldSoft, colors.onBrandGold],
+    gold: [colors.brandGold, colors.onGoldStrong],
     muted: [colors.surfaceMuted, colors.inkSecondary],
     success: [colors.successSoft, colors.success],
     warning: [colors.warningSoft, colors.warning],
