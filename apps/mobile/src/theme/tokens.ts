@@ -1,23 +1,25 @@
 /**
- * 3S Tech / AdElevate theme, taken from the Stitch design export
- * (concept_3s_tech_adelevate and concept_3s_tech_adelevate_dark).
+ * Emerald & gold brand palette (Dec 2026): Deep Emerald #005B45, Rich Emerald #008F68,
+ * Soft Teal #65B8A5, Solar Gold #FFC107, Champagne Gold #FFE8A3, Deep Forest #003D2B.
+ * Gold is only used as a fill, border or icon, never as text (too little contrast on white).
+ * Status colours (success, warning, danger) are unchanged.
  * Layout and type scale follow the Family Vault design system:
  * 20 px margins, 8-point spacing, 48 px touch targets, body text never under 16 px in content.
  */
 export const palette = {
   light: {
-    brandPrimary: '#006B4F',
-    brandHover: '#009B72',
+    brandPrimary: '#005B45',
+    brandHover: '#008F68',
     onBrandPrimary: '#FFFFFF',
-    brandGold: '#E8A317',
-    brandGoldSoft: '#FDF5E2',
-    onBrandGold: '#6E4A00',
+    brandGold: '#FFC107',
+    brandGoldSoft: '#FFF4D1',
+    onBrandGold: '#003D2B',
     canvas: '#FAFAF8',
     surface: '#FFFFFF',
-    surfaceMuted: '#EDF1EF',
-    inkPrimary: '#17242D',
-    inkSecondary: '#56645F',
-    hairline: '#DCE4DE',
+    surfaceMuted: '#E8F3EF',
+    inkPrimary: '#003D2B',
+    inkSecondary: '#4F655D',
+    hairline: '#D5E6DF',
     success: '#2E7D4F',
     successSoft: '#E8F5ED',
     warning: '#B45309',
@@ -26,18 +28,18 @@ export const palette = {
     dangerSoft: '#FEE4E2',
   },
   dark: {
-    brandPrimary: '#24A17E',
-    brandHover: '#2FB892',
-    onBrandPrimary: '#061E17',
-    brandGold: '#E8A317',
-    brandGoldSoft: '#2A2110',
-    onBrandGold: '#F6C65B',
-    canvas: '#0D1412',
-    surface: '#151F1C',
-    surfaceMuted: '#1C2925',
-    inkPrimary: '#ECF2EF',
-    inkSecondary: '#9BA9A4',
-    hairline: '#263530',
+    brandPrimary: '#65B8A5',
+    brandHover: '#8BCDBD',
+    onBrandPrimary: '#003D2B',
+    brandGold: '#FFC107',
+    brandGoldSoft: '#3A3410',
+    onBrandGold: '#FFE8A3',
+    canvas: '#00261B',
+    surface: '#003D2B',
+    surfaceMuted: '#0B4A37',
+    inkPrimary: '#FFFFFF',
+    inkSecondary: '#A7C4BA',
+    hairline: '#14523F',
     success: '#5DBB83',
     successSoft: '#163323',
     warning: '#F0A04B',

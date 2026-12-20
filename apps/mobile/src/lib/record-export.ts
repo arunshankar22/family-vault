@@ -68,11 +68,11 @@ export function pdfHtml(pkg: LinkPackage): string {
         .join('')}</section>`
     : '';
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#17242D;margin:32px;font-size:13px;line-height:1.45}
-header{border-bottom:2px solid #006B4F;padding-bottom:12px;margin-bottom:16px}
-.eyebrow{color:#006B4F;font-weight:600;margin:0}h1{font-size:22px;margin:4px 0}h2{font-size:15px;margin:18px 0 6px}
-dt{color:#56645F;font-size:11px;margin-top:6px}dd{margin:0}img{max-width:100%;max-height:520px;border:1px solid #DCE4DE;border-radius:6px}
-figure{margin:12px 0}figcaption{color:#56645F;font-size:11px}footer{margin-top:24px;color:#56645F;font-size:10px}
+body{font-family:-apple-system,Helvetica,Arial,sans-serif;color:#003D2B;margin:32px;font-size:13px;line-height:1.45}
+header{border-bottom:2px solid #005B45;padding-bottom:12px;margin-bottom:16px}
+.eyebrow{color:#005B45;font-weight:600;margin:0}h1{font-size:22px;margin:4px 0}h2{font-size:15px;margin:18px 0 6px}
+dt{color:#4F655D;font-size:11px;margin-top:6px}dd{margin:0}img{max-width:100%;max-height:520px;border:1px solid #D5E6DF;border-radius:6px}
+figure{margin:12px 0}figcaption{color:#4F655D;font-size:11px}footer{margin-top:24px;color:#4F655D;font-size:10px}
 </style></head><body><header><p class="eyebrow">${esc(pkg.category)} · shared by ${esc(pkg.sharedBy)}</p><h1>${esc(pkg.title)}</h1>
 ${pkg.message ? `<p>${esc(pkg.message)}</p>` : ''}</header>${sections}${files}
 <footer>Made on ${new Date(pkg.createdAt).toLocaleDateString()} from FamilyVault. Keep this document somewhere safe.</footer></body></html>`;
