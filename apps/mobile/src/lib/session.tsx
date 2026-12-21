@@ -140,6 +140,8 @@ interface SessionValue {
   unlockWithRecoveryKey(recoveryKey: string, newPassphrase: string): Promise<void>;
   unlockWithBiometrics(): Promise<boolean>;
   enableBiometrics(): Promise<boolean>;
+  /** Removes the Face ID / fingerprint copy of the keys from this phone; the passphrase still works. */
+  disableBiometrics(): Promise<void>;
   lock(): void;
 
   switchVault(vaultId: string): Promise<void>;
@@ -676,6 +678,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  const disableBiometrics = useCallback(async () => {
+    for (const k of [K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) await SecureStore.deleteItemAsync(k);
+    setBiometricsEnabled(false);
+  }, []);
+
   const unlockWithPassphrase = useCallback(
     (passphrase: string) =>
       withBusy(async () => {
@@ -1154,6 +1161,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     unlockWithRecoveryKey,
     unlockWithBiometrics,
     enableBiometrics,
+    disableBiometrics,
     lock,
     switchVault,
     createVault,
