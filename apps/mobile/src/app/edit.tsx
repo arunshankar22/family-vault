@@ -3,15 +3,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
-import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, T } from '../components/ui';
-import { linked } from '../features/selectors';
-import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, SelectField, T } from '../components/ui';
+import { RecordAccessRow } from '../features/record-access';
+import { linked, settingsOf } from '../features/selectors';
+import { allFields, useSaveRecord, type PendingFile } from '../features/use-save-record';
+import { defaultSees, isSecretLabel, layerFor, seesFor } from '../lib/access';
+import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type FamilySees, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { newId } from '../lib/ids';
 import { canReadText, canScan, readText, scanPages } from '../lib/scan';
 import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
 import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
 import { mergeRecord } from '../lib/ai-merge';
-import { setHandoff, type HandoffFile } from '../lib/handoff';
+import { autoTitle, joinFromForm, RECORD_FORMS, splitForForm, typeFromScan } from '../lib/record-forms';
+import { setHandoff } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
 import { useTheme } from '../theme/theme';
@@ -19,24 +23,38 @@ import { radius, space } from '../theme/tokens';
 
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 
-/** Add or edit a record. One line is enough; every other field is optional. */
+/** Add or edit a record. Each category has its own ready-made details; only one of them has to be filled in. */
 export default function Edit() {
   const params = useLocalSearchParams<{ id?: string; category?: CategoryId; camera?: string; read?: string }>();
-  const { entries, saveEntry, deleteEntry, uploadPhoto } = useSession();
+  const { entries, deleteEntry } = useSession();
   const { colors } = useTheme();
+  const saveRecord = useSaveRecord();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
   const access = existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null;
   const transfer = existing ? (linked(entries, existing.id, 'transfer') as Entry<TransferContent> | null) : null;
+  const usual = defaultSees(settingsOf(entries)?.content);
 
   const itemId = useMemo(() => existing?.id ?? newId(), [existing?.id]);
   const [category, setCategory] = useState<CategoryId>(existing?.content.category ?? params.category ?? 'insurance');
-  const [title, setTitle] = useState(existing?.content.title ?? '');
+  // Chosen on the way here, so the list of categories stays out of the way unless asked for.
+  const [picking, setPicking] = useState(!existing && !params.category);
+  const [start] = useState(() => splitForForm(category, allFields(existing, access)));
+  const [ready, setReady] = useState<Record<string, string>>(start.ready);
+  const [others, setOthers] = useState<FieldT[]>(start.others);
   const [provider, setProvider] = useState(existing?.content.provider ?? '');
+  // A name the person (or a scan) gave the record. Otherwise it is made from the company and type.
+  const [title, setTitle] = useState(() => {
+    const t = existing?.content.title ?? '';
+    return t === autoTitle(category, existing?.content.provider ?? '', existing?.content.fields ?? []) ? '' : t;
+  });
   const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
-  const [fields, setFields] = useState<FieldT[]>(existing?.content.fields ?? []);
   const [signIn, setSignIn] = useState(access?.content.signIn ?? '');
   const [steps, setSteps] = useState(transfer?.content.steps.join('\n') ?? '');
-  const [attachments, setAttachments] = useState<Attachment[]>(existing?.content.attachments ?? []);
+  const [sees, setSees] = useState<FamilySees>(existing ? seesFor(existing.layer) : usual);
+  const [kept, setKept] = useState<Attachment[]>(existing?.content.attachments ?? []);
+  // Files added on this screen, in memory only: they are locked and uploaded on Save, with the right key.
+  const [pending, setPending] = useState<PendingFile[]>([]);
+  const [named] = useState(!!title);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Text read from scans and photos on this phone. Memory only, never saved or uploaded.
@@ -49,14 +67,26 @@ export default function Edit() {
     aiStatus().then(setAi);
   }, []);
   const [reading, setReading] = useState(false);
-  // Files added on this screen, kept in memory so an ID can move to Personal documents with its photo.
-  const added = useRef<HandoffFile[]>([]);
   const cat = categoryById(category);
+  const form = RECORD_FORMS[category];
+  const fields = joinFromForm(category, ready, others);
+  const made = autoTitle(category, provider, fields);
+  const finalTitle = title.trim() || made;
+  // A record that already has its own name keeps a box for it; so does one we cannot name yet.
+  const askName = !!form.name || named || (!!title && !made);
+
+  /** Moves what was typed into the new category's boxes; nothing is dropped. */
+  const changeCategory = (next: CategoryId, all: FieldT[] = fields) => {
+    const split = splitForForm(next, all);
+    setCategory(next);
+    setReady(split.ready);
+    setOthers(split.others);
+  };
 
   const moveToDocuments = () => {
     const p = suggestion?.personal;
     if (!p) return;
-    setHandoff(added.current, readLines);
+    setHandoff(pending.map(({ bytes, name, mime }) => ({ bytes, name, mime })), readLines);
     router.replace({ pathname: '/add-document', params: { type: p.docType, handoff: '1' } });
   };
 
@@ -81,17 +111,18 @@ export default function Edit() {
   const applySuggestion = () => {
     const s = suggestion;
     if (!s) return;
-    if (s.category) setCategory(s.category);
-    if (s.title) setTitle(s.title);
+    const next = s.category ?? category;
+    const have = new Set(fields.map((f) => f.label.trim().toLowerCase()));
+    const type = typeFromScan(next, `${s.kind} ${s.title ?? ''}`);
+    const found = [...(type ? [type] : []), ...s.fields].filter((f) => !have.has(f.label.toLowerCase()));
+    changeCategory(next, [...fields, ...found]);
     if (s.provider) setProvider(s.provider);
-    if (s.fields.length) {
-      setFields((prev) => {
-        const have = new Set(prev.map((f) => f.label.trim().toLowerCase()));
-        return [...prev, ...s.fields.filter((f) => !have.has(f.label.toLowerCase()))];
-      });
-    }
+    // Only where the company and type do not already name it.
+    if (s.title && (RECORD_FORMS[next].name || !(s.provider || provider.trim()))) setTitle(s.title);
     setSuggestion(null);
   };
+
+  const add = (bytes: Uint8Array, name: string, mime: string) => setPending((prev) => [...prev, { key: newId(), bytes, name, mime }]);
 
   const scan = async () => {
     setError(null);
@@ -104,15 +135,11 @@ export default function Edit() {
     try {
       setReading(true);
       const pages = await scanPages(3);
-      for (const [i, pg] of pages.entries()) {
-        const name = `Scanned page ${attachments.length + i + 1}.jpg`;
-        added.current.push({ bytes: pg.bytes, name, mime: pg.mime });
-        const a = await uploadPhoto(pg.bytes, 1, itemId, name, pg.mime);
-        setAttachments((prev) => [...prev, a]);
-      }
+      const count = kept.length + pending.length;
+      pages.forEach((pg, i) => add(pg.bytes, `Scanned page ${count + i + 1}.jpg`, pg.mime));
       const lines = pages.flatMap((pg) => pg.lines);
       learn(lines);
-      if (pages.length && !lines.length) setError('Saved the scan, but could not read any text. Try again in better light, or type the details.');
+      if (pages.length && !lines.length) setError('Added the scan, but could not read any text. Try again in better light, or type the details.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -140,20 +167,14 @@ export default function Edit() {
       const asset = res.assets[0];
       const bytes = await new File(asset.uri).bytes();
       if (bytes.length > MAX_PHOTO_BYTES) return setError('That photo is over 15 MB. Try again a little further away.');
-      setSaving(true);
-      const name = asset.fileName ?? `${cat.title} photo ${attachments.length + 1}.jpg`;
-      added.current.push({ bytes, name, mime: asset.mimeType ?? 'image/jpeg' });
-      const a = await uploadPhoto(bytes, 1, itemId, name, asset.mimeType ?? 'image/jpeg');
-      setAttachments((prev) => [...prev, a]);
-      setSaving(false);
+      add(bytes, asset.fileName ?? `${cat.title} photo ${kept.length + pending.length + 1}.jpg`, asset.mimeType ?? 'image/jpeg');
       if (canReadText) {
         setReading(true);
         learn(await readText(asset.uri));
-      } else if (!title) setTitle(`${cat.title} document`);
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setSaving(false);
       setReading(false);
     }
   };
@@ -167,22 +188,27 @@ export default function Edit() {
     setError(null);
     setSaving(true);
     try {
-      const content: RecordContent = {
-        kind: 'record',
-        category,
-        title: title.trim(),
-        provider: provider.trim() || undefined,
-        noteToFamily: note.trim() || undefined,
-        fields: fields.filter((f) => f.label.trim() && f.value.trim()),
-        attachments,
-      };
-      await saveEntry(content, 1, itemId, attachments.map((a) => a.fileId));
-      if (signIn.trim()) await saveEntry({ kind: 'access', parentId: itemId, signIn: signIn.trim() }, 2, access?.id);
-      else if (access) await deleteEntry(access.id);
-      const stepList = steps.split('\n').map((s) => s.trim()).filter(Boolean);
-      if (stepList.length) await saveEntry({ kind: 'transfer', parentId: itemId, steps: stepList }, 3, transfer?.id);
-      else if (transfer) await deleteEntry(transfer.id);
-      router.back();
+      const saved = await saveRecord({
+        existing,
+        id: itemId,
+        content: {
+          ...existing?.content,
+          kind: 'record',
+          category,
+          title: finalTitle,
+          provider: provider.trim() || undefined,
+          noteToFamily: note.trim() || undefined,
+          fields,
+        },
+        kept,
+        pending,
+        layer: layerFor(sees),
+        signIn,
+        steps: steps.split('\n').map((s) => s.trim()).filter(Boolean),
+      });
+      // A record that moved has a new address, so the page behind this one would no longer find it.
+      if (existing && saved.id !== existing.id) router.dismissTo({ pathname: '/item/[id]', params: { id: saved.id } });
+      else router.back();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -205,56 +231,118 @@ export default function Edit() {
 
   return (
     <Screen>
-      <Header title={existing ? 'Edit record' : 'Add a record'} />
+      <Header title={existing ? 'Edit record' : form.heading} subtitle={existing ? existing.content.title : form.needed} />
 
-      <View style={{ gap: space.sm }}>
-        <T variant="label">What is it?</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-          {CATEGORIES.map((c) => {
-            const on = c.id === category;
-            return (
-              <Pressable
-                key={c.id}
-                onPress={() => setCategory(c.id)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                style={{
-                  minHeight: 40,
-                  paddingHorizontal: space.md,
-                  borderRadius: radius.button,
-                  borderWidth: 1,
-                  borderColor: on ? colors.brandPrimary : colors.hairline,
-                  backgroundColor: on ? colors.surfaceMuted : colors.surface,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.xs,
-                }}
-              >
-                <Icon name={c.icon} size={16} color={on ? colors.brandPrimary : colors.inkSecondary} />
-                <T variant="label" color={on ? colors.brandPrimary : colors.inkPrimary}>
-                  {c.title}
-                </T>
-              </Pressable>
-            );
-          })}
+      {picking ? (
+        <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
+          <T variant="label">Category</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {CATEGORIES.map((c) => {
+              const on = c.id === category;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => changeCategory(c.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  style={{
+                    minHeight: 40,
+                    paddingHorizontal: space.md,
+                    borderRadius: radius.button,
+                    borderWidth: 1,
+                    borderColor: on ? colors.brandPrimary : colors.hairline,
+                    backgroundColor: on ? colors.surfaceMuted : colors.surface,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.xs,
+                  }}
+                >
+                  <Icon name={c.icon} size={16} color={on ? colors.brandPrimary : colors.inkSecondary} />
+                  <T variant="label" color={on ? colors.brandPrimary : colors.inkPrimary}>
+                    {c.title}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
+          <T variant="caption" muted>
+            {cat.why}
+          </T>
         </View>
-        <T variant="caption" muted>
-          {cat.why}
-        </T>
+      ) : existing ? (
+        <ListGroup>
+          <ListRow icon={cat.icon} title={cat.title} subtitle="Tap to move it to another category" onPress={() => setPicking(true)} />
+        </ListGroup>
+      ) : null}
+
+      <Card style={{ gap: space.lg }}>
+        {askName ? (
+          <Field label={form.name?.label ?? 'Name of this record'} value={title} onChangeText={setTitle} placeholder={form.name?.placeholder ?? made} />
+        ) : null}
+        <Field label={form.provider.label} value={provider} onChangeText={setProvider} placeholder={form.provider.placeholder} />
+        {form.fields.map((f) =>
+          f.options ? (
+            <SelectField
+              key={`${category}-${f.label}`}
+              label={f.label}
+              hint={f.hint}
+              options={f.options}
+              value={ready[f.label] ?? ''}
+              onChange={(v) => setReady((prev) => ({ ...prev, [f.label]: v }))}
+            />
+          ) : (
+            <Field
+              key={`${category}-${f.label}`}
+              label={f.label}
+              hint={f.hint}
+              value={ready[f.label] ?? ''}
+              onChangeText={(v) => setReady((prev) => ({ ...prev, [f.label]: v }))}
+              placeholder={f.placeholder}
+              keyboardType={f.keyboard}
+            />
+          ),
+        )}
+      </Card>
+
+      <View style={{ gap: space.md }}>
+        {others.map((f, i) => (
+          <Card key={i} style={{ gap: space.md }}>
+            <Field
+              label="What is it?"
+              value={f.label}
+              onChangeText={(v) => setOthers((prev) => prev.map((x, j) => (j === i ? { ...x, label: v } : x)))}
+              placeholder={form.another.what}
+            />
+            <Field
+              label="Enter the detail"
+              value={f.value}
+              onChangeText={(v) => setOthers((prev) => prev.map((x, j) => (j === i ? { ...x, value: v } : x)))}
+              placeholder={form.another.detail}
+            />
+            {isSecretLabel(f.label) ? <LockNote text="We treat this as a password or PIN: covered on screen, and nominees see it only after an emergency is confirmed." /> : null}
+            <Button label="Remove" variant="danger" onPress={() => setOthers((prev) => prev.filter((_, j) => j !== i))} />
+          </Card>
+        ))}
+        <Button label="Add another detail" variant="secondary" icon="add" onPress={() => setOthers((prev) => [...prev, { label: '', value: '' }])} />
       </View>
 
       <View style={{ gap: space.md }}>
-        <SectionTitle title="Photos and documents" trailing="Encrypted on this phone" />
-        {attachments.length ? (
+        <SectionTitle title="Photos and documents" trailing="Optional" />
+        {kept.length || pending.length ? (
           <ListGroup>
-            {attachments.map((a) => (
+            {[...kept.map((a) => ({ key: a.fileId, name: a.name, size: a.sizeBytes, saved: true })), ...pending.map((p) => ({ key: p.key, name: p.name, size: p.bytes.length, saved: false }))].map((a) => (
               <ListRow
-                key={a.fileId}
+                key={a.key}
                 icon="description"
                 title={a.name}
-                subtitle={`${Math.ceil(a.sizeBytes / 1024)} KB`}
+                subtitle={`${Math.ceil(a.size / 1024)} KB · ${a.saved ? 'saved' : 'locked and uploaded when you save'}`}
                 right={
-                  <Pressable onPress={() => setAttachments(attachments.filter((x) => x.fileId !== a.fileId))} accessibilityLabel={`Remove ${a.name}`} hitSlop={10}>
+                  <Pressable
+                    onPress={() => (a.saved ? setKept((k) => k.filter((x) => x.fileId !== a.key)) : setPending((k) => k.filter((x) => x.key !== a.key)))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${a.name}`}
+                    hitSlop={10}
+                  >
                     <Icon name="close" color={colors.inkSecondary} />
                   </Pressable>
                 }
@@ -262,7 +350,7 @@ export default function Edit() {
             ))}
           </ListGroup>
         ) : null}
-        <Button label={reading ? 'Reading on this phone…' : 'Scan and fill in details'} icon="document-scanner" onPress={scan} loading={reading} />
+        <Button label={reading ? 'Reading on this phone…' : 'Scan and fill in details'} variant="secondary" icon="document-scanner" onPress={scan} loading={reading} />
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button label="Take photo" variant="secondary" icon="photo-camera" onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
           <Button label="Choose photo" variant="secondary" icon="photo-library" onPress={() => addPhoto('library')} style={{ flex: 1 }} />
@@ -279,9 +367,9 @@ export default function Edit() {
           kind={suggestion?.kind ?? ''}
           rows={!suggestion ? [] : [
             ['Category', suggestion.category ? categoryById(suggestion.category).title : undefined],
-            ['In one line', suggestion.title],
+            ['Name', suggestion.title],
             ['Provider', suggestion.provider],
-            ...suggestion.fields.map((f): [string, string] => [f.label, f.secret ? `${f.value} (hidden until tapped)` : f.value]),
+            ...suggestion.fields.map((f): [string, string] => [f.label, f.value]),
           ]}
           onUse={applySuggestion}
           onDismiss={() => {
@@ -298,10 +386,7 @@ export default function Edit() {
         />
       ) : null}
 
-
       <Card style={{ gap: space.lg }}>
-        <Field label="In one line" value={title} onChangeText={setTitle} placeholder={cat.example} />
-        <Field label="Provider (optional)" value={provider} onChangeText={setProvider} placeholder="NRMA Insurance" />
         <Field
           label="Note to my family (optional)"
           value={note}
@@ -312,51 +397,31 @@ export default function Edit() {
         />
       </Card>
 
-      <View style={{ gap: space.md }}>
-        <SectionTitle title="Details" trailing="Optional" />
-        <LockNote />
-        {fields.map((f, i) => (
-          <Card key={i} style={{ gap: space.md }}>
-            <Field label="Label" value={f.label} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, label: v } : x)))} placeholder="Policy number" />
-            <Field label="Value" value={f.value} onChangeText={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, value: v } : x)))} />
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Button
-                label={f.secret ? 'Hidden until tapped' : 'Always shown'}
-                variant="secondary"
-                icon={f.secret ? 'visibility-off' : 'visibility'}
-                onPress={() => setFields(fields.map((x, j) => (j === i ? { ...x, secret: !x.secret } : x)))}
-                style={{ flex: 1 }}
-              />
-              <Button label="Remove" variant="danger" onPress={() => setFields(fields.filter((_, j) => j !== i))} />
-            </View>
-          </Card>
-        ))}
-        <Button label="Add a detail" variant="secondary" icon="add" onPress={() => setFields([...fields, { label: '', value: '', secret: false }])} />
-      </View>
-
       <Card style={{ gap: space.lg }}>
         <Field
-          label="How to sign in (layer 2, optional)"
+          label="How to sign in (optional)"
           value={signIn}
           onChangeText={setSignIn}
           multiline
-          placeholder="A code goes to my phone (0412 ••• 890). Priya also has her own joint login."
-          hint="Shared only with nominees you allow for layer 2, and only after an emergency is confirmed. Never type a password here."
+          placeholder="A code goes to my phone. Priya also has her own joint login."
+          hint="Never type a password here."
         />
         <Field
-          label="Take over or transfer (layer 3, optional)"
+          label="Steps to take over or transfer (optional)"
           value={steps}
           onChangeText={setSteps}
           multiline
-          placeholder={'Call the bereavement team\nSend the death certificate and will\nAsk for the estate account form'}
+          placeholder={'Call the bereavement team\nSend the death certificate and will'}
           hint="One step per line."
         />
-        <LockNote text="Locked on this phone. Family can open these only after proof and a waiting period you can cancel." />
+        <LockNote text="Your nominees can see these two only after an emergency is confirmed." />
       </Card>
+
+      <RecordAccessRow value={sees} usual={usual} onChange={setSees} name={finalTitle || undefined} sharedNow={`${form.provider.label}, details, photos and your note`} />
 
       <Banner text="Prototype: use synthetic data only." tone="gold" icon="science" />
       <ErrorText error={error} />
-      <Button label={existing ? 'Save changes' : 'Save record'} onPress={save} loading={saving} disabled={!title.trim()} />
+      <Button label={existing ? 'Save changes' : 'Save record'} onPress={save} loading={saving} disabled={!finalTitle || reading} />
       {existing ? <Button label="Delete record" variant="danger" icon="delete-outline" onPress={remove} /> : null}
     </Screen>
   );

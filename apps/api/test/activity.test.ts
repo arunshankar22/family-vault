@@ -140,3 +140,20 @@ describe(`app activity (${DB_URL ? 'postgres' : 'memory'})`, () => {
     }
   });
 });
+
+describe('app look (/admin/appearance)', () => {
+  it('starts black and white, and staff can switch it for everyone', async () => {
+    const look = async () => (await http().get('/public/appearance').expect(200)).body;
+    await store.putSetting('look', 'something-old');
+    expect(await look()).toEqual({ look: 'mono' });
+    await http().get('/admin/appearance').expect(200).expect(/App appearance/);
+    await http().post('/admin/appearance').set('x-admin-code', 'wrong').send({ look: 'emerald' }).expect(401);
+    await http().post('/admin/appearance').set('x-admin-code', ADMIN).send({ look: 'pink' }).expect(400);
+    expect(await look()).toEqual({ look: 'mono' });
+    await http().post('/admin/appearance').set('x-admin-code', ADMIN).send({ look: 'emerald' }).expect(200, { look: 'emerald' });
+    expect(await look()).toEqual({ look: 'emerald' });
+    await http().post('/admin/appearance/current').set('x-admin-code', ADMIN).expect(200, { look: 'emerald' });
+    await http().post('/admin/appearance').set('x-admin-code', ADMIN).send({ look: 'mono' }).expect(200);
+    expect(await look()).toEqual({ look: 'mono' });
+  });
+});

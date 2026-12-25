@@ -69,7 +69,7 @@ export default function Vaults() {
                 ? `You look after it for ${v.child?.name ?? 'a child'}`
                 : v.role === 'owner'
                   ? 'Your primary account'
-                  : `Nominated by ${v.keeperName ?? 'the primary account holder'} · Layer ${v.openLayers.join(' & ') || 'none yet'}`
+                  : `Nominated by ${v.keeperName ?? 'the primary account holder'} · ${v.openLayers.some((l) => l > 1) ? 'emergency access open' : v.openLayers.length ? 'shared with you now' : 'setting up'}`
             }
             onPress={() => switchVault(v.id).then(() => router.replace('/home'))}
             right={v.id === vault?.id ? <Pill label="Open" tone="success" /> : undefined}

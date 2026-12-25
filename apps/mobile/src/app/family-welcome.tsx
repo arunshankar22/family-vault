@@ -22,7 +22,7 @@ export default function FamilyWelcome() {
   const contacts = summaryOf(pool)?.content.callFirst ?? [];
   const stats = categoryStats(pool).filter((s) => s.count > 0);
   const open = vault?.openLayers ?? [];
-  const locked = ([2, 3] as const).filter((l) => !open.includes(l));
+  const locked = !open.some((l) => l > 1);
   const call = (phone: string) => Linking.openURL(`tel:${phone.replace(/\s/g, '')}`);
 
   return (
@@ -30,7 +30,7 @@ export default function FamilyWelcome() {
       <Header title="Welcome" />
       <View style={{ gap: space.sm }}>
         <T variant="display" accessibilityRole="header">
-          Everything you need is here
+          {locked && !stats.length ? 'Where to start' : 'Everything you need is here'}
         </T>
         <T variant="bodyLarge" muted>
           Where things are, who to call and how to reach what matters.
@@ -62,7 +62,9 @@ export default function FamilyWelcome() {
         ) : (
           <Card muted>
             <T variant="body" muted>
-              Nothing has been added yet. Look under Documents for papers such as a will.
+              {locked
+                ? `${keeper} has not shared any records yet. They open here after an emergency is confirmed.`
+                : 'Nothing has been added yet. Look under Documents for papers such as a will.'}
             </T>
           </Card>
         )}
@@ -112,10 +114,9 @@ export default function FamilyWelcome() {
               </T>
             </View>
           ))}
-          {locked.length ? (
+          {locked ? (
             <T variant="caption" muted>
-              Sign-in steps and transfer packs (Layer {locked.join(' & ')}) open on this phone after emergency access is approved and the waiting
-              period ends.
+              Sign-in and transfer steps, and anything else kept private, open on this phone after an emergency is confirmed.
             </T>
           ) : null}
         </Card>

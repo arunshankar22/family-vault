@@ -244,6 +244,17 @@ export class VaultsController {
     return this.svc.setNomineeWaitHours(user.id, vaultId, nomineeId, body.waitHours);
   }
 
+  @Put(':vaultId/nominees/:nomineeId/access')
+  @RequireScopes('share.manage')
+  nomineeAccess(
+    @CurrentUser() user: AuthUser,
+    @Param('vaultId', uuid) vaultId: string,
+    @Param('nomineeId', uuid) nomineeId: string,
+    @Body(ContractBody.inline('/v1/vaults/{vaultId}/nominees/{nomineeId}/access', 'put')) body: { layers: Layer[]; grants: WrappedLayerKey[] },
+  ) {
+    return this.svc.setNomineeAccess(user.id, vaultId, nomineeId, body.layers, body.grants);
+  }
+
   @Get(':vaultId/emergency-requests')
   @RequireScopes('vault.read')
   emergencyRequests(@CurrentUser() user: AuthUser, @Param('vaultId', uuid) vaultId: string) {

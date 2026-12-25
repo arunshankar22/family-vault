@@ -349,7 +349,7 @@ export class VaultService {
   async fileDownloadLink(userId: string, vaultId: string, fileId: string): Promise<TransferLink> {
     const access = await this.access(userId, vaultId);
     const ref = await this.store.getFile(vaultId, fileId);
-    if (!ref || !(await this.readableLayers(access)).includes(ref.layer)) throw new NotFoundException('File not found.');
+    if (!ref || !(await this.canReadFile(access, ref))) throw new NotFoundException('File not found.');
     return this.downloadLink(vaultId, fileId);
   }
 
@@ -367,10 +367,21 @@ export class VaultService {
   async getFile(userId: string, vaultId: string, fileId: string): Promise<StoredFile> {
     const access = await this.access(userId, vaultId);
     const ref = await this.store.getFile(vaultId, fileId);
-    if (!ref || !(await this.readableLayers(access)).includes(ref.layer)) throw new NotFoundException('File not found.');
+    if (!ref || !(await this.canReadFile(access, ref))) throw new NotFoundException('File not found.');
     const file = await this.blobs.get(vaultId, fileId);
     if (!file) throw new NotFoundException('File not found.');
     return { ...toFileRef(ref), file };
+  }
+
+  /**
+   * A nominee can fetch a file only while a record they can open still uses it, so a file that was
+   * "shared now" stops being available when its record moves to "after an emergency".
+   */
+  private async canReadFile(access: Access, ref: { id: string; layer: Layer }): Promise<boolean> {
+    const layers = await this.readableLayers(access);
+    if (!layers.includes(ref.layer)) return false;
+    if (access.role === 'owner') return true;
+    return (await this.store.listItems(access.vault.id, layers)).some((i) => i.fileIds.includes(ref.id));
   }
 
   // ---------- nominees ----------
@@ -427,6 +438,26 @@ export class VaultService {
       await tx.deleteKeyGrants(vaultId, n.userId);
       await tx.putKeyGrants(grants.map((g) => ({ ...g, vaultId, recipientUserId: n.userId! })));
       const updated: NomineeRecord = { ...n, status: 'ready' };
+      await tx.updateNominee(updated);
+      return this.toNominee(updated, tx);
+    });
+  }
+
+  /** The Keeper changes what one nominee may open. Layers and keys change together. */
+  async setNomineeAccess(userId: string, vaultId: string, nomineeId: string, layers: Layer[], grants: WrappedLayerKey[]): Promise<Nominee> {
+    await this.ownerAccess(userId, vaultId);
+    return this.store.transaction(async (tx) => {
+      const n = await tx.getNominee(vaultId, nomineeId);
+      if (!n) throw new NotFoundException('Nominee not found.');
+      const updated: NomineeRecord = { ...n, layers: [...layers].sort() };
+      if (n.userId) {
+        assertOneGrantPerLayer(grants, layers);
+        await tx.deleteKeyGrants(vaultId, n.userId);
+        await tx.putKeyGrants(grants.map((g) => ({ ...g, vaultId, recipientUserId: n.userId! })));
+        updated.status = 'ready';
+      } else if (grants.length) {
+        throw new ConflictException('This person has not accepted the invite yet.');
+      }
       await tx.updateNominee(updated);
       return this.toNominee(updated, tx);
     });

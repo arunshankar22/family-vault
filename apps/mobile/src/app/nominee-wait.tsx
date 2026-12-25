@@ -41,7 +41,7 @@ export default function NomineeWait() {
           How long should {name} wait?
         </T>
         <T variant="bodyLarge" muted>
-          After an emergency request, or after you miss your check-ins, this is how long you have to stop it before {name} gets Layer 2 and 3. Our team still checks a supporting document.
+          After an emergency request, or after you miss your check-ins, this is how long you have to stop it before {name} can see what you kept for an emergency. Our team still checks a supporting document.
         </T>
       </View>
       <View style={{ gap: space.sm }} accessibilityRole="radiogroup">

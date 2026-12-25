@@ -7,7 +7,7 @@ import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 
 /**
- * Bottom card on the Successor home: ask for Layers 2 and 3, or follow a request
+ * Bottom card on the Successor home: ask for emergency access, or follow a request
  * that is already running.
  */
 export function RequestStatus() {
@@ -17,7 +17,7 @@ export function RequestStatus() {
   const open = requests.find((r) => r.status === 'waiting');
   const last = requests.at(-1);
   const locked = ([2, 3] as const).filter((l) => nomination?.layers.includes(l) && !vault?.openLayers.includes(l));
-  const notChosen = ([2, 3] as const).filter((l) => !nomination?.layers.includes(l));
+  const noSteps = !nomination?.layers.includes(3);
 
   if (open) {
     return (
@@ -30,8 +30,8 @@ export function RequestStatus() {
         <T variant="title">{open.reason === 'inactivity' ? `${vault?.keeperName ?? 'The primary account holder'} has not checked in` : 'Your request is in progress'}</T>
         <T variant="body" muted>
           {open.reason === 'inactivity'
-            ? `They missed their regular check-ins, so emergency access was started for you automatically. If they are fine, they can stop it by opening the app. Otherwise Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}, once our team has checked a supporting document.`
-            : `We've let the primary account holder know, in case this is a mistake. If nobody stops it, Layer ${locked.join(' & ')} unlocks on this phone after ${formatDateTime(open.waitUntil)}.`}
+            ? `They missed their regular check-ins, so emergency access was started for you automatically. If they are fine, they can stop it by opening the app. Otherwise their records unlock on this phone after ${formatDateTime(open.waitUntil)}, once our team has checked a supporting document.`
+            : `We've let the primary account holder know, in case this is a mistake. If nobody stops it, their records unlock on this phone after ${formatDateTime(open.waitUntil)}.`}
         </T>
         {open.reason === 'inactivity' && !open.proofFileId && locked.length ? (
           <Button label="Add a supporting document" icon="upload-file" onPress={() => router.push('/request-access')} />
@@ -46,11 +46,11 @@ export function RequestStatus() {
   }
 
   if (!locked.length) {
-    return notChosen.length ? (
+    return noSteps ? (
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <Icon name="verified-user" size={26} />
         <T variant="caption" muted style={{ flex: 1 }}>
-          Layer {notChosen.join(' & ')} was not shared with you. Ask the family lawyer if you need it.
+          Sign-in and transfer steps were not shared with you. The family lawyer may be able to help if you need them.
         </T>
       </Card>
     ) : null;
@@ -61,9 +61,9 @@ export function RequestStatus() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <Icon name="verified-user" size={26} />
         <View style={{ flex: 1, gap: 2 }}>
-          <T variant="rowTitle">Need sign-in steps or transfer packs?</T>
+          <T variant="rowTitle">Has something happened?</T>
           <T variant="caption" muted>
-            Upload proof to unlock Layer {locked.join(' & ')}
+            Send us proof to open {noSteps ? 'the records' : 'the records, sign-in and transfer steps'}
           </T>
         </View>
         <Button label="Request" onPress={() => router.push('/request-access')} style={{ paddingHorizontal: space.lg }} />

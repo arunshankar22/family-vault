@@ -114,7 +114,7 @@ export default function CheckInScreen() {
             </T>
             <T variant="body">2. After {durationText(grace)} more, your {ready.length || ''} nominee{ready.length === 1 ? '' : 's'} are alerted and emergency access starts.</T>
             <T variant="body">
-              3. Each nominee&apos;s waiting period then runs. You can stop it any time before it ends. Layer 2 and 3 open only after our team has checked a supporting document.
+              3. Each nominee&apos;s waiting period then runs. You can stop it any time before it ends. Your records open only after our team has checked a supporting document.
             </T>
           </Card>
           {!ready.length ? <Banner tone="gold" icon="warning-amber" text="You have no nominees ready yet, so nobody would be alerted. Invite one from Family." /> : null}

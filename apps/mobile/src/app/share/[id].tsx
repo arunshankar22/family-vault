@@ -153,10 +153,10 @@ export default function ShareRecord() {
         <View style={{ gap: space.sm }}>
           <T variant="section">Also include</T>
           {access ? (
-            <Choice kind="checkbox" icon="key" title="How to sign in" subtitle="Layer 2. Leave this out unless they truly need it." selected={withAccess} onPress={() => setWithAccess(!withAccess)} />
+            <Choice kind="checkbox" icon="key" title="How to sign in" subtitle="Includes any passwords or PINs. Leave this out unless they truly need it." selected={withAccess} onPress={() => setWithAccess(!withAccess)} />
           ) : null}
           {transfer ? (
-            <Choice kind="checkbox" icon="assignment-turned-in" title="Take over or transfer steps" subtitle="Layer 3" selected={withTransfer} onPress={() => setWithTransfer(!withTransfer)} />
+            <Choice kind="checkbox" icon="assignment-turned-in" title="Take over or transfer steps" selected={withTransfer} onPress={() => setWithTransfer(!withTransfer)} />
           ) : null}
         </View>
       ) : null}

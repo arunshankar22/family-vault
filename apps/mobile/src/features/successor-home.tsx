@@ -9,7 +9,7 @@ import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
 import { RequestStatus } from './request-status';
-import { categoryStats, lastUpdated, records, summaryOf, welcomeNoteOf } from './selectors';
+import { categoryStats, lastUpdated, records, settingsOf, summaryOf, welcomeNoteOf } from './selectors';
 import { SharedWithYou } from './shared-with-you';
 import { SearchLink } from './search-link';
 import { VaultSwitch } from './vault-switch';
@@ -26,16 +26,20 @@ export function SuccessorHome({
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'];
   preview?: boolean;
 }) {
-  const { vault, entries, displayName } = useSession();
+  const { vault, entries: everything, displayName } = useSession();
+  // The holder's preview shows what nominees see today: only what is shared now.
+  const entries = preview ? everything.filter((e) => e.layer === 1) : everything;
   const { colors } = useTheme();
   // Personal documents always get their own row, even before anything is shared, so family knows where to look.
   const stats = categoryStats(entries).filter((s) => s.count > 0 || s.id === 'documents');
   const total = records(entries).length;
+  const hidden = records(everything).length - total;
   const summary = summaryOf(entries);
   const firstCall = summary?.content.callFirst.find((c) => c.phone);
   const updated = lastUpdated(entries);
-  const open = vault?.openLayers ?? [];
-  const missing = [2, 3].filter((l) => !open.includes(l as 2 | 3));
+  const open = preview ? [1] : (vault?.openLayers ?? []);
+  const released = open.some((l) => l > 1);
+  const holdsBack = !released && settingsOf(everything)?.content.familySees === 'afterEmergency';
   const keeper = vault?.keeperName ?? 'your family';
   const note = welcomeNoteOf(entries)?.content.text;
 
@@ -55,7 +59,7 @@ export function SuccessorHome({
     <Screen refreshControl={refreshControl}>
       <Brand
         title={vault?.name ?? 'Family vault'}
-        subtitle={`Layer ${open.join(' & ')} · Verified on device`}
+        subtitle={released ? 'Emergency access is open' : 'Shared with you now'}
         right={preview ? <SmallButton label="Primary account" onPress={() => router.back()} /> : <VaultSwitch />}
       />
 
@@ -63,7 +67,7 @@ export function SuccessorHome({
 
       <View style={{ gap: space.md }}>
         <T variant="display" accessibilityRole="header">
-          {preview ? 'This is what your family will see' : `Hi ${displayName}, here is what ${keeper} prepared`}
+          {preview ? 'This is what your nominees can see today' : `Hi ${displayName}, here is what ${keeper} prepared`}
         </T>
         <View
           style={{
@@ -80,7 +84,7 @@ export function SuccessorHome({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flex: 1 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brandPrimary }} />
             <T variant="label" style={{ flexShrink: 1 }}>
-              {total} record{total === 1 ? '' : 's'} ready · Layer {open.join(' & ')}
+              {total} record{total === 1 ? '' : 's'} {released ? 'open to you' : 'shared now'}
             </T>
           </View>
           {updated ? (
@@ -119,6 +123,14 @@ export function SuccessorHome({
       </Card>
 
       <View style={{ gap: 10 }}>
+        {!preview && holdsBack && !total ? (
+          <Card muted style={{ gap: space.xs }}>
+            <T variant="rowTitle">Nothing to see yet, and that is expected</T>
+            <T variant="body" muted>
+              {keeper} chose to keep these records private until an emergency is confirmed. If something has happened, use Request below.
+            </T>
+          </Card>
+        ) : null}
         <SectionTitle title="Family records" trailing={`${stats.length} categor${stats.length === 1 ? 'y' : 'ies'}`} />
         {stats.length ? (
           <ListGroup>
@@ -139,7 +151,7 @@ export function SuccessorHome({
         ) : (
           <Card muted>
             <T variant="body" muted>
-              No records yet.
+              {holdsBack ? 'Nothing is shared now.' : 'No records yet.'}
             </T>
           </Card>
         )}
@@ -148,17 +160,17 @@ export function SuccessorHome({
       {preview ? null : <SharedWithYou />}
 
       {preview ? (
-        missing.length ? (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Icon name="verified-user" size={26} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <T variant="rowTitle">Sign-in steps and transfer packs</T>
-              <T variant="caption" muted>
-                Nominees see Layer 1 now. Layer 2 and 3 unlock only after proof and the waiting period.
-              </T>
-            </View>
-          </Card>
-        ) : null
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Icon name="lock" size={26} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T variant="rowTitle">
+              {hidden ? `${hidden} more record${hidden === 1 ? '' : 's'} after an emergency` : 'Sign-in and transfer steps'}
+            </T>
+            <T variant="caption" muted>
+              {hidden ? 'These, and any sign-in and transfer steps,' : 'These'} open only after an emergency is confirmed.
+            </T>
+          </View>
+        </Card>
       ) : (
         <RequestStatus />
       )}

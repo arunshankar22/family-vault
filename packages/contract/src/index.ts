@@ -50,3 +50,4 @@ export type MyFeedback = S['MyFeedback'];
 export type ActivityRequest = S['ActivityRequest'];
 export type ActivityEvent = S['ActivityEvent'];
 export type InstallPing = S['InstallPing'];
+export type Appearance = S['Appearance'];

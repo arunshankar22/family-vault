@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Choice, ErrorText, Field, Header, LockNote, Screen, SectionTitle, T } from '../components/ui';
 import { defaultWelcome } from '../features/welcome-guide';
-import { summaryOf, welcomeNoteOf } from '../features/selectors';
-import { NOTE_LAYER, type Contact, type SummaryContent } from '../lib/model';
+import { RecordAccessRow } from '../features/record-access';
+import { ACCESS_TEXT, defaultSees, layerFor, seesFor } from '../lib/access';
+import { settingsOf, summaryOf, welcomeNoteOf } from '../features/selectors';
+import { NOTE_LAYER, type Contact, type FamilySees, type SummaryContent } from '../lib/model';
 import { useSession } from '../lib/session';
 import { space } from '../theme/tokens';
 
@@ -17,6 +19,8 @@ export default function Summary() {
   const existingNote = welcomeNoteOf(entries);
   const [note, setNote] = useState(existingNote?.content.text ?? '');
   const [noteWhen, setNoteWhen] = useState<'now' | 'afterEmergency'>(existingNote?.layer === NOTE_LAYER.now ? 'now' : 'afterEmergency');
+  const usual = defaultSees(settingsOf(entries)?.content);
+  const [sees, setSees] = useState<FamilySees>(existing ? seesFor(existing.layer) : usual);
   const [contacts, setContacts] = useState<Contact[]>(existing?.content.callFirst.length ? existing.content.callFirst : [EMPTY_CONTACT]);
   const [steps, setSteps] = useState(existing?.content.firstWeek.map((s) => (s.detail ? `${s.title} | ${s.detail}` : s.title)).join('\n') ?? '');
   const [saving, setSaving] = useState(false);
@@ -40,7 +44,10 @@ export default function Summary() {
             return { title: title!, detail: detail || undefined };
           }),
       };
-      await saveEntry(content, 1, existing?.id);
+      // Changing who can see it means locking it again with another key, as a new copy.
+      const moved = !!existing && existing.layer !== layerFor(sees);
+      await saveEntry(content, layerFor(sees), moved ? undefined : existing?.id);
+      if (moved) await deleteEntry(existing.id);
       // The note's layer decides when family can read it, so moving it between "now" and "after
       // emergency access" means saving it again in the other layer and removing the old copy.
       const text = note.trim();
@@ -75,14 +82,14 @@ export default function Summary() {
           />
           <T variant="label">When can family read it?</T>
           <Choice
-            title="Only after emergency access"
-            subtitle="Opens once their request is verified and the waiting period ends."
+            title={ACCESS_TEXT.afterEmergency.title}
+            subtitle="Opens once an emergency is confirmed."
             selected={noteWhen === 'afterEmergency'}
             onPress={() => setNoteWhen('afterEmergency')}
           />
           <Choice
-            title="Now, with the emergency summary"
-            subtitle="Family you invited can read it straight away."
+            title={ACCESS_TEXT.now.title}
+            subtitle="Your nominees can read it as soon as they join."
             selected={noteWhen === 'now'}
             onPress={() => setNoteWhen('now')}
           />
@@ -114,6 +121,7 @@ export default function Summary() {
           hint="One step per line. Add a short explanation after a | if it helps."
         />
       </Card>
+      <RecordAccessRow value={sees} usual={usual} onChange={setSees} what="summary" sharedNow="Who to call first and the first-week steps" steps={false} />
       <ErrorText error={error} />
       <Button label="Save summary" onPress={save} loading={saving} disabled={!contacts.some((c) => c.name.trim()) && !note.trim() && !steps.trim()} />
     </Screen>

@@ -16,6 +16,8 @@ import { FeedbackPageController } from './http/feedback-page.controller.js';
 import { FeedbackService } from './domain/feedback.service.js';
 import { ActivityController } from './http/activity.controller.js';
 import { ActivityPageController } from './http/activity-page.controller.js';
+import { AppearanceController } from './http/appearance.controller.js';
+import { AppearancePageController } from './http/appearance-page.controller.js';
 import { AdminGate } from './http/admin-gate.js';
 import { ActivityService } from './domain/activity.service.js';
 import { HealthController } from './http/health.controller.js';
@@ -49,6 +51,8 @@ export class AppModule {
         FeedbackPageController,
         ActivityController,
         ActivityPageController,
+        AppearanceController,
+        AppearancePageController,
         AuthController,
         SignInMethodsController,
         ...(deps.config.auth.mode === 'dev' ? [DevTokenController] : []),

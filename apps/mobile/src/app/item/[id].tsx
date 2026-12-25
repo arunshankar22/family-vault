@@ -5,20 +5,22 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { SmallButton } from '../../components/brand';
-import { Card, ErrorText, Header, Icon, ListGroup, ListRow, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
+import { Card, ErrorText, Header, Icon, ListGroup, ListRow, LockNote, NoteToFamily, Pill, Screen, SecretValue, SectionTitle, T } from '../../components/ui';
 import { linked } from '../../features/selectors';
-import { maskValue, timeAgo } from '../../lib/format';
+import { timeAgo } from '../../lib/format';
+import { accessBadge, isSecretLabel } from '../../lib/access';
 import { expiryText } from '../../lib/documents';
+import { RECORD_FORMS } from '../../lib/record-forms';
 import { pdfHtml } from '../../lib/record-export';
 import { shareDecrypted } from '../../lib/share-file';
-import { categoryById, LAYER_LABELS, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
+import { categoryById, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
 import { useSession } from '../../lib/session';
 import { useTheme } from '../../theme/theme';
 import { space } from '../../theme/tokens';
 
 export default function ItemScreen() {
   const { id, vault: vaultParam } = useLocalSearchParams<{ id: string; vault?: string }>();
-  const { vault, vaults, readFile, poolFor, shared, contacts, buildPackage } = useSession();
+  const { vault, vaults, readFile, poolFor, shared, contacts, buildPackage, me } = useSession();
   const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -42,8 +44,9 @@ export default function ItemScreen() {
   const isKeeper = !!vaultId && vaults.some((v) => v.id === vaultId && v.role === 'owner');
   const sharedIn = shared.find((x) => x.vaultId === vaultId && x.entry.id === entry.id);
   const vaultOpen = vaults.find((v) => v.id === vaultId)?.openLayers ?? [];
-  // A layer counts as open here if the vault layer is open, or that piece was shared on its own.
-  const open = [1, 2, 3].filter((l) => vaultOpen.includes(l as 1 | 2 | 3) || (l === 2 ? !!access : l === 3 ? !!transfer : true));
+  const nomination = me?.nominations.find((n) => n.vaultId === vaultId);
+  // Which of a nominee's keys would open the sign-in steps: the third one, or the second in a vault set up before that.
+  const released = vaultOpen.some((l) => l > 1);
   const expiry = expiryText(r.expiresOn);
   const sharedNames = entry.sharedWith.map((u) => contacts.find((c) => c.userId === u)?.name ?? 'Family member');
 
@@ -103,8 +106,8 @@ export default function ItemScreen() {
         </T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           <Pill
-            label={sharedIn ? 'Shared with you' : LAYER_LABELS[entry.layer].badge}
-            icon={sharedIn ? 'group' : entry.layer === 1 ? 'visibility' : 'verified-user'}
+            label={sharedIn ? 'Shared with you' : accessBadge(entry.layer)}
+            icon={sharedIn ? 'group' : entry.layer === 1 ? 'visibility' : 'lock'}
           />
           {expiry ? <Pill label={expiry.text} icon="event" tone={expiry.soon ? 'warning' : 'muted'} /> : null}
           {(r.tags ?? []).map((t) => (
@@ -118,14 +121,14 @@ export default function ItemScreen() {
 
       {r.fields.length || r.provider || r.docNumber ? (
         <Card style={{ gap: space.sm }}>
-          <SectionTitle title="Summary" />
-          {r.provider ? <Row label={r.category === 'documents' ? 'Issued by' : 'Provider'} value={r.provider} /> : null}
+          <SectionTitle title={r.category === 'banking' ? 'Account details' : 'Details'} />
+          {r.provider ? <Row label={RECORD_FORMS[r.category].provider.label} value={r.provider} /> : null}
           {r.docNumber ? (
             <View style={{ gap: 2, paddingVertical: space.xs }}>
               <T variant="caption" muted>
                 Document number
               </T>
-              <SecretValue value={r.docNumber} masked={maskValue(r.docNumber)} />
+              <T variant="rowTitle">{r.docNumber}</T>
             </View>
           ) : null}
           {r.fields.map((f, i) => (
@@ -133,36 +136,51 @@ export default function ItemScreen() {
               <T variant="caption" muted>
                 {f.label}
               </T>
-              {f.secret ? <SecretValue value={f.value} masked={maskValue(f.value)} /> : <T variant="rowTitle">{f.value}</T>}
+              {isSecretLabel(f.label) ? <SecretValue value={f.value} /> : <T variant="rowTitle">{f.value}</T>}
             </View>
           ))}
         </Card>
       ) : null}
 
-      <Card style={{ gap: space.md }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <T variant="section">How to sign in</T>
-          <Pill label="Layer 2" icon="verified-user" tone={open.includes(2) ? 'brand' : 'muted'} />
-        </View>
-        {access && open.includes(2) ? (
-          <T variant="bodyLarge">{access.content.signIn}</T>
-        ) : (
-          <T variant="body" muted>
-            {open.includes(2) && vaultOpen.includes(2)
-              ? isKeeper
-                ? 'You have not added sign-in steps yet.'
-                : 'No sign-in steps were added.'
-              : 'Locked until an emergency request is approved, unless the primary account holder shares it with you.'}
-          </T>
-        )}
-      </Card>
-
-      {transfer && open.includes(3) ? (
+      {access ? (
         <Card style={{ gap: space.md }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <T variant="section">Take over or transfer</T>
-            <Pill label="Layer 3" icon="assignment-turned-in" />
-          </View>
+          <SectionTitle title="How to sign in" />
+          {access.content.signIn ? <T variant="bodyLarge">{access.content.signIn}</T> : null}
+          {(access.content.fields ?? []).map((f, i) => (
+            <View key={i} style={{ gap: 2 }}>
+              <T variant="caption" muted>
+                {f.label}
+              </T>
+              <SecretValue value={f.value} />
+            </View>
+          ))}
+          {isKeeper ? <AfterEmergency /> : null}
+        </Card>
+      ) : r.category === 'documents' ? null : (
+        <Card style={{ gap: space.sm }}>
+          <SectionTitle title="How to sign in" />
+          <T variant="body" muted>
+            {isKeeper
+              ? 'You have not added this yet. If you do, nominees see it only after an emergency is confirmed.'
+              : released
+                ? nomination && !nomination.layers.includes(3)
+                  ? 'Sign-in steps were not shared with you, or none were added.'
+                  : 'No sign-in steps were added.'
+                : 'Opens only after an emergency is confirmed, if there are any steps.'}
+          </T>
+          {isKeeper ? (
+            <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: entry.id } })} accessibilityRole="button" hitSlop={8}>
+              <T variant="label" color={colors.brandPrimary} style={{ textDecorationLine: 'underline' }}>
+                Add sign-in steps
+              </T>
+            </Pressable>
+          ) : null}
+        </Card>
+      )}
+
+      {transfer ? (
+        <Card style={{ gap: space.md }}>
+          <SectionTitle title="Take over or transfer" />
           {transfer.content.steps.map((s, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: space.md }}>
               <T variant="rowTitle" color={colors.brandPrimary}>
@@ -173,6 +191,7 @@ export default function ItemScreen() {
               </T>
             </View>
           ))}
+          {isKeeper ? <AfterEmergency /> : null}
         </Card>
       ) : null}
 
@@ -227,6 +246,10 @@ export default function ItemScreen() {
       )}
     </Screen>
   );
+}
+
+function AfterEmergency() {
+  return <LockNote text="Nominees see this only after an emergency is confirmed." />;
 }
 
 function Row({ label, value }: { label: string; value: string }) {

@@ -3,7 +3,8 @@ import type { Layer } from '@familyvault/crypto';
 import { newId } from '../lib/ids';
 import type { EntryContent, RecordContent } from '../lib/model';
 import { useSession } from '../lib/session';
-import { summaryOf } from './selectors';
+import { defaultSees, layerFor, signInLayer } from '../lib/access';
+import { settingsOf, summaryOf } from './selectors';
 
 /** Synthetic Australian family for demos. Every name, number and phone here is made up. */
 const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; transfer?: string[] }> = [
@@ -14,7 +15,7 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
       provider: 'NRMA Insurance',
       noteToFamily: 'Priya is already a joint policyholder. Paid yearly from the CommBank everyday account. Do not cancel while the house is occupied.',
       fields: [
-        { label: 'Policy number', value: 'HOM-9921-4829', secret: true },
+        { label: 'Policy number', value: 'HOM-9921-4829' },
         { label: 'Cover amount', value: '$920,000' },
         { label: 'Renewal date', value: '14 Oct 2027' },
       ],
@@ -40,7 +41,7 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
       provider: 'Commonwealth Bank',
       fields: [
         { label: 'BSB', value: '062-000' },
-        { label: 'Account', value: '1234 5678', secret: true },
+        { label: 'Account number', value: '1234 5678' },
       ],
       noteToFamily: 'Bills come out of the everyday account. The savings account has three months of expenses.',
     },
@@ -48,7 +49,7 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
     transfer: ['Call the CommBank bereavement team on 13 22 21', 'Use their estate process rather than my login'],
   },
   {
-    record: { category: 'investments', title: 'Super', provider: 'AustralianSuper', fields: [{ label: 'Member number', value: '7654 3210', secret: true }] },
+    record: { category: 'investments', title: 'Super', provider: 'AustralianSuper', fields: [{ label: 'Member number', value: '7654 3210' }] },
   },
   {
     record: {
@@ -112,6 +113,7 @@ function sampleDocs(): Array<{ doc: Omit<RecordContent, 'kind' | 'category' | 'f
 export function useSampleFamily() {
   const { saveEntry, refresh, entries } = useSession();
   return useCallback(async () => {
+    const usual = layerFor(defaultSees(settingsOf(entries)?.content));
     const save = (c: EntryContent, layer: Layer, id?: string) => saveEntry(c, layer, id);
     await save(
       {
@@ -128,13 +130,13 @@ export function useSampleFamily() {
           { title: 'Tell AustralianSuper', detail: 'Life cover is paid through super.' },
         ],
       },
-      1,
+      summaryOf(entries)?.layer ?? usual,
       summaryOf(entries)?.id,
     );
     for (const r of RECORDS) {
       const id = newId();
-      await save({ kind: 'record', ...r.record }, 1, id);
-      if (r.signIn) await save({ kind: 'access', parentId: id, signIn: r.signIn }, 2);
+      await save({ kind: 'record', ...r.record }, usual, id);
+      if (r.signIn) await save({ kind: 'access', parentId: id, signIn: r.signIn }, signInLayer(settingsOf(entries)?.content));
       if (r.transfer) await save({ kind: 'transfer', parentId: id, steps: r.transfer }, 3);
     }
     for (const d of sampleDocs()) await save({ kind: 'record', category: 'documents', fields: [], ...d.doc }, d.layer);

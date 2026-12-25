@@ -38,8 +38,11 @@ form,.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 pre{white-space:pre-wrap;word-break:break-word;font-size:13px;color:var(--muted);margin:8px 0 0}
 `;
 
+/** Links between the staff pages. */
+export const STAFF_NAV = '<nav><a href="/admin/feedback">Feedback</a><a href="/admin/activity">Activity</a><a href="/admin/appearance">Appearance</a></nav>';
+
 /**
- * The staff admin code check for the browser pages (/admin/feedback, /admin/activity).
+ * The staff admin code check for the browser pages (/admin/feedback, /admin/activity, /admin/appearance).
  * Only on servers with an admin code set (test servers with DEV_AUTH); elsewhere the pages are 404.
  * Wrong codes are limited to 10 per 15 minutes per address, across all staff pages.
  */

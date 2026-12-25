@@ -204,6 +204,51 @@ describe(`Keeper to Successor emergency flow (${DB_URL ? 'postgres' : 'memory'})
     }).expect(403);
   });
 
+  it('a "shared now" file is readable only while a record the nominee can open uses it', async () => {
+    const fileId = randomUUID();
+    const itemId = randomUUID();
+    const later = randomUUID();
+    const file = vc.encryptFile(new Uint8Array([1, 2, 3]), layerKeys.get(1)!, { vaultId, itemId, layer: 1, fileId });
+    await api(keeperT).post(`/v1/vaults/${vaultId}/files`).send({ id: fileId, layer: 1, file }).expect(201);
+    const url = `/v1/vaults/${vaultId}/files/${fileId}`;
+    await api(nomineeT).get(url).expect(404); // not attached to anything yet
+    const body = (id: string, layer: Layer) => ({ layer, item: vc.encryptItem({ title: 'Bank' }, layerKeys.get(layer)!, { vaultId, itemId: id, layer }) });
+    await api(keeperT).put(`/v1/vaults/${vaultId}/items/${itemId}`).send({ ...body(itemId, 1), fileIds: [fileId] }).expect(200);
+    await api(nomineeT).get(url).expect(200);
+    await api(nomineeT).get(`${url}/download-link`).expect(200);
+    // The Keeper moves the record to "after an emergency": a new record in layer 2, and the old one goes.
+    await api(keeperT).put(`/v1/vaults/${vaultId}/items/${later}`).send(body(later, 2)).expect(200);
+    await api(keeperT).del(`/v1/vaults/${vaultId}/items/${itemId}`).expect(204);
+    await api(nomineeT).get(url).expect(404);
+    await api(nomineeT).get(`${url}/download-link`).expect(404);
+    await api(keeperT).get(url).expect(200);
+    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/items`).expect(200)).body.map((i: any) => i.id)).not.toContain(later);
+    await api(keeperT).del(`/v1/vaults/${vaultId}/items/${later}`).expect(204);
+  });
+
+  it('the Keeper changes what a nominee may open, with the keys in the same call', async () => {
+    const url = `/v1/vaults/${vaultId}/nominees/${nomineeId}/access`;
+    const wrap = (l: Layer) => ({ layer: l, wrappedKey: vc.wrapKeyForRecipient(layerKeys.get(l)!, vc.recipientKeys(nominee.bundle)) });
+    await api(nomineeT).put(url).send({ layers: [1, 2, 3], grants: [wrap(1), wrap(2), wrap(3)] }).expect(403);
+    await api(keeperT).put(url).send({ layers: [1, 2, 3], grants: [wrap(1), wrap(2)] }).expect(409);
+    await api(keeperT).put(url).send({ layers: [], grants: [] }).expect(400);
+    const more = await api(keeperT).put(url).send({ layers: [1, 2, 3], grants: [wrap(1), wrap(2), wrap(3)] }).expect(200);
+    expect(more.body).toMatchObject({ status: 'ready', layers: [1, 2, 3] });
+    // Still only the shared layer before an emergency.
+    expect((await api(nomineeT).get(`/v1/vaults/${vaultId}/key-grants`).expect(200)).body.map((g: any) => g.layer)).toEqual([1]);
+    const less = await api(keeperT).put(url).send({ layers: [1, 2], grants: [wrap(1), wrap(2)] }).expect(200);
+    expect(less.body.layers).toEqual([1, 2]);
+
+    // Before the invite is used there is nobody to wrap keys for.
+    const label = vc.encryptItem({ name: 'Rav' }, layerKeys.get(1)!, { vaultId, itemId: 'label', layer: 1 });
+    const inv = (await api(keeperT).post(`/v1/vaults/${vaultId}/nominees`).send({ layers: [1, 2], encryptedLabel: label }).expect(201)).body.nominee;
+    const other = `/v1/vaults/${vaultId}/nominees/${inv.id}`;
+    await api(keeperT).put(`${other}/access`).send({ layers: [1], grants: [wrap(1)] }).expect(409);
+    const waiting = await api(keeperT).put(`${other}/access`).send({ layers: [1, 2, 3], grants: [] }).expect(200);
+    expect(waiting.body).toMatchObject({ status: 'invited', layers: [1, 2, 3] });
+    await api(keeperT).del(other).expect(204);
+  });
+
   it('the Keeper can cancel a request during the waiting period', async () => {
     const r = await api(nomineeT).post(`/v1/vaults/${vaultId}/emergency-requests`).send({ reason: 'hospital' }).expect(201);
     expect(notifier.sent.at(-1)).toMatchObject({ type: 'emergencyRequested', requestId: r.body.id });

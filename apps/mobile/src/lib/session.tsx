@@ -166,6 +166,8 @@ interface SessionValue {
 
   inviteNominee(name: string, relation: string, layers: Layer[]): Promise<{ code: string; expiresAt: string }>;
   removeNominee(nomineeId: string): Promise<void>;
+  /** Changes what one nominee may open. This phone seals the keys to them in the same step. */
+  setNomineeAccess(nomineeId: string, layers: Layer[]): Promise<void>;
   acceptInvite(code: string): Promise<void>;
   requestEmergency(reason: CreateEmergencyRequest['reason'], proof?: ProofFile | null): Promise<void>;
   proofUploadAvailable(): Promise<boolean>;
@@ -968,6 +970,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api, mine, refresh],
   );
 
+  const setNomineeAccess = useCallback(
+    async (nomineeId: string, layers: Layer[]) => {
+      const vc = await getCrypto();
+      const { v, lks } = mine();
+      // Read the list again: they may have joined since this phone last looked.
+      const n = (await api.nominees(v.id)).find((x) => x.id === nomineeId);
+      if (!n) throw new Error('That nominee is no longer on your list.');
+      const to = n.publicKey ? { publicKey: n.publicKey, pqPublicKey: n.pqPublicKey ?? null } : null;
+      await api.setNomineeAccess(
+        v.id,
+        nomineeId,
+        layers,
+        to ? layers.map((layer) => ({ layer, wrappedKey: vc.wrapKeyForRecipient(lks.get(layer)!, to) })) : [],
+      );
+      await refresh();
+    },
+    [api, mine, refresh],
+  );
+
   const acceptInvite = useCallback(
     (code: string) =>
       withBusy(async () => {
@@ -1180,6 +1201,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     readFile,
     inviteNominee,
     removeNominee,
+    setNomineeAccess,
     checkIn,
     checkInNow,
     saveCheckIn,

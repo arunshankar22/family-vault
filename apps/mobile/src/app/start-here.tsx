@@ -10,7 +10,7 @@ import { space } from '../theme/tokens';
 const FAQ = [
   {
     q: "Why can't I see everything?",
-    a: 'Sign-in details and transfer steps sit in separate layers to protect the family. You see the layers the primary account holder chose for you.',
+    a: 'To protect the family, some records and all sign-in and transfer steps open only after an emergency is confirmed. The primary account holder chose what you can see.',
   },
   {
     q: 'Should I sign in to their bank with their password?',
