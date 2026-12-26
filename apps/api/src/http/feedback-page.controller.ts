@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseIntPipe, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import type { FeedbackStatusUpdate } from '@familyvault/contract';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Public } from '../auth/auth.js';
 import { AdminGate, STAFF_CSP, STAFF_CSS, STAFF_NAV } from './admin-gate.js';
 import { STORE, type Store } from '../store/store.js';
 import { ContractBody } from '../contract/validation.js';
 import { FeedbackService, staffEntry } from '../domain/feedback.service.js';
+import { sendPicture } from './feedback.controller.js';
 
 /**
  * Staff page to read tester feedback in a browser: /admin/feedback.
@@ -76,6 +77,20 @@ const JS = `
       });
       c.appendChild(box);
     }
+    // Pictures are fetched with the admin code, then shown from blob: URLs. Click one to open it full size.
+    function pictures(f,c){
+      var box=el('div','pics');
+      for(var n=0;n<f.pictures;n++)(function(n){
+        var a=el('a','pic');a.href='#';a.title='Open full size';a.appendChild(el('span','muted','Loading picture '+(n+1)+'\u2026'));box.appendChild(a);
+        fetch('/admin/feedback/'+encodeURIComponent(f.id)+'/pictures/'+n,{method:'POST',headers:{'x-admin-code':sessionStorage.getItem('fv.adminCode')||''}}).then(function(r){
+          if(!r.ok)throw new Error();return r.blob();
+        }).then(function(b){
+          var url=URL.createObjectURL(b);a.textContent='';var img=el('img');img.src=url;img.alt='Picture '+(n+1)+' from the tester';a.appendChild(img);
+          a.addEventListener('click',function(e){e.preventDefault();window.open(url,'_blank','noopener');});
+        }).catch(function(){a.textContent='';a.appendChild(el('span','error','Picture '+(n+1)+' could not be loaded'));});
+      })(n);
+      c.appendChild(box);
+    }
     function draw(){
       listBox.textContent='';
       var kind=sel.value,text=q.value.toLowerCase();
@@ -99,6 +114,7 @@ const JS = `
         if(app_)m.appendChild(el('span',null,app_));
         c.appendChild(m);c.appendChild(el('div','msg',f.message));
         if(f.detail)c.appendChild(el('pre',null,f.detail));
+        if(f.pictures)pictures(f,c);
         if(f.kind!=='crash'){
           if(f.reply){var r=el('div','tester-reply');r.appendChild(el('strong',null,'Tester replied'+(f.replyAt?' \u00b7 '+new Date(f.replyAt).toLocaleString():'')));r.appendChild(el('div','msg',f.reply));c.appendChild(r);}
           editor(f,c);
@@ -118,6 +134,7 @@ const JS = `
 
 const FEEDBACK_CSS = `
 .list{display:grid;gap:12px}
+.pics{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pic{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:0;line-height:0}.pic img{display:block;max-height:220px;max-width:100%}.pic span{display:block;padding:8px 10px;font-size:14px;line-height:1.4;min-width:120px}
 textarea{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);resize:vertical}
 .reply{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.reply p{margin:0;font-size:14px}
 button:disabled{opacity:.6;cursor:default}
@@ -178,6 +195,20 @@ export class FeedbackPageController {
   async list(@Req() req: Request) {
     this.gate.check(req);
     return (await this.store.listFeedback(200)).map(staffEntry);
+  }
+
+  /** One attached picture, for the page to show (it sends the admin code in a header, so this is a POST). */
+  @Post(':feedbackId/pictures/:n')
+  @Public()
+  @HttpCode(200)
+  async picture(
+    @Req() req: Request,
+    @Param('feedbackId', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('n', ParseIntPipe) n: number,
+    @Res() res: Response,
+  ) {
+    this.gate.check(req);
+    await sendPicture(this.store, id, n, res);
   }
 
   /** Sets the status and note from the page. The tester sees them in the app and gets a notification. */

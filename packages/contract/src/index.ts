@@ -51,3 +51,5 @@ export type ActivityRequest = S['ActivityRequest'];
 export type ActivityEvent = S['ActivityEvent'];
 export type InstallPing = S['InstallPing'];
 export type Appearance = S['Appearance'];
+export type FeedbackPicture = S['FeedbackPicture'];
+export * from './pictures';

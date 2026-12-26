@@ -1052,6 +1052,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/feedback/{feedbackId}/pictures/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One picture a tester attached to feedback (n counts from 0). */
+        get: operations["adminFeedbackPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/feedback/{feedbackId}/status": {
         parameters: {
             query?: never;
@@ -1414,6 +1431,12 @@ export interface components {
             screen?: string;
             /** @description For crashes */
             detail?: string;
+            /**
+             * @description Screenshots or photos the tester chose to attach (not for crash reports). Not vault content and
+             *     not encrypted: the team sees them. Metadata (EXIF location, XMP, text chunks) is removed on the
+             *     phone and again on the server. At most 3 MB each and 5 MB together.
+             */
+            pictures?: components["schemas"]["FeedbackPicture"][];
             app?: {
                 version?: string;
                 build?: string;
@@ -1484,10 +1507,18 @@ export interface components {
             note?: string;
             /** Format: date-time */
             statusAt?: string;
+            /** @description How many pictures the tester attached. */
+            pictures?: number;
             /** @description The tester's one reply under the team's note. */
             reply?: string;
             /** Format: date-time */
             replyAt?: string;
+        };
+        FeedbackPicture: {
+            /** @enum {string} */
+            type: "image/jpeg" | "image/png";
+            /** @description The picture as base64. */
+            data: string;
         };
         /**
          * @description Where the team is with a piece of feedback. received (new), planned (we will do it),
@@ -1518,6 +1549,8 @@ export interface components {
              * @description When the team last changed the status or note.
              */
             statusAt?: string;
+            /** @description How many pictures the tester attached. */
+            pictures?: number;
             /** @description The tester's reply under the note. */
             reply?: string;
             /** Format: date-time */
@@ -3468,6 +3501,38 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+        };
+    };
+    adminFeedbackPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedbackId: components["schemas"]["Id"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description No such picture. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     adminSetFeedbackStatus: {

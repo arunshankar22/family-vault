@@ -12,6 +12,8 @@ export const STAFF_CSP = [
   "script-src 'self'",
   "style-src 'self'",
   "connect-src 'self'",
+  // Feedback pictures are fetched with the admin code and shown from blob: URLs.
+  "img-src 'self' blob:",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",

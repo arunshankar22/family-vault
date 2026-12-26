@@ -108,6 +108,7 @@ function FeedbackCard({ f, isNew, onReplied }: { f: MyFeedback; isNew: boolean; 
       </View>
       <T variant="caption" muted>
         {KIND_LABEL[f.kind]} · sent {day(f.createdAt)}
+        {f.pictures ? ` · ${f.pictures === 1 ? '1 picture' : `${f.pictures} pictures`}` : ''}
       </T>
       <T numberOfLines={6}>{f.message}</T>
       <T variant="caption" muted>

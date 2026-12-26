@@ -171,6 +171,14 @@ export interface FeedbackRecord {
   /** The tester's one reply under the team's note. */
   testerReply: string | null;
   testerReplyAt: Date | null;
+  /** How many pictures the tester attached (kept in feedback_pictures). */
+  pictureCount: number;
+}
+
+/** A screenshot or photo attached to feedback, metadata already removed. Not vault content. */
+export interface FeedbackPicture {
+  type: 'image/jpeg' | 'image/png';
+  bytes: Uint8Array;
 }
 
 export const FEEDBACK_STATUSES = ['received', 'planned', 'shipped', 'not_now'] as const;
@@ -287,7 +295,10 @@ export interface Store {
   createProof(proof: ProofRecord): Promise<void>;
   getProof(id: string): Promise<ProofRecord | null>;
 
-  addFeedback(feedback: FeedbackRecord): Promise<void>;
+  /** Saves the feedback and its pictures together (pictureCount must match). */
+  addFeedback(feedback: FeedbackRecord, pictures?: FeedbackPicture[]): Promise<void>;
+  /** Picture n (from 0) of a piece of feedback. */
+  getFeedbackPicture(feedbackId: string, n: number): Promise<FeedbackPicture | null>;
   /** Newest first. */
   listFeedback(limit: number): Promise<FeedbackRecord[]>;
   countFeedbackSince(userId: string, since: Date): Promise<number>;

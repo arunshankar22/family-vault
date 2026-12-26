@@ -2,7 +2,8 @@
  * Tester feedback and crash reports for the usability test.
  *
  * Privacy rules (FamilyVault never sends vault contents anywhere readable):
- * - Feedback is only what the tester types in the feedback screen.
+ * - Feedback is only what the tester types in the feedback screen, plus any screenshots or photos they
+ *   choose to attach. Pictures have their metadata (location, camera details) removed first.
  * - A crash report is the error name, message and stack, after `scrub` removes anything that could be
  *   personal: emails, long numbers, link keys after `#`, long encoded strings and URL query strings.
  * - Reports go to our own test server only, with the app version and phone OS. No third-party crash
@@ -13,7 +14,7 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import * as Updates from 'expo-updates';
 import { Platform } from 'react-native';
-import type { FeedbackRequest } from '@familyvault/contract';
+import type { FeedbackPicture, FeedbackRequest } from '@familyvault/contract';
 import { scrub } from './scrub';
 
 export { scrub };
@@ -66,12 +67,13 @@ export async function setCrashReportsEnabled(on: boolean) {
 }
 
 /** Sends what the tester wrote. Throws with a plain message if it could not be sent. */
-export async function sendFeedback(kind: FeedbackKind, message: string, screen?: string) {
+export async function sendFeedback(kind: FeedbackKind, message: string, screen?: string, pictures: FeedbackPicture[] = []) {
   if (!reporter) throw new Error('Sign in first, then send your feedback.');
   await reporter({
     kind,
     message: message.trim().slice(0, 4000),
     ...(screen ? { screen: scrub(screen, 120) } : {}),
+    ...(pictures.length ? { pictures } : {}),
     app: appInfo(),
   });
 }

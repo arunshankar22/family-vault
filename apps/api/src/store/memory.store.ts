@@ -9,6 +9,7 @@ import type {
   RefreshTokenRecord,
   EmergencyRequestRecord,
   FeedbackRecord,
+  FeedbackPicture,
   FeedbackStatus,
   FileRecord,
   ItemRecord,
@@ -289,14 +290,20 @@ export class MemoryStore implements Store {
   }
 
   private feedback: FeedbackRecord[] = [];
-  async addFeedback(f: FeedbackRecord) {
+  private feedbackPictures = new Map<string, FeedbackPicture[]>();
+  async addFeedback(f: FeedbackRecord, pictures: FeedbackPicture[] = []) {
     this.feedback.push(clone(f));
+    if (pictures.length) this.feedbackPictures.set(f.id, clone(pictures));
   }
   async listFeedback(limit: number) {
     return clone([...this.feedback].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit));
   }
   async countFeedbackSince(userId: string, since: Date) {
     return this.feedback.filter((f) => f.userId === userId && f.createdAt >= since).length;
+  }
+  async getFeedbackPicture(feedbackId: string, n: number) {
+    const p = this.feedbackPictures.get(feedbackId)?.[n];
+    return p ? clone(p) : null;
   }
   async getFeedback(id: string) {
     const f = this.feedback.find((x) => x.id === id);

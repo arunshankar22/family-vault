@@ -11,6 +11,7 @@ import type {
   RefreshTokenRecord,
   EmergencyRequestRecord,
   FeedbackRecord,
+  FeedbackPicture,
   FeedbackStatus,
   FileRecord,
   ItemRecord,
@@ -416,11 +417,22 @@ export class PostgresStore implements Store {
       : null;
   }
 
-  async addFeedback(f: FeedbackRecord) {
-    await this.rows(
-      `INSERT INTO feedback (id, user_id, kind, message, screen, detail, app, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [f.id, f.userId, f.kind, f.message, f.screen, f.detail, JSON.stringify(f.app), f.createdAt],
-    );
+  async addFeedback(f: FeedbackRecord, pictures: FeedbackPicture[] = []) {
+    const insert = async (db: PostgresStore) => {
+      await db.rows(
+        `INSERT INTO feedback (id, user_id, kind, message, screen, detail, app, created_at, picture_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [f.id, f.userId, f.kind, f.message, f.screen, f.detail, JSON.stringify(f.app), f.createdAt, pictures.length],
+      );
+      for (const [n, p] of pictures.entries()) {
+        await db.rows('INSERT INTO feedback_pictures (feedback_id, n, type, data) VALUES ($1, $2, $3, $4)', [f.id, n, p.type, Buffer.from(p.bytes)]);
+      }
+    };
+    if (!pictures.length) return insert(this);
+    await this.transaction((tx) => insert(tx as PostgresStore));
+  }
+  async getFeedbackPicture(feedbackId: string, n: number) {
+    const [r] = await this.rows('SELECT type, data FROM feedback_pictures WHERE feedback_id = $1 AND n = $2', [feedbackId, n]);
+    return r ? { type: r.type, bytes: new Uint8Array(r.data) } : null;
   }
   async listFeedback(limit: number) {
     const rows = await this.rows('SELECT * FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
@@ -610,5 +622,6 @@ function feedbackRow(r: Row): FeedbackRecord {
     statusAt: r.status_at ?? null,
     testerReply: r.tester_reply ?? null,
     testerReplyAt: r.tester_reply_at ?? null,
+    pictureCount: r.picture_count ?? 0,
   };
 }
