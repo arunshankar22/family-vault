@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSees, isSecretLabel, layerFor, nomineeLayers, signInLayer, splitSecrets } from './access';
 import { CATEGORIES } from './model';
-import { autoTitle, joinFromForm, RECORD_FORMS, splitForForm, typeFromScan } from './record-forms';
+import { packFor } from './countries';
+import { autoTitle, joinFromForm, splitForForm, typeFromScan } from './record-forms';
+
+const RECORD_FORMS = packFor('AU').forms;
 
 describe('who can see what', () => {
   it('uses the vault choice, and keeps the old rules until the question is answered', () => {
@@ -54,13 +57,13 @@ describe('ready-made fields', () => {
 
   it('names records in plain words', () => {
     const type = (label: string, value: string) => [{ label, value }];
-    expect(autoTitle('banking', 'CommBank', type('Account type', 'Everyday'))).toBe('CommBank everyday account');
-    expect(autoTitle('banking', 'CommBank', [])).toBe('CommBank account');
-    expect(autoTitle('banking', 'ANZ', type('Account type', 'Credit card'))).toBe('ANZ credit card');
-    expect(autoTitle('insurance', 'NRMA', type('Type of insurance', 'Car'))).toBe('NRMA car insurance');
-    expect(autoTitle('insurance', 'NRMA', type('Type of insurance', 'Other'))).toBe('NRMA insurance');
-    expect(autoTitle('bills', 'Origin', type('Type of bill', 'Gas'))).toBe('Origin gas');
-    expect(autoTitle('property', 'Westpac', [])).toBe('');
+    expect(autoTitle(RECORD_FORMS.banking, 'banking', 'CommBank', type('Account type', 'Everyday'))).toBe('CommBank everyday account');
+    expect(autoTitle(RECORD_FORMS.banking, 'banking', 'CommBank', [])).toBe('CommBank account');
+    expect(autoTitle(RECORD_FORMS.banking, 'banking', 'ANZ', type('Account type', 'Credit card'))).toBe('ANZ credit card');
+    expect(autoTitle(RECORD_FORMS.insurance, 'insurance', 'NRMA', type('Type of insurance', 'Car'))).toBe('NRMA car insurance');
+    expect(autoTitle(RECORD_FORMS.insurance, 'insurance', 'NRMA', type('Type of insurance', 'Other'))).toBe('NRMA insurance');
+    expect(autoTitle(RECORD_FORMS.bills, 'bills', 'Origin', type('Type of bill', 'Gas'))).toBe('Origin gas');
+    expect(autoTitle(RECORD_FORMS.property, 'property', 'Westpac', [])).toBe('');
   });
 
   it('keeps every saved detail when a record is opened and saved again', () => {
@@ -69,9 +72,9 @@ describe('ready-made fields', () => {
       { label: 'PayID', value: '0400' },
       { label: 'Account number', value: '2' },
     ];
-    const { ready, others } = splitForForm('banking', saved);
+    const { ready, others } = splitForForm(RECORD_FORMS.banking, saved);
     expect(ready).toEqual({ 'Account number': '1' });
-    expect(joinFromForm('banking', ready, others)).toEqual([
+    expect(joinFromForm(RECORD_FORMS.banking, ready, others)).toEqual([
       { label: 'Account number', value: '1' },
       { label: 'PayID', value: '0400' },
       { label: 'Account number', value: '2' },
@@ -79,8 +82,8 @@ describe('ready-made fields', () => {
   });
 
   it('picks the type from a scan', () => {
-    expect(typeFromScan('banking', 'Savings account')).toEqual({ label: 'Account type', value: 'Savings' });
-    expect(typeFromScan('insurance', 'Home insurance')).toEqual({ label: 'Type of insurance', value: 'Home and contents' });
-    expect(typeFromScan('banking', 'Bank account')).toBeNull();
+    expect(typeFromScan(RECORD_FORMS.banking, 'banking', 'Savings account')).toEqual({ label: 'Account type', value: 'Savings' });
+    expect(typeFromScan(RECORD_FORMS.insurance, 'insurance', 'Home insurance')).toEqual({ label: 'Type of insurance', value: 'Home and contents' });
+    expect(typeFromScan(RECORD_FORMS.banking, 'banking', 'Bank account')).toBeNull();
   });
 });

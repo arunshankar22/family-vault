@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { Banner, Card, ListGroup, ListRow, Screen, T } from '../../components/ui';
+import { useCountry } from '../../lib/country';
 import { CATEGORIES } from '../../lib/model';
 import { useSession } from '../../lib/session';
 import { OwnVaultPrompt } from '../../features/own-vault-prompt';
@@ -8,6 +9,7 @@ import { space } from '../../theme/tokens';
 
 export default function Add() {
   const { vault } = useSession();
+  const { categoryExamples } = useCountry();
   if (vault?.role !== 'owner') {
     return (
       <Screen>
@@ -50,7 +52,7 @@ export default function Add() {
             key={c.id}
             icon={c.icon}
             title={c.title}
-            subtitle={c.example}
+            subtitle={categoryExamples[c.id]}
             onPress={() => (c.id === 'documents' ? router.push('/documents') : router.push({ pathname: '/edit', params: { category: c.id } }))}
           />
         ))}

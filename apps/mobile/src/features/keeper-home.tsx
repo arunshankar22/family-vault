@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Brand, SmallButton } from '../components/brand';
 import { Banner, Button, Card, Icon, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../components/ui';
+import { useCountry } from '../lib/country';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { CATEGORIES } from '../lib/model';
 import { useSession } from '../lib/session';
@@ -20,6 +21,7 @@ const INCLUDED_NOMINEES = 2;
 export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'] }) {
   const { vault, entries, nominees, displayName, requests, checkIn, checkInNow } = useSession();
   const { colors } = useTheme();
+  const { categoryExamples } = useCountry();
   const stats = categoryStats(entries);
   const done = stats.filter((s) => s.count > 0).length;
   const summary = summaryOf(entries);
@@ -161,7 +163,7 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
                 </View>
               }
               title={s.title}
-              subtitle={s.count ? `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}` : CATEGORIES.find((c) => c.id === s.id)!.example}
+              subtitle={s.count ? `${s.subtitle} · ${s.count} record${s.count > 1 ? 's' : ''}` : categoryExamples[s.id]}
               onPress={() =>
                 s.id === 'documents'
                   ? router.push('/documents')

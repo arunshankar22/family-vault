@@ -10,7 +10,7 @@ import { linked } from '../../features/selectors';
 import { timeAgo } from '../../lib/format';
 import { accessBadge, isSecretLabel } from '../../lib/access';
 import { expiryText } from '../../lib/documents';
-import { RECORD_FORMS } from '../../lib/record-forms';
+import { useCountry } from '../../lib/country';
 import { pdfHtml } from '../../lib/record-export';
 import { shareDecrypted } from '../../lib/share-file';
 import { categoryById, type AccessContent, type Attachment, type Entry, type RecordContent, type TransferContent } from '../../lib/model';
@@ -21,6 +21,7 @@ import { space } from '../../theme/tokens';
 export default function ItemScreen() {
   const { id, vault: vaultParam } = useLocalSearchParams<{ id: string; vault?: string }>();
   const { vault, vaults, readFile, poolFor, shared, contacts, buildPackage, me } = useSession();
+  const { forms } = useCountry();
   const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
@@ -122,11 +123,11 @@ export default function ItemScreen() {
       {r.fields.length || r.provider || r.docNumber ? (
         <Card style={{ gap: space.sm }}>
           <SectionTitle title={r.category === 'banking' ? 'Account details' : 'Details'} />
-          {r.provider ? <Row label={RECORD_FORMS[r.category].provider.label} value={r.provider} /> : null}
+          {r.provider ? <Row label={forms[r.category].provider.label} value={r.provider} /> : null}
           {r.docNumber ? (
             <View style={{ gap: 2, paddingVertical: space.xs }}>
               <T variant="caption" muted>
-                Document number
+                {r.numberLabel ?? 'Document number'}
               </T>
               <T variant="rowTitle">{r.docNumber}</T>
             </View>

@@ -81,8 +81,10 @@ export function suggestRecordFromText(blocks: string[]): RecordSuggestion | null
     return { kind: type, category: 'insurance', title: provider ? `${type} with ${provider}` : type, provider: provider ?? providerLine(lines, upper), fields };
   }
 
-  if (/SUPERANNUATION|SUPER FUND|SUPER\b.*MEMBER|MEMBER\s*(NO|NUMBER)|\bUSI\b|SHARE\s*HOLDING|HOLDER IDENTIFICATION|\bHIN\b|\bSRN\b/.test(all)) {
-    const isSuper = /SUPERANNUATION|SUPER\b|\bUSI\b/.test(all);
+  // "USI" is a super fund's product code, but also the student number on TAFE and training papers.
+  const superUsi = /\bUSI\b/.test(all) && doc?.docType !== 'education';
+  if (superUsi || /SUPERANNUATION|SUPER FUND|SUPER\b.*MEMBER|MEMBER\s*(NO|NUMBER)|SHARE\s*HOLDING|HOLDER IDENTIFICATION|\bHIN\b|\bSRN\b/.test(all)) {
+    const isSuper = superUsi || /SUPERANNUATION|SUPER\b/.test(all);
     add('Member number', labelled(upper, /MEMBER\s*(NO|NUMBER|ID)|ACCOUNT\s*(NO|NUMBER)/, /\b([A-Z0-9-]{5,20})\b/));
     add('USI', labelled(upper, /\bUSI\b/, /\b([A-Z0-9]{9,20})\b/));
     add('HIN', labelled(upper, /\bHIN\b|HOLDER IDENTIFICATION\s*NUMBER/, /\b(X?[0-9]{8,11})\b/), true);

@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, ErrorText, Field, Header, Icon, Pill, Screen, T } from '../components/ui';
+import { country } from '../lib/country';
 import { STATUS_LABEL, STATUS_MEANING, feedbackSeenAt, markFeedbackSeen } from '../lib/feedback-updates';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
@@ -29,7 +30,7 @@ const ICON: Record<MyFeedback['status'], string> = {
   not_now: 'schedule',
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (iso: string) => new Date(iso).toLocaleDateString(country().locale, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** What the tester sent, where the team is with each one, and the team's note, so they can see they were heard. */
 export default function MyFeedbackScreen() {

@@ -49,11 +49,11 @@ export function docIcon(r: RecordContent): string {
   const t = r.title.toLowerCase();
   if (/passport/.test(t)) return 'badge';
   if (/licen[cs]e|driv/.test(t)) return 'directions-car';
-  if (/medicare|pan|aadhaar|card|tfn|tax file/.test(t)) return /tfn|tax file|contract/.test(t) ? 'assignment-ind' : 'credit-card';
+  if (/medicare|\bpan\b|aadhaar|card|tfn|tax file/.test(t)) return /tfn|tax file|contract/.test(t) ? 'assignment-ind' : 'credit-card';
   if (/degree|graduat|transcript|diploma/.test(t)) return 'workspace-premium';
   if (/certif|course/.test(t)) return 'verified';
   if (/resume|cv\b/.test(t)) return 'description';
-  if (/experience|relieving|offer|payslip/.test(t)) return 'work-history';
+  if (/experience|relieving|offer|payslip|income statement|payment summary|service|reference/.test(t)) return 'work-history';
   if (/contract/.test(t)) return 'assignment-ind';
   if (/will|attorney/.test(t)) return 'gavel';
   return docTypeById(r.docType).icon;
