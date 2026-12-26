@@ -24,6 +24,17 @@ export interface DocKind {
   options?: { label: string; list: DocOption[] };
 }
 
+/** A country people can hold documents from, wherever they live now. One file each, listed in index.ts. */
+export interface DocCountry {
+  code: string;
+  name: string;
+  /** Other ways people type it. */
+  aliases?: string[];
+  /** False where papers are in English, so the form does not ask about a translation. */
+  mayNeedTranslation?: boolean;
+  kinds: Record<DocType, DocKind[]>;
+}
+
 /**
  * Everything that depends on the country a person lives in. A new country is one new file like au.ts,
  * added to COUNTRIES in index.ts. It only shapes lists, names and examples on the forms: saved records

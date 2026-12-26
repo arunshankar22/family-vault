@@ -8,6 +8,7 @@ import { docIcon, docTypeOf, expiryText, filesSummary, isPersonalDoc } from '../
 import { DOC_TYPES, type DocType, type Entry, type RecordContent } from '../lib/model';
 import { accessBadge } from '../lib/access';
 import { searchRecords } from '../lib/search';
+import { COUNTRY_LABEL, detail } from '../lib/countries';
 import { useCountry } from '../lib/country';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
@@ -49,7 +50,7 @@ export default function Documents() {
         </T>
       </View>
 
-      {docs.length ? <SearchBar value={query} onChangeText={setQuery} placeholder="Search name, number, issuer or tag" /> : null}
+      {docs.length ? <SearchBar value={query} onChangeText={setQuery} placeholder="Search name, number, country or tag" /> : null}
 
       {searching ? (
         <View style={{ gap: 10 }}>
@@ -120,7 +121,7 @@ function DocRow({ doc, vaultId, canShare }: { doc: Entry<RecordContent>; vaultId
   const expiry = expiryText(r.expiresOn);
   const files = filesSummary(r.attachments);
   const hasFiles = !!r.attachments?.length;
-  const bits = [expiry?.text, r.provider, files, canShare ? accessBadge(doc.layer) : null, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
+  const bits = [expiry?.text, r.provider, detail(r.fields, COUNTRY_LABEL), files, canShare ? accessBadge(doc.layer) : null, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
   return (
     <ListRow
       icon={docIcon(r)}

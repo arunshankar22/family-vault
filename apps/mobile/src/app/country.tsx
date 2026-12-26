@@ -19,7 +19,7 @@ export default function Country() {
         ))}
       </View>
       <T variant="caption" muted>
-        Australia is our first country, and more will follow. You can still add documents from any country: choose &quot;From another country&quot; when you add one.
+        Australia is our first country, and more will follow. You can still add documents from any country: pick where it is from when you add one.
       </T>
     </Screen>
   );

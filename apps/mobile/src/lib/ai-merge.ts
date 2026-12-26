@@ -20,6 +20,7 @@ export function mergeDocument(rules: ScanSuggestion | null, ai: AiDocument | nul
     docType: verified ? rules!.docType : (ai.docType ?? rules?.docType),
     title: verified ? rules!.title : (ai.title ?? rules?.title),
     issuer: ai.issuer ?? rules?.issuer,
+    country: rules?.country,
     docNumber: verified ? (rules!.docNumber ?? ai.docNumber) : (ai.docNumber ?? rules?.docNumber),
     expiresOn: verified ? (rules!.expiresOn ?? ai.expiresOn) : (ai.expiresOn ?? rules?.expiresOn),
     tags: [...new Set([...(rules?.tags ?? []), ...ai.tags])].slice(0, 6),

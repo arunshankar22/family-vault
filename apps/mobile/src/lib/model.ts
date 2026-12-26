@@ -142,7 +142,13 @@ export interface SettingsContent {
   familySees: FamilySees;
 }
 
-export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent | NoteContent | SettingsContent;
+/** Other countries the holder has lived, studied or worked in. Empty when they skipped the question. */
+export interface CountriesContent {
+  kind: 'countries';
+  names: string[];
+}
+
+export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent | NoteContent | SettingsContent | CountriesContent;
 
 export interface Entry<T extends EntryContent = EntryContent> {
   id: string;
