@@ -14,7 +14,8 @@ import { canReadText, canScan, readText, scanPages } from '../lib/scan';
 import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
 import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
 import { mergeRecord } from '../lib/ai-merge';
-import { autoTitle, joinFromForm, RECORD_FORMS, splitForForm, typeFromScan } from '../lib/record-forms';
+import { autoTitle, joinFromForm, splitForForm, typeFromScan } from '../lib/record-forms';
+import { useCountry } from '../lib/country';
 import { setHandoff } from '../lib/handoff';
 import { useSession } from '../lib/session';
 import { readingNote, ScanSuggestionCard } from '../features/scan-suggestion';
@@ -29,6 +30,7 @@ export default function Edit() {
   const { entries, deleteEntry } = useSession();
   const { colors } = useTheme();
   const saveRecord = useSaveRecord();
+  const { forms } = useCountry();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
   const access = existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null;
   const transfer = existing ? (linked(entries, existing.id, 'transfer') as Entry<TransferContent> | null) : null;
@@ -38,14 +40,14 @@ export default function Edit() {
   const [category, setCategory] = useState<CategoryId>(existing?.content.category ?? params.category ?? 'insurance');
   // Chosen on the way here, so the list of categories stays out of the way unless asked for.
   const [picking, setPicking] = useState(!existing && !params.category);
-  const [start] = useState(() => splitForForm(category, allFields(existing, access)));
+  const [start] = useState(() => splitForForm(forms[category], allFields(existing, access)));
   const [ready, setReady] = useState<Record<string, string>>(start.ready);
   const [others, setOthers] = useState<FieldT[]>(start.others);
   const [provider, setProvider] = useState(existing?.content.provider ?? '');
   // A name the person (or a scan) gave the record. Otherwise it is made from the company and type.
   const [title, setTitle] = useState(() => {
     const t = existing?.content.title ?? '';
-    return t === autoTitle(category, existing?.content.provider ?? '', existing?.content.fields ?? []) ? '' : t;
+    return t === autoTitle(forms[category], category, existing?.content.provider ?? '', existing?.content.fields ?? []) ? '' : t;
   });
   const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
   const [signIn, setSignIn] = useState(access?.content.signIn ?? '');
@@ -68,16 +70,16 @@ export default function Edit() {
   }, []);
   const [reading, setReading] = useState(false);
   const cat = categoryById(category);
-  const form = RECORD_FORMS[category];
-  const fields = joinFromForm(category, ready, others);
-  const made = autoTitle(category, provider, fields);
+  const form = forms[category];
+  const fields = joinFromForm(form, ready, others);
+  const made = autoTitle(form, category, provider, fields);
   const finalTitle = title.trim() || made;
   // A record that already has its own name keeps a box for it; so does one we cannot name yet.
   const askName = !!form.name || named || (!!title && !made);
 
   /** Moves what was typed into the new category's boxes; nothing is dropped. */
   const changeCategory = (next: CategoryId, all: FieldT[] = fields) => {
-    const split = splitForForm(next, all);
+    const split = splitForForm(forms[next], all);
     setCategory(next);
     setReady(split.ready);
     setOthers(split.others);
@@ -113,12 +115,12 @@ export default function Edit() {
     if (!s) return;
     const next = s.category ?? category;
     const have = new Set(fields.map((f) => f.label.trim().toLowerCase()));
-    const type = typeFromScan(next, `${s.kind} ${s.title ?? ''}`);
+    const type = typeFromScan(forms[next], next, `${s.kind} ${s.title ?? ''}`);
     const found = [...(type ? [type] : []), ...s.fields].filter((f) => !have.has(f.label.toLowerCase()));
     changeCategory(next, [...fields, ...found]);
     if (s.provider) setProvider(s.provider);
     // Only where the company and type do not already name it.
-    if (s.title && (RECORD_FORMS[next].name || !(s.provider || provider.trim()))) setTitle(s.title);
+    if (s.title && (forms[next].name || !(s.provider || provider.trim()))) setTitle(s.title);
     setSuggestion(null);
   };
 

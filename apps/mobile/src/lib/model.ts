@@ -23,21 +23,19 @@ export interface Category {
   icon: string; // MaterialIcons name
   /** Why it matters, shown to the Keeper while adding. */
   why: string;
-  /** Prompt for a one-line entry. */
-  example: string;
 }
 
 export const CATEGORIES: Category[] = [
-  { id: 'banking', title: 'Banking', icon: 'account-balance', why: 'Your family will need to know which banks to call and whether they are already authorised.', example: 'Everyday account with CommBank' },
-  { id: 'insurance', title: 'Insurance', icon: 'health-and-safety', why: 'Your family will need this to make a claim and keep cover active.', example: 'Home insurance with NRMA' },
-  { id: 'investments', title: 'Investments and super', icon: 'savings', why: 'Super and investments often have nominated beneficiaries and their own claim steps.', example: 'Super with AustralianSuper' },
-  { id: 'property', title: 'Property', icon: 'home-work', why: 'Titles, mortgages and agents are hard to find without a starting point.', example: 'Home mortgage with Westpac' },
-  { id: 'bills', title: 'Household bills', icon: 'receipt-long', why: 'Bills keep running. Your family needs to know what to pay, cancel or transfer.', example: 'Electricity with Origin Energy' },
-  { id: 'children', title: "Children's assets", icon: 'child-care', why: 'Guardians need to know what they can do now and what transfers to the child later.', example: 'Education fund for Anika' },
-  { id: 'care', title: 'Care plans', icon: 'volunteer-activism', why: 'A guardian should be able to follow the plan from day one.', example: "Dev's therapy routine" },
-  { id: 'overseas', title: 'Overseas assets', icon: 'public', why: 'Records in another country are the hardest to trace after a loss.', example: 'SBI savings account in Chennai' },
-  { id: 'digital', title: 'Core digital accounts', icon: 'devices', why: 'Email and cloud accounts unlock almost everything else.', example: 'Main Google account (Inactive Account Manager set)' },
-  { id: 'documents', title: 'Personal documents', icon: 'folder-open', why: 'IDs, certificates, work records and wills are needed by lawyers, banks and employers.', example: 'Australian passport' },
+  { id: 'banking', title: 'Banking', icon: 'account-balance', why: 'Your family will need to know which banks to call and whether they are already authorised.' },
+  { id: 'insurance', title: 'Insurance', icon: 'health-and-safety', why: 'Your family will need this to make a claim and keep cover active.' },
+  { id: 'investments', title: 'Investments and super', icon: 'savings', why: 'Super and investments often have nominated beneficiaries and their own claim steps.' },
+  { id: 'property', title: 'Property', icon: 'home-work', why: 'Titles, mortgages and agents are hard to find without a starting point.' },
+  { id: 'bills', title: 'Household bills', icon: 'receipt-long', why: 'Bills keep running. Your family needs to know what to pay, cancel or transfer.' },
+  { id: 'children', title: "Children's assets", icon: 'child-care', why: 'Guardians need to know what they can do now and what transfers to the child later.' },
+  { id: 'care', title: 'Care plans', icon: 'volunteer-activism', why: 'A guardian should be able to follow the plan from day one.' },
+  { id: 'overseas', title: 'Overseas assets', icon: 'public', why: 'Records in another country are the hardest to trace after a loss.' },
+  { id: 'digital', title: 'Core digital accounts', icon: 'devices', why: 'Email and cloud accounts unlock almost everything else.' },
+  { id: 'documents', title: 'Personal documents', icon: 'folder-open', why: 'IDs, certificates, work records and wills are needed by lawyers, banks and employers.' },
 ];
 
 export const categoryById = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)!;
@@ -66,11 +64,11 @@ export interface Attachment {
 /** Kinds of personal document, shown as tabs on the Personal documents screen. */
 export type DocType = 'identity' | 'education' | 'work' | 'other';
 
-export const DOC_TYPES: Array<{ id: DocType; title: string; tab: string; section: string; icon: string; example: string }> = [
-  { id: 'identity', title: 'Identity & ID', tab: 'IDs', section: 'Identity & IDs', icon: 'badge', example: 'Australian passport' },
-  { id: 'education', title: 'Education', tab: 'Education', section: 'Education & certificates', icon: 'school', example: '10th & 12th marksheets' },
-  { id: 'work', title: 'Work & career', tab: 'Work', section: 'Work & career', icon: 'work-history', example: 'Current resume (CV)' },
-  { id: 'other', title: 'Other personal', tab: 'Other', section: 'Other personal', icon: 'folder-open', example: 'Will and power of attorney' },
+export const DOC_TYPES: Array<{ id: DocType; title: string; tab: string; section: string; icon: string }> = [
+  { id: 'identity', title: 'Identity & ID', tab: 'IDs', section: 'Identity & IDs', icon: 'badge' },
+  { id: 'education', title: 'Education', tab: 'Education', section: 'Education & certificates', icon: 'school' },
+  { id: 'work', title: 'Work & career', tab: 'Work', section: 'Work & career', icon: 'work-history' },
+  { id: 'other', title: 'Other personal', tab: 'Other', section: 'Other personal', icon: 'folder-open' },
 ];
 
 export const docTypeById = (id: DocType | undefined) => DOC_TYPES.find((d) => d.id === (id ?? 'other'))!;
@@ -88,6 +86,8 @@ export interface RecordContent {
   provider?: string;
   /** Personal documents only: passport, licence or certificate number. */
   docNumber?: string;
+  /** What that number is called, for example "Licence number". Saved with it, so it never changes later. */
+  numberLabel?: string;
   /** Free words to find it by (e.g. "travel", "visa", "school"). Searched on this phone only. */
   tags?: string[];
   summary?: string;

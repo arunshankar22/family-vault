@@ -40,6 +40,7 @@ export function suggestFromText(blocks: string[]): ScanSuggestion | null {
     aadhaar(upper, all) ??
     medicare(upper, all) ??
     licence(upper, all) ??
+    australianPapers(lines, upper, all) ??
     certificate(lines, upper, all) ??
     work(lines, upper, all) ??
     generic(lines, upper)
@@ -262,7 +263,70 @@ function licence(upper: string[], all: string): ScanSuggestion | null {
 
 // ---------- Certificates and work documents ----------
 
-const ISSUER_WORDS = /UNIVERSITY|COLLEGE|INSTITUTE|SCHOOL|BOARD OF|CENTRAL BOARD|ACADEMY|TAFE|COUNCIL|REGISTRY|AUTHORITY|DEPARTMENT/;
+/** Papers whose wording would otherwise read as a school certificate, or as nothing we know. */
+function australianPapers(lines: string[], upper: string[], all: string): ScanSuggestion | null {
+  if (/AUSTRALIAN CITIZENSHIP|CITIZENSHIP CERTIFICATE|CERTIFICATE OF .*CITIZENSHIP/.test(all) && /CERTIFICATE|EVIDENCE/.test(all)) {
+    const australian = /AUSTRALIA/.test(all);
+    return {
+      kind: 'Citizenship certificate',
+      docType: 'identity',
+      title: australian ? 'Australian citizenship certificate' : 'Citizenship certificate',
+      issuer: australian ? 'Department of Home Affairs' : undefined,
+      docNumber: labelled(upper, /CERTIFICATE\s*(NO|NUMBER)|EVIDENCE\s*(NO|NUMBER)/, /\b([A-Z0-9/-]{4,20})\b/) ?? undefined,
+      tags: ['citizenship', 'ID'],
+    };
+  }
+  if (/IMMICARD/.test(all)) {
+    return {
+      kind: 'ImmiCard',
+      docType: 'identity',
+      title: 'ImmiCard',
+      issuer: 'Department of Home Affairs',
+      docNumber: labelled(upper, /(IMMICARD|CARD)\s*(NO|NUMBER)/, /\b([A-Z]{3}[0-9]{6})\b/) ?? undefined,
+      expiresOn: labelledDate(upper, /EXPIRY|EXPIRES|VALID\s*(TO|UNTIL)/) ?? undefined,
+      tags: ['visa', 'ID'],
+    };
+  }
+  if (/AUSTRALIAN TERTIARY ADMISSION RANK|\bATAR\b/.test(all) && !/HIGHER EDUCATION PROVIDER|ENTRY REQUIREMENT/.test(all)) {
+    return {
+      kind: 'ATAR statement',
+      docType: 'education',
+      title: 'ATAR statement',
+      issuer: issuerLine(lines, upper, /ADMISSIONS? CENTRE/) ?? undefined,
+      docNumber: labelled(upper, /(APPLICANT|APPLICATION|STUDENT|UAC)\s*(ID|NO|NUMBER)/, /\b([A-Z0-9]{5,12})\b/) ?? undefined,
+      tags: ['school', 'ATAR'],
+    };
+  }
+  if (/INCOME STATEMENT|PAYG PAYMENT SUMMARY/.test(all) && /TAXATION OFFICE|\bATO\b|MYGOV|PAYER|EMPLOYER/.test(all)) {
+    const summary = /PAYMENT SUMMARY/.test(all);
+    return {
+      kind: summary ? 'Payment summary' : 'Income statement',
+      docType: 'work',
+      title: summary ? 'Payment summary' : 'Income statement',
+      issuer: /TAXATION OFFICE|\bATO\b/.test(all) && !summary ? 'Australian Taxation Office' : undefined,
+      tags: ['tax'],
+    };
+  }
+  if (/WORKING WITH CHILDREN|\bWWCC?\b/.test(all) && /CHECK|CLEARANCE|\bCARD\b/.test(all)) {
+    return {
+      kind: 'Working with children check',
+      docType: 'work',
+      title: 'Working with children check',
+      docNumber:
+        all.match(/\b(WWC[0-9]{7}[EV])\b/)?.[1] ??
+        labelled(upper, /(CARD|CHECK|CLEARANCE|WWCC?|REGISTRATION|APPLICATION)\s*(NO|NUMBER)/, /\b([A-Z0-9-]*[0-9][A-Z0-9-]{4,15})\b/) ??
+        undefined,
+      expiresOn: labelledDate(upper, /EXPIRY|EXPIRES|VALID\s*(TO|UNTIL)/) ?? undefined,
+      tags: ['WWCC'],
+    };
+  }
+  if (/SEPARATION CERTIFICATE/.test(all)) {
+    return { kind: 'Employment separation certificate', docType: 'work', title: 'Employment separation certificate', tags: ['Centrelink'] };
+  }
+  return null;
+}
+
+const ISSUER_WORDS = /UNIVERSITY|COLLEGE|INSTITUTE|SCHOOL|BOARD OF|CENTRAL BOARD|ACADEMY|TAFE|COUNCIL|STANDARDS|REGISTRY|AUTHORITY|DEPARTMENT/;
 
 function certificate(lines: string[], upper: string[], all: string): ScanSuggestion | null {
   if (/BIRTH CERTIFICATE|CERTIFICATE OF BIRTH|BIRTHS,? DEATHS/.test(all) && /BIRTH/.test(all)) {
@@ -285,19 +349,20 @@ function certificate(lines: string[], upper: string[], all: string): ScanSuggest
       tags: ['marriage', 'certificate'],
     };
   }
-  const edu = /CERTIFICATE|DIPLOMA|DEGREE|BACHELOR|MASTER OF|DOCTOR OF|MARKSHEET|MARK SHEET|STATEMENT OF MARKS|TRANSCRIPT|SECONDARY SCHOOL|HIGHER SECONDARY|ACADEMIC RECORD|GRADUAT/;
+  const edu = /CERTIFICATE|DIPLOMA|DEGREE|BACHELOR|MASTER OF|DOCTOR OF|MARKSHEET|MARK SHEET|STATEMENT OF MARKS|TRANSCRIPT|SECONDARY SCHOOL|HIGHER SECONDARY|ACADEMIC RECORD|GRADUAT|STATEMENT OF ATTAINMENT|RECORD OF (SCHOOL )?ACHIEVEMENT|RECORD OF RESULTS/;
   if (!edu.test(all)) return null;
   const degreeIdx = upper.findIndex((l) => /^(BACHELOR|MASTER|DOCTOR|DIPLOMA|ADVANCED DIPLOMA|GRADUATE CERTIFICATE|CERTIFICATE (I|II|III|IV)\b)/.test(l));
   const titleIdx =
     degreeIdx >= 0
       ? degreeIdx
-      : upper.findIndex((l) => /MARKSHEET|MARK SHEET|STATEMENT OF MARKS|TRANSCRIPT|SECONDARY SCHOOL|CERTIFICATE/.test(l) && l.length <= 60);
+      : upper.findIndex((l) => /MARKSHEET|MARK SHEET|STATEMENT OF MARKS|TRANSCRIPT|SECONDARY SCHOOL|CERTIFICATE|STATEMENT OF ATTAINMENT|RECORD OF (SCHOOL )?ACHIEVEMENT|RECORD OF RESULTS/.test(l) && l.length <= 60);
   const title = titleIdx >= 0 ? tidy(lines[titleIdx]) : 'Certificate';
   const tags = ['certificate'];
   if (/MARKSHEET|MARK SHEET|STATEMENT OF MARKS/.test(all)) tags.push('marks');
   if (/SECONDARY SCHOOL EXAMINATION|CLASS X\b|10TH/.test(all)) tags.push('10th');
   if (/SENIOR SCHOOL CERTIFICATE|HIGHER SECONDARY|CLASS XII|12TH/.test(all)) tags.push('12th');
   if (/UNIVERSITY|BACHELOR|MASTER OF|DEGREE/.test(all)) tags.push('degree');
+  const usi = labelled(upper, /\bUSI\b|UNIQUE STUDENT IDENTIFIER/, /\b([A-Z0-9]{10})\b/);
   return {
     kind: 'Certificate',
     docType: 'education',
@@ -307,11 +372,12 @@ function certificate(lines: string[], upper: string[], all: string): ScanSuggest
       labelled(upper, /CERTIFICATE\s*(NO|NUMBER)|ROLL\s*(NO|NUMBER)|REGISTRATION\s*(NO|NUMBER)|SERIAL\s*(NO|NUMBER)|STUDENT\s*(ID|NO|NUMBER)/, /\b([A-Z0-9/-]{4,20})\b/) ??
       undefined,
     tags,
+    ...(usi ? { extra: [{ label: 'USI', value: usi }] } : {}),
   };
 }
 
 function work(lines: string[], upper: string[], all: string): ScanSuggestion | null {
-  const m = all.match(/PAYSLIP|PAY SLIP|PAY ADVICE|OFFER LETTER|LETTER OF OFFER|EMPLOYMENT CONTRACT|CONTRACT OF EMPLOYMENT|EXPERIENCE CERTIFICATE|RELIEVING LETTER|REFERENCE LETTER|PAYMENT SUMMARY/);
+  const m = all.match(/PAYSLIP|PAY SLIP|PAY ADVICE|OFFER LETTER|LETTER OF OFFER|EMPLOYMENT CONTRACT|CONTRACT OF EMPLOYMENT|STATEMENT OF SERVICE|EXPERIENCE CERTIFICATE|RELIEVING LETTER|REFERENCE LETTER|PAYMENT SUMMARY/);
   if (!m) return null;
   const kind = tidy(m[0].toLowerCase());
   return {

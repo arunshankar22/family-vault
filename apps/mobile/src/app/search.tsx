@@ -6,6 +6,7 @@ import { records } from '../features/selectors';
 import { docIcon, expiryText, isPersonalDoc } from '../lib/documents';
 import { categoryById, type Entry, type RecordContent } from '../lib/model';
 import { searchRecords } from '../lib/search';
+import { useCountry } from '../lib/country';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
@@ -14,6 +15,7 @@ import { space } from '../theme/tokens';
 export default function Search() {
   const { vault: vaultParam } = useLocalSearchParams<{ vault?: string }>();
   const { vault, poolFor } = useSession();
+  const { searchExample } = useCountry();
   const [query, setQuery] = useState('');
   const vaultId = vaultParam ?? vault?.id;
   const all = records(poolFor(vaultId)) as Entry<RecordContent>[];
@@ -22,7 +24,7 @@ export default function Search() {
   return (
     <Screen>
       <Header title="Search" subtitle={vault?.name ?? undefined} />
-      <SearchBar value={query} onChangeText={setQuery} placeholder="Try passport, CBSE, 2027 or a tag" autoFocus />
+      <SearchBar value={query} onChangeText={setQuery} placeholder={searchExample} autoFocus />
       {query.trim() ? (
         <View style={{ gap: 10 }}>
           <SectionTitle title="Results" trailing={`${found.length} found`} />

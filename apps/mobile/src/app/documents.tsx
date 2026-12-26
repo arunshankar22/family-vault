@@ -8,6 +8,7 @@ import { docIcon, docTypeOf, expiryText, filesSummary, isPersonalDoc } from '../
 import { DOC_TYPES, type DocType, type Entry, type RecordContent } from '../lib/model';
 import { accessBadge } from '../lib/access';
 import { searchRecords } from '../lib/search';
+import { useCountry } from '../lib/country';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
 import { space } from '../theme/tokens';
@@ -19,6 +20,7 @@ export default function Documents() {
   const { vault: vaultParam } = useLocalSearchParams<{ vault?: string }>();
   const { vault, vaults, poolFor } = useSession();
   const { colors } = useTheme();
+  const { documents } = useCountry();
   const [tab, setTab] = useState<Tab>('all');
   const [query, setQuery] = useState('');
   const vaultId = vaultParam ?? vault?.id;
@@ -86,7 +88,7 @@ export default function Documents() {
             ) : (
               <Card muted>
                 <T variant="body" muted>
-                  {isOwner ? `Nothing yet. For example: ${type.example}.` : 'Nothing here yet.'}
+                  {isOwner ? `Nothing yet. For example: ${documents[type.id].example}.` : 'Nothing here yet.'}
                 </T>
               </Card>
             )}

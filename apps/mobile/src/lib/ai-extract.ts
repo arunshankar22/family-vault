@@ -60,7 +60,7 @@ export const INSTRUCTIONS = [
   'You read text from a scanned document and return its details for a family records app.',
   'Only use what is printed in the text. Never guess or invent a value; use an empty string when something is not printed.',
   `category is one of: ${CATEGORY_IDS.join(', ')}. Use "documents" for IDs, passports, visas, work passes, residence permits, licences, certificates, marksheets, payslips and other personal papers.`,
-  'docType is one of identity, education, work, other for personal documents, otherwise an empty string. Work passes and visas are identity.',
+  'docType is one of identity, education, work, other for personal documents, otherwise an empty string. Work passes, visas, birth certificates and citizenship certificates are identity.',
   'documentNumber is the main ID, policy, card or account number exactly as printed. expiryDate is the expiry, valid-to or cover end date as YYYY-MM-DD.',
   'details are other labelled values printed on it (for example Name, Employer, Date of birth, Premium, BSB), at most 8, with sensitive true for numbers and dates of birth.',
   'Answer with JSON only, with keys kind, category, docType, title, issuer, documentNumber, expiryDate, tags (array of up to 4 words), details (array of {label, value, sensitive}).',

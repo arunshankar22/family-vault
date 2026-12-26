@@ -97,15 +97,15 @@ function sampleDocs(): Array<{ doc: Omit<RecordContent, 'kind' | 'category' | 'f
   const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   return [
     // Synthetic numbers only; never real ones.
-    { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', provider: 'Australian Passport Office', docNumber: 'PA0000001', tags: ['travel', 'ID', 'overseas'], expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },
-    { layer: 2, doc: { docType: 'identity', title: 'NSW Driver Licence', provider: 'Service NSW', docNumber: '00000001', tags: ['ID', 'car', 'photo ID'], expiresOn: inDays(45), noteToFamily: 'Front and back photos.' } },
-    { layer: 2, doc: { docType: 'identity', title: 'Medicare, PAN & Aadhaar', provider: 'Services Australia, Income Tax Dept (India), UIDAI', tags: ['health', 'tax', 'India', 'ID'], noteToFamily: 'Australian and Indian ID cards.' } },
-    { layer: 1, doc: { docType: 'education', title: '10th & 12th Marksheets', provider: 'CBSE Board', docNumber: 'ROLL-0000001', tags: ['school', '10th', '12th', 'marks'] } },
-    { layer: 1, doc: { docType: 'education', title: 'Graduation Degree & Transcripts', provider: 'Anna University', tags: ['degree', 'B.E.', 'computer science', 'university'] } },
-    { layer: 1, doc: { docType: 'education', title: 'Course Certifications', provider: 'AWS, ISC2', tags: ['AWS Architect', 'CISSP', 'certificate'] } },
+    { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', provider: 'Australian Passport Office', docNumber: 'PA0000001', numberLabel: 'Passport number', tags: ['travel', 'ID', 'overseas'], expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'NSW Driver Licence', provider: 'Service NSW', docNumber: '00000001', numberLabel: 'Licence number', tags: ['ID', 'car', 'photo ID'], expiresOn: inDays(45), noteToFamily: 'Front and back photos.' } },
+    { layer: 2, doc: { docType: 'identity', title: 'Medicare card', provider: 'Services Australia', tags: ['Medicare', 'health'], noteToFamily: 'The whole family is on this card.' } },
+    { layer: 1, doc: { docType: 'education', title: 'Higher School Certificate (HSC)', provider: 'NSW Education Standards Authority', docNumber: '00000001', numberLabel: 'Student number', tags: ['school', 'Year 12'] } },
+    { layer: 1, doc: { docType: 'education', title: "Bachelor's degree and transcript", provider: 'University of Sydney', tags: ['university', 'degree', 'results'] } },
+    { layer: 1, doc: { docType: 'education', title: 'Certificate IV in Project Management Practice', provider: 'TAFE NSW', tags: ['TAFE', 'certificate'] } },
     { layer: 1, doc: { docType: 'work', title: 'Current Resume (CV)', tags: ['resume', 'CV', 'jobs'] } },
-    { layer: 1, doc: { docType: 'work', title: 'Experience & Relieving Letters', provider: '3 employers, 2012 to 2026', tags: ['reference', 'employment', 'letters'] } },
-    { layer: 2, doc: { docType: 'work', title: 'TFN & Employment Contracts', provider: 'Australian Taxation Office', tags: ['tax', 'TFN', 'contract'] } },
+    { layer: 1, doc: { docType: 'work', title: 'Statement of service', provider: '3 employers, 2012 to 2026', tags: ['reference', 'employment'] } },
+    { layer: 2, doc: { docType: 'work', title: 'Income statement', provider: 'Australian Taxation Office', tags: ['tax'] } },
     { layer: 1, doc: { docType: 'other', title: 'Will (digital copy)', provider: 'Sarah Chen, lawyer', tags: ['will', 'legal', 'estate'], noteToFamily: 'The original is held by Sarah Chen, lawyer.' } },
   ];
 }

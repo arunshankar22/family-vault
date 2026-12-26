@@ -1,4 +1,5 @@
 import type { LinkPackage } from '@familyvault/crypto';
+import { country } from './country';
 import { categoryById, type Entry } from './model';
 
 /**
@@ -75,7 +76,7 @@ dt{color:#4F655D;font-size:11px;margin-top:6px}dd{margin:0}img{max-width:100%;ma
 figure{margin:12px 0}figcaption{color:#4F655D;font-size:11px}footer{margin-top:24px;color:#4F655D;font-size:10px}
 </style></head><body><header><p class="eyebrow">${esc(pkg.category)} · shared by ${esc(pkg.sharedBy)}</p><h1>${esc(pkg.title)}</h1>
 ${pkg.message ? `<p>${esc(pkg.message)}</p>` : ''}</header>${sections}${files}
-<footer>Made on ${new Date(pkg.createdAt).toLocaleDateString()} from FamilyVault. Keep this document somewhere safe.</footer></body></html>`;
+<footer>Made on ${new Date(pkg.createdAt).toLocaleDateString(country().locale)} from FamilyVault. Keep this document somewhere safe.</footer></body></html>`;
 }
 
 function toStdBase64(b64url: string): string {
