@@ -48,11 +48,13 @@ const E2E_STEPS = [
 ];
 
 const DETAILS = [
-  'Each record and file has its own key. Your records are sealed with XChaCha20-Poly1305.',
-  'Your passphrase is stretched with Argon2id on your phone, so guessing it is slow and costly.',
-  'Keys you share with family are sealed with X-Wing, which combines ML-KEM-768 (a new standard designed to resist quantum computers) with X25519. Both would have to be broken to open them.',
-  'Titles and categories are locked too, not only the contents.',
-  'Outside-family links carry their key after the # in the link, which never reaches our servers. They expire, and you can cancel them.',
+  'Everything is encrypted on your phone with modern, widely reviewed encryption before it is uploaded. Our servers only ever hold the encrypted copy.',
+  'Each record and file has its own key.',
+  'Your passphrase is strengthened on your phone, so guessing it is slow and costly. It never leaves your phone.',
+  'Keys you share with family combine a long-established method with a newer one designed to resist future quantum computers.',
+  'Titles and categories are encrypted too, not only the contents.',
+  'Links for people outside the family are encrypted end to end. The key never reaches our servers, and links expire or can be cancelled.',
+  'We use published, independently reviewed standards rather than inventing our own.',
 ];
 
 export default function Protection() {
@@ -147,7 +149,7 @@ export default function Protection() {
       </View>
 
       <View style={{ gap: space.md }}>
-        <SectionTitle title="For the technically curious" />
+        <SectionTitle title="For technical readers" />
         <Card muted style={{ gap: space.md }}>
           {DETAILS.map((d) => (
             <View key={d} style={{ flexDirection: 'row', gap: space.sm }}>
