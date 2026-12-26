@@ -192,6 +192,16 @@ ALTER TABLE feedback ADD COLUMN IF NOT EXISTS team_note text;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS status_at timestamptz;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS tester_reply text;
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS tester_reply_at timestamptz;
+-- Screenshots or photos a tester attached (added 2026-12). Not vault content and not encrypted:
+-- metadata is removed on the phone and again on the server before they are stored.
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS picture_count integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS feedback_pictures (
+  feedback_id uuid NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+  n           integer NOT NULL CHECK (n >= 0 AND n < 3),
+  type        text NOT NULL CHECK (type IN ('image/jpeg', 'image/png')),
+  data        bytea NOT NULL,
+  PRIMARY KEY (feedback_id, n)
+);
 
 -- Staff Activity page (added 2026-12): installs, sign-ins and screens visited.
 -- Only route patterns (for example item/[id]), sign-in methods and times; never vault contents.

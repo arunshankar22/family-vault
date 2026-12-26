@@ -1432,6 +1432,24 @@ paths:
                 items: { $ref: '#/components/schemas/FeedbackEntry' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /v1/admin/feedback/{feedbackId}/pictures/{n}:
+    get:
+      tags: [admin]
+      operationId: adminFeedbackPicture
+      summary: One picture a tester attached to feedback (n counts from 0).
+      security: [{ oauth2: [admin.verify] }]
+      parameters:
+        - { name: feedbackId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 0, maximum: 2 } }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: No such picture. }
+
   /v1/admin/feedback/{feedbackId}/status:
     put:
       tags: [admin]
@@ -2033,6 +2051,14 @@ components:
         message: { type: string, minLength: 1, maxLength: 4000 }
         screen: { type: string, maxLength: 120, description: Route the tester was on, for example /add-document. }
         detail: { type: string, maxLength: 4000, description: For crashes, the scrubbed stack trace. }
+        pictures:
+          type: array
+          maxItems: 3
+          description: |
+            Screenshots or photos the tester chose to attach (not for crash reports). Not vault content and
+            not encrypted: the team sees them. Metadata (EXIF location, XMP, text chunks) is removed on the
+            phone and again on the server. At most 3 MB each and 5 MB together.
+          items: { $ref: '#/components/schemas/FeedbackPicture' }
         app:
           type: object
           additionalProperties: false
@@ -2108,8 +2134,16 @@ components:
         status: { $ref: '#/components/schemas/FeedbackStatus' }
         note: { type: string, description: The team's note to the tester. }
         statusAt: { type: string, format: date-time }
+        pictures: { type: integer, description: How many pictures the tester attached. }
         reply: { type: string, description: The tester's one reply under the team's note. }
         replyAt: { type: string, format: date-time }
+    FeedbackPicture:
+      type: object
+      required: [type, data]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [image/jpeg, image/png] }
+        data: { type: string, maxLength: 4200000, contentEncoding: base64, description: The picture as base64. }
     FeedbackStatus:
       type: string
       enum: [received, planned, shipped, not_now]
@@ -2140,5 +2174,6 @@ components:
         status: { $ref: '#/components/schemas/FeedbackStatus' }
         note: { type: string, description: The team's note to the tester. }
         statusAt: { type: string, format: date-time, description: When the team last changed the status or note. }
+        pictures: { type: integer, description: How many pictures the tester attached. }
         reply: { type: string, description: The tester's reply under the note. }
         replyAt: { type: string, format: date-time }

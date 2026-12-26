@@ -160,6 +160,64 @@ describe(`closing the loop on feedback (${DB_URL ? 'postgres' : 'memory'})`, () 
   });
 });
 
+/** A tiny JPEG-shaped file with an EXIF block that names a place, and a PNG with a text chunk. */
+const seg = (marker: number, body: number[]) => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
+const ascii = (t: string) => [...t].map((c) => c.charCodeAt(0));
+const JPEG = Buffer.from([0xff, 0xd8, ...seg(0xe0, ascii('JFIF\0')), ...seg(0xe1, ascii('Exif\0\0GPS Sydney')), ...seg(0xdb, [0, 1, 2]), 0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9]);
+const chunk = (name: string, body: number[]) => [0, 0, 0, body.length, ...ascii(name), ...body, 0, 0, 0, 0];
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]), ...chunk('tEXt', ascii('Author\0Jane')), ...chunk('IDAT', [1, 2]), ...chunk('IEND', [])]);
+
+describe(`feedback pictures (${DB_URL ? 'postgres' : 'memory'})`, () => {
+  const server = () => app.getHttpServer();
+  it('keeps screenshots and photos without their metadata, for staff only', async () => {
+    const t = await token('pic-tester');
+    const admin = await token('pic-staff', true);
+    await request(server())
+      .post('/v1/feedback')
+      .set('Authorization', `Bearer ${t}`)
+      .send({
+        kind: 'confusing',
+        message: `See my screenshot ${RUN}`,
+        pictures: [
+          { type: 'image/jpeg', data: JPEG.toString('base64') },
+          { type: 'image/png', data: PNG.toString('base64') },
+        ],
+      })
+      .expect(204);
+    const [mine] = (await request(server()).get('/v1/feedback/mine').set('Authorization', `Bearer ${t}`).expect(200)).body;
+    expect(mine.pictures).toBe(2);
+    const entry = (await request(server()).get('/v1/admin/feedback').set('Authorization', `Bearer ${admin}`).expect(200)).body.find(
+      (f: { message: string }) => f.message.includes(RUN) && f.message.startsWith('See my'),
+    );
+    expect(entry.pictures).toBe(2);
+
+    const jpeg = await request(server()).get(`/v1/admin/feedback/${entry.id}/pictures/0`).set('Authorization', `Bearer ${admin}`).buffer(true).expect(200);
+    expect(jpeg.headers['content-type']).toBe('image/jpeg');
+    expect(jpeg.headers['x-content-type-options']).toBe('nosniff');
+    const jb = Buffer.from(jpeg.body);
+    expect(jb.includes(Buffer.from('Sydney'))).toBe(false);
+    expect(jb.includes(Buffer.from('JFIF'))).toBe(true);
+    expect(jb.subarray(-2)).toEqual(Buffer.from([0xff, 0xd9]));
+    const png = await request(server()).get(`/v1/admin/feedback/${entry.id}/pictures/1`).set('Authorization', `Bearer ${admin}`).buffer(true).expect(200);
+    expect(png.headers['content-type']).toBe('image/png');
+    expect(Buffer.from(png.body).includes(Buffer.from('Jane'))).toBe(false);
+
+    await request(server()).get(`/v1/admin/feedback/${entry.id}/pictures/2`).set('Authorization', `Bearer ${admin}`).expect(404);
+    await request(server()).get(`/v1/admin/feedback/${entry.id}/pictures/0`).set('Authorization', `Bearer ${t}`).expect(403);
+  });
+
+  it('refuses non-images, too many pictures, and pictures on crash reports', async () => {
+    const t = await token('pic-tester2');
+    const post = (body: object) => request(server()).post('/v1/feedback').set('Authorization', `Bearer ${t}`).send(body);
+    const pic = { type: 'image/jpeg', data: JPEG.toString('base64') };
+    await post({ kind: 'idea', message: 'hi there', pictures: [{ type: 'image/jpeg', data: Buffer.from('<html>').toString('base64') }] }).expect(400);
+    await post({ kind: 'idea', message: 'hi there', pictures: [{ type: 'image/gif', data: pic.data }] }).expect(400);
+    await post({ kind: 'idea', message: 'hi there', pictures: [pic, pic, pic, pic] }).expect(400);
+    await post({ kind: 'crash', message: 'boom', pictures: [pic] }).expect(400);
+    await post({ kind: 'idea', message: 'hi there', pictures: [{ type: 'image/png', data: 'not base64!' }] }).expect(400);
+  });
+});
+
 describe('staff feedback page', () => {
   let pageApp: INestApplication;
   beforeAll(async () => {
@@ -196,6 +254,10 @@ describe('staff feedback page', () => {
         .expect(200)
     ).body;
     expect(saved).toMatchObject({ id: fb.id, status: 'not_now', note: 'Not for the first version.' });
+    const withPic = list.find((f: { pictures?: number }) => f.pictures);
+    await request(pageApp.getHttpServer()).post(`/admin/feedback/${withPic.id}/pictures/0`).set('x-admin-code', 'nope').expect(401);
+    const pic = await request(pageApp.getHttpServer()).post(`/admin/feedback/${withPic.id}/pictures/0`).set('x-admin-code', 'staff-code-0123456789').buffer(true).expect(200);
+    expect(pic.headers['content-type']).toBe('image/jpeg');
   });
 
   it('locks out after 10 wrong codes', async () => {

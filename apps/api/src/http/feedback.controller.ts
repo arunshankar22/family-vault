@@ -1,10 +1,11 @@
-import { Body, ConflictException, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Logger, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { FeedbackEntry, FeedbackReply, FeedbackRequest, FeedbackStatusUpdate, MyFeedback } from '@familyvault/contract';
 import { CurrentUser, RequireScopes, type AuthUser } from '../auth/auth.js';
 import { ContractBody } from '../contract/validation.js';
 import { CLOCK, type Clock } from '../domain/vault.service.js';
-import { FeedbackService, staffEntry, testerEntry } from '../domain/feedback.service.js';
+import { FeedbackService, cleanPictures, staffEntry, testerEntry } from '../domain/feedback.service.js';
 import { STORE, type Store } from '../store/store.js';
 
 /** At most this many reports per account per hour, so a crash loop cannot flood the table. */
@@ -34,6 +35,7 @@ export class FeedbackController {
     if ((await this.store.countFeedbackSince(user.id, new Date(now.getTime() - 3600_000))) >= PER_HOUR) {
       throw new HttpException('Thanks, we have plenty from you for now. Try again in an hour.', HttpStatus.TOO_MANY_REQUESTS);
     }
+    const pictures = cleanPictures(body.kind, body.pictures);
     const app = Object.fromEntries(Object.entries(body.app ?? {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
     await this.store.addFeedback({
       id: randomUUID(),
@@ -49,9 +51,12 @@ export class FeedbackController {
       statusAt: null,
       testerReply: null,
       testerReplyAt: null,
-    });
+      pictureCount: pictures.length,
+    }, pictures);
     // Only the kind and where, so `fly logs` shows reports arriving without repeating the text.
-    this.log.log(`${body.kind} from ${user.id.slice(0, 8)} on ${body.screen ?? '?'} (${app.platform ?? '?'} ${app.version ?? ''})`);
+    this.log.log(
+      `${body.kind} from ${user.id.slice(0, 8)} on ${body.screen ?? '?'} (${app.platform ?? '?'} ${app.version ?? ''})${pictures.length ? ` with ${pictures.length} picture(s)` : ''}`,
+    );
   }
 
   /** The tester's own feedback with the team's status and note, so they can see they were heard. */
@@ -86,6 +91,12 @@ export class FeedbackController {
     return (await this.store.listFeedback(200)).map(staffEntry);
   }
 
+  @Get('admin/feedback/:feedbackId/pictures/:n')
+  @RequireScopes('admin.verify')
+  async picture(@Param('feedbackId', uuid) id: string, @Param('n', ParseIntPipe) n: number, @Res() res: Response) {
+    await sendPicture(this.store, id, n, res);
+  }
+
   @Put('admin/feedback/:feedbackId/status')
   @RequireScopes('admin.verify')
   async setStatus(
@@ -94,4 +105,15 @@ export class FeedbackController {
   ): Promise<FeedbackEntry> {
     return staffEntry(await this.feedback.setStatus(id, body));
   }
+}
+
+/** Sends a stored feedback picture with headers that stop the browser treating it as anything else. */
+export async function sendPicture(store: Store, id: string, n: number, res: Response) {
+  const p = n >= 0 && n < 3 ? await store.getFeedbackPicture(id, n) : null;
+  if (!p) throw new NotFoundException('No such picture.');
+  res.setHeader('Content-Type', p.type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+  res.send(Buffer.from(p.bytes));
 }
