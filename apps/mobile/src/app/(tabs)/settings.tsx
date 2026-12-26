@@ -7,15 +7,17 @@ import { Banner, ListGroup, ListRow, Pill, Screen, T } from '../../components/ui
 import { API_URL } from '../../lib/api';
 import { useCountry } from '../../lib/country';
 import { useSession } from '../../lib/session';
+import { countriesOf } from '../../features/selectors';
 import { LOOK_TEXT } from '../../features/look-text';
 import { useTheme } from '../../theme/theme';
 import { useSampleFamily } from '../../features/sample-family';
 
 export default function Settings() {
-  const { displayName, lock, signOut, biometricsEnabled, enableBiometrics, disableBiometrics, vault, vaults, myVaultId, testNotifications, myFeedback } = useSession();
+  const { displayName, lock, signOut, entries, biometricsEnabled, enableBiometrics, disableBiometrics, vault, vaults, myVaultId, testNotifications, myFeedback } = useSession();
   const loadSample = useSampleFamily();
   const { choice } = useTheme();
   const { name: countryName } = useCountry();
+  const others = countriesOf(entries)?.content.names ?? [];
   const [crashOn, setCrashOn] = useState(true);
   useEffect(() => {
     void crashReportsEnabled().then(setCrashOn);
@@ -58,6 +60,9 @@ export default function Settings() {
         <ListRow icon="login" title="Sign-in methods" subtitle="Apple, Google or Microsoft on one account" onPress={() => router.push('/sign-in-methods')} />
         <ListRow icon="palette" title="Appearance" subtitle={LOOK_TEXT[choice].title} onPress={() => router.push('/appearance')} />
         <ListRow icon="public" title="Country you live in" subtitle={countryName} onPress={() => router.push('/country')} />
+        {vault?.role === 'owner' ? (
+          <ListRow icon="travel-explore" title="Other countries" subtitle={others.length ? others.join(', ') : 'Where else you have lived, studied or worked'} onPress={() => router.push('/countries')} />
+        ) : null}
         <ListRow icon="lock-outline" title="Lock now" onPress={lock} />
         <ListRow
           icon="notifications-active"

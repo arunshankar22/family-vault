@@ -5,14 +5,19 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
-import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SelectField, T } from '../components/ui';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, SelectField, T } from '../components/ui';
 import { formatDate } from '../lib/documents';
 import { DOC_TYPES, type AccessContent, type Attachment, type DocType, type Entry, type FamilySees, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { defaultSees, isSecretLabel, layerFor, seesFor } from '../lib/access';
 import { RecordAccessRow } from '../features/record-access';
-import { linked, settingsOf } from '../features/selectors';
+import { AskCountries } from '../features/ask-countries';
+import { DocOrigin } from '../features/doc-origin';
+import { countriesOf, linked, settingsOf } from '../features/selectors';
 import { allFields, useSaveRecord, type PendingFile } from '../features/use-save-record';
-import { ANOTHER_COUNTRY, COUNTRY_LABEL, findKind, isCountryField, SOMETHING_ELSE, type DocKind, type DocOption } from '../lib/countries';
+import {
+  COPY_LABEL, COUNTRY_LABEL, countryName, detail, docCountry, findKind, helperOf, originParts, SOMETHING_ELSE, TRANSLATION_LABEL, TRANSLATIONS, withoutOrigin,
+  type DocKind, type DocOption,
+} from '../lib/countries';
 import { useCountry } from '../lib/country';
 import { newId } from '../lib/ids';
 import { parseTags } from '../lib/search';
@@ -31,6 +36,14 @@ const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 /** Add or edit a personal document: what it is, photo or PDF, optional expiry reminder, note to family. */
 export default function AddDocument() {
+  const params = useLocalSearchParams<{ id?: string; handoff?: string }>();
+  const { entries, vault } = useSession();
+  // Asked once, before the first document someone adds by hand. Fixed on arrival so saving a form never swaps it out.
+  const [ask, setAsk] = useState(() => vault?.role === 'owner' && !params.id && !params.handoff && !countriesOf(entries));
+  return ask ? <AskCountries onDone={() => setAsk(false)} /> : <DocumentForm />;
+}
+
+function DocumentForm() {
   const params = useLocalSearchParams<{ id?: string; type?: DocType; handoff?: string }>();
   const { entries, vault, deleteEntry } = useSession();
   const saveRecord = useSaveRecord();
@@ -55,10 +68,18 @@ export default function AddDocument() {
   const [sees, setSees] = useState<FamilySees>(existing ? seesFor(existing.layer) : settingsOf(entries) ? usual : 'afterEmergency');
   const [kept, setKept] = useState<Attachment[]>(existing?.content.attachments ?? []);
   const [pending, setPending] = useState<PendingFile[]>(() => (handoff?.files ?? []).map((f) => ({ ...f, key: newId() })));
-  const [extraFields, setExtraFields] = useState<FieldT[]>(() => allFields(existing, existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null));
-  // The document picked from the country's list. Older ones are recognised by their name.
-  const [otherCountry, setOtherCountry] = useState(() => extraFields.find((f) => isCountryField(f) && f.value.trim() !== pack.name)?.value ?? '');
-  const [pick, setPick] = useState(() => (otherCountry ? ANOTHER_COUNTRY : (findKind(pack, docType, title)?.kind.name ?? '')));
+  const [extraFields, setExtraFields] = useState<FieldT[]>(() => withoutOrigin(allFields(existing, existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null)));
+  // Where the document is from. Older ones that do not say are from the country the person lives in.
+  const saved = existing?.content;
+  const chosen = countriesOf(entries)?.content.names ?? [];
+  const [from, setFrom] = useState(() => detail(saved?.fields ?? [], COUNTRY_LABEL) || pack.name);
+  const [translation, setTranslation] = useState(() => detail(saved?.fields ?? [], TRANSLATION_LABEL));
+  const [copy, setCopy] = useState(() => detail(saved?.fields ?? [], COPY_LABEL));
+  const [helper, setHelper] = useState(() => helperOf(saved?.contacts)?.name ?? '');
+  const [helperPhone, setHelperPhone] = useState(() => helperOf(saved?.contacts)?.phone ?? '');
+  // The document picked from that country's list. Older ones are recognised by their name.
+  const kindsIn = (country: string, t: DocType) => docCountry(country)?.kinds[t] ?? [];
+  const [pick, setPick] = useState(() => findKind(kindsIn(from, docType), title)?.kind.name ?? '');
   // What the last pick filled in, so the next pick replaces that but never something the person typed.
   const filled = useRef<{ title: string; issuer: string; tags: string[] }>({ title: '', issuer: '', tags: [] });
   const [saving, setSaving] = useState(false);
@@ -80,12 +101,12 @@ export default function AddDocument() {
   }, []);
   const [reading, setReading] = useState(false);
   const type = DOC_TYPES.find((t) => t.id === docType)!;
-  const list = pack.documents[docType];
-  const kind = list.kinds.find((k) => k.name === pick);
-  const option = kind?.options?.list.find((o) => o.title === findKind(pack, docType, title)?.option?.title);
-  const fromElsewhere = pick === ANOTHER_COUNTRY;
-  // The country has its own box, so it is not listed twice.
-  const shownFields = fromElsewhere ? extraFields.filter((f) => !isCountryField(f)) : extraFields;
+  const hints = pack.documents[docType];
+  const country = countryName(from);
+  const abroad = !!country && country !== pack.name;
+  const kinds = kindsIn(from, docType);
+  const kind = kinds.find((k) => k.name === pick);
+  const option = kind?.options?.list.find((o) => o.title === findKind(kinds, title)?.option?.title);
   // A document nobody has re-picked keeps the number name it was saved with.
   const numberLabel = kind?.number ?? (pick ? undefined : existing?.content.numberLabel);
 
@@ -106,15 +127,23 @@ export default function AddDocument() {
 
   const choose = (name: string) => {
     setPick(name);
-    fill(list.kinds.find((k) => k.name === name));
+    fill(kinds.find((k) => k.name === name));
   };
 
   const changeType = (next: DocType) => {
     if (next === docType) return;
     setDocType(next);
-    if (fromElsewhere) return;
     setPick('');
     fill();
+  };
+
+  const changeFrom = (next: string) => {
+    // Only a different list starts the choice again, not each letter of a typed name.
+    if (docCountry(next)?.name !== docCountry(from)?.name) {
+      setPick('');
+      fill();
+    }
+    setFrom(next);
   };
 
   if (vault?.role !== 'owner') {
@@ -182,9 +211,11 @@ export default function AddDocument() {
     if (!s) return;
     const nextType = s.docType ?? docType;
     setDocType(nextType);
+    const nextFrom = s.country ?? from;
+    setFrom(nextFrom);
     if (s.title) {
       setTitle(s.title);
-      setPick(findKind(pack, nextType, s.title)?.kind.name ?? (fromElsewhere ? pick : ''));
+      setPick(findKind(kindsIn(nextFrom, nextType), s.title)?.kind.name ?? '');
     }
     if (s.issuer) setIssuer(s.issuer);
     if (s.docNumber) setDocNumber(s.docNumber);
@@ -193,7 +224,7 @@ export default function AddDocument() {
     if (s.extra?.length) {
       setExtraFields((prev) => {
         const have = new Set(prev.map((f) => f.label.toLowerCase()));
-        return [...prev, ...s.extra!.filter((e) => !have.has(e.label.toLowerCase())).map((e) => ({ label: e.label, value: e.value }))];
+        return [...prev, ...withoutOrigin(s.extra!).filter((e) => !have.has(e.label.toLowerCase())).map((e) => ({ label: e.label, value: e.value }))];
       });
     }
     setSuggestion(null);
@@ -270,7 +301,6 @@ export default function AddDocument() {
 
   const save = async () => {
     setError(null);
-    const from = otherCountry.trim() || extraFields.find(isCountryField)?.value;
     const name = title.trim() || (kind?.name ?? '');
     if (!name) return setError('Give the document a name, for example "Australian passport".');
     if (!kept.length && !pending.length) return setError('Add a photo or PDF of the document.');
@@ -278,6 +308,10 @@ export default function AddDocument() {
     try {
       const access = existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null;
       const transfer = existing ? (linked(entries, existing.id, 'transfer') as Entry<TransferContent> | null) : null;
+      const origin = originParts(
+        { country: from || pack.name, home: pack.name, label: chosen.length > 0 || !!detail(saved?.fields ?? [], COUNTRY_LABEL), translation, copy, helper, phone: helperPhone },
+        saved?.contacts,
+      );
       const content = {
         ...existing?.content,
         kind: 'record' as const,
@@ -290,12 +324,10 @@ export default function AddDocument() {
         tags: parseTags(tagText),
         expiresOn,
         noteToFamily: note.trim() || undefined,
-        fields: [
-          ...(fromElsewhere && from ? [{ label: COUNTRY_LABEL, value: from }] : []),
-          ...shownFields,
-        ],
+        fields: [...origin.fields, ...extraFields],
+        contacts: origin.contacts,
       };
-      const saved = await saveRecord({
+      const stored = await saveRecord({
         existing,
         id: itemId,
         content,
@@ -305,9 +337,9 @@ export default function AddDocument() {
         signIn: access?.content.signIn ?? '',
         steps: transfer?.content.steps ?? [],
       });
-      if (existing && saved.id !== existing.id) await cancelExpiryReminder(existing.id);
-      await remind(saved.id);
-      if (existing && saved.id !== existing.id) return router.dismissTo({ pathname: '/item/[id]', params: { id: saved.id } });
+      if (existing && stored.id !== existing.id) await cancelExpiryReminder(existing.id);
+      await remind(stored.id);
+      if (existing && stored.id !== existing.id) return router.dismissTo({ pathname: '/item/[id]', params: { id: stored.id } });
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -381,14 +413,17 @@ export default function AddDocument() {
         </View>
       </View>
 
-      <SelectField
-        key={docType}
-        label="Which document is it?"
-        hint={kind?.hint}
-        value={pick}
-        options={[...list.kinds.map((k) => k.name), ANOTHER_COUNTRY, SOMETHING_ELSE]}
-        onChange={choose}
-      />
+      <DocOrigin home={pack.name} chosen={chosen} value={from} onChange={changeFrom} />
+      {kinds.length ? (
+        <SelectField
+          key={`${country}-${docType}`}
+          label="Which document is it?"
+          hint={kind?.hint}
+          value={pick}
+          options={[...kinds.map((k) => k.name), SOMETHING_ELSE]}
+          onChange={choose}
+        />
+      ) : null}
       {kind?.options ? (
         <SelectField
           key={kind.name}
@@ -398,15 +433,14 @@ export default function AddDocument() {
           onChange={(v) => fill(kind, kind.options!.list.find((o) => (o.label ?? o.title) === v))}
         />
       ) : null}
-      {fromElsewhere ? <Field label="Which country is it from?" value={otherCountry} onChangeText={setOtherCountry} placeholder="e.g. India or the UK" autoCapitalize="words" /> : null}
 
       <View style={{ gap: space.sm }}>
         <T variant="label">File or scan</T>
         <Button label={reading ? 'Reading on this phone…' : 'Scan and fill in details'} icon="document-scanner" onPress={scan} loading={reading} />
         <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Button label="Camera" variant="secondary" icon="photo-camera" onPress={useCamera} style={{ flex: 1 }} />
-          <Button label="Photos" variant="secondary" icon="photo-library" onPress={choosePhoto} style={{ flex: 1 }} />
-          <Button label="Files" variant="secondary" icon="upload-file" onPress={choosePdf} style={{ flex: 1 }} />
+          <Button label="Camera" variant="secondary" icon="photo-camera" onPress={useCamera} style={narrow} />
+          <Button label="Photos" variant="secondary" icon="photo-library" onPress={choosePhoto} style={narrow} />
+          <Button label="Files" variant="secondary" icon="upload-file" onPress={choosePdf} style={narrow} />
         </View>
         <T variant="caption" muted>
           {readingNote(canReadText, true)}
@@ -445,6 +479,7 @@ export default function AddDocument() {
           kind={suggestion?.kind ?? ''}
           rows={!suggestion ? [] : [
             ['Category', suggestion.docType ? DOC_TYPES.find((t) => t.id === suggestion.docType)?.title : undefined],
+            ['From', suggestion.country && suggestion.country !== from ? suggestion.country : undefined],
             ['Name', suggestion.title],
             ['Issued by', suggestion.issuer],
             ['Number', suggestion.docNumber],
@@ -462,13 +497,13 @@ export default function AddDocument() {
       ) : null}
 
       <Card style={{ gap: space.lg }}>
-        <Field label="Document name" value={title} onChangeText={setTitle} placeholder={kind?.name ?? (fromElsewhere ? 'e.g. passport or degree certificate' : list.example)} />
-        <Field label="Issued by (optional)" value={issuer} onChangeText={setIssuer} placeholder={fromElsewhere ? 'The office, school or company that issued it' : list.issuer} />
+        <Field label="Document name" value={title} onChangeText={setTitle} placeholder={kind?.name ?? (abroad ? 'e.g. passport or degree certificate' : hints.example)} />
+        <Field label="Issued by (optional)" value={issuer} onChangeText={setIssuer} placeholder={abroad ? 'The office, school or company that issued it' : hints.issuer} />
         <Field
           label={`${numberLabel ?? 'Document number'} (optional)`}
           value={docNumber}
           onChangeText={setDocNumber}
-          placeholder={numberLabel ? 'As printed on it' : list.number}
+          placeholder={numberLabel || abroad ? 'As printed on it' : hints.number}
           autoCapitalize="characters"
           autoCorrect={false}
         />
@@ -476,15 +511,15 @@ export default function AddDocument() {
           label="Tags (optional)"
           value={tagText}
           onChangeText={setTagText}
-          placeholder={list.tags}
+          placeholder={abroad ? 'e.g. school, travel, tax' : hints.tags}
           autoCapitalize="none"
           hint="Words to find it by later, separated by commas. Search happens on your phone only."
         />
-        {shownFields.length ? (
+        {extraFields.length ? (
           <View style={{ gap: space.sm }}>
             <T variant="label">Other details</T>
             <ListGroup>
-              {shownFields.map((f, i) => (
+              {extraFields.map((f, i) => (
                 <ListRow
                   key={`${f.label}-${i}`}
                   icon={isSecretLabel(f.label) ? 'lock' : 'notes'}
@@ -526,6 +561,18 @@ export default function AddDocument() {
         <LockNote />
       </Card>
 
+      {abroad ? (
+        <Card style={{ gap: space.lg }}>
+          <SectionTitle title="Help for your family" trailing="Optional" />
+          {docCountry(from)?.mayNeedTranslation !== false ? (
+            <SelectField label="Is there an English translation?" value={translation} options={TRANSLATIONS} onChange={setTranslation} />
+          ) : null}
+          <Field label={`Who can help in ${country}?`} value={helper} onChangeText={setHelper} placeholder="For example, Ravi, my brother" autoCapitalize="words" />
+          <Field label="Their phone number" value={helperPhone} onChangeText={setHelperPhone} keyboardType="phone-pad" placeholder="With the country code" />
+          <Field label="How to get another copy" value={copy} onChangeText={setCopy} placeholder="For example, ask the school" />
+        </Card>
+      ) : null}
+
       <RecordAccessRow
         value={sees}
         usual={usual}
@@ -546,6 +593,9 @@ export default function AddDocument() {
     </Screen>
   );
 }
+
+/** Three buttons in a row: less side padding, so "Camera" stays on one line on narrow phones. */
+const narrow = { flex: 1, paddingHorizontal: space.sm };
 
 function RemoveButton({ label, onPress }: { label: string; onPress: () => void }) {
   const { colors } = useTheme();

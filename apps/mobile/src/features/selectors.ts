@@ -1,4 +1,4 @@
-import { CATEGORIES, type CategoryId, type Entry, type NoteContent, type RecordContent, type SettingsContent, type SummaryContent } from '../lib/model';
+import { CATEGORIES, type CategoryId, type CountriesContent, type Entry, type NoteContent, type RecordContent, type SettingsContent, type SummaryContent } from '../lib/model';
 
 export const records = (entries: Entry[]) =>
   entries.filter((e): e is Entry<RecordContent> => e.content.kind === 'record');
@@ -9,6 +9,10 @@ export const summaryOf = (entries: Entry[]) =>
 /** The holder's answer to "When can your nominees see your information?", or null when not asked yet. */
 export const settingsOf = (entries: Entry[]) =>
   entries.find((e): e is Entry<SettingsContent> => e.content.kind === 'settings') ?? null;
+
+/** Other countries the holder has ties to, or null when not asked yet. */
+export const countriesOf = (entries: Entry[]) =>
+  entries.find((e): e is Entry<CountriesContent> => e.content.kind === 'countries') ?? null;
 
 /** The welcome note this phone can read, if any (the after-emergency one stays locked until release). */
 export const welcomeNoteOf = (entries: Entry[]) =>
@@ -43,4 +47,4 @@ export function categoryStats(entries: Entry[]): CategoryStat[] {
   });
 }
 
-export const lastUpdated = (entries: Entry[]) => entries.filter((e) => e.content.kind !== 'settings').map((e) => e.updatedAt).sort().at(-1) ?? null;
+export const lastUpdated = (entries: Entry[]) => entries.filter((e) => e.content.kind !== 'settings' && e.content.kind !== 'countries').map((e) => e.updatedAt).sort().at(-1) ?? null;

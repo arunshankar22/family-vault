@@ -14,6 +14,8 @@ export interface ScanSuggestion {
   kind: string;
   docType?: DocType;
   title?: string;
+  /** The country that issued it, when the paper makes that plain. */
+  country?: string;
   issuer?: string;
   docNumber?: string;
   /** YYYY-MM-DD */
@@ -40,6 +42,7 @@ export function suggestFromText(blocks: string[]): ScanSuggestion | null {
     aadhaar(upper, all) ??
     medicare(upper, all) ??
     licence(upper, all) ??
+    overseasPapers(lines, upper, all) ??
     australianPapers(lines, upper, all) ??
     certificate(lines, upper, all) ??
     work(lines, upper, all) ??
@@ -49,23 +52,23 @@ export function suggestFromText(blocks: string[]): ScanSuggestion | null {
 
 // ---------- Passports (machine-readable zone first, then printed labels) ----------
 
-const COUNTRIES: Record<string, { adj: string; issuer: string }> = {
-  AUS: { adj: 'Australian', issuer: 'Australian Passport Office' },
-  IND: { adj: 'Indian', issuer: 'Ministry of External Affairs, India' },
-  NZL: { adj: 'New Zealand', issuer: 'Department of Internal Affairs, New Zealand' },
-  GBR: { adj: 'British', issuer: 'HM Passport Office' },
-  USA: { adj: 'US', issuer: 'U.S. Department of State' },
-  CAN: { adj: 'Canadian', issuer: 'Passport Canada' },
-  LKA: { adj: 'Sri Lankan', issuer: 'Department of Immigration and Emigration, Sri Lanka' },
-  PAK: { adj: 'Pakistani', issuer: 'Directorate General of Immigration and Passports, Pakistan' },
-  BGD: { adj: 'Bangladeshi', issuer: 'Department of Immigration and Passports, Bangladesh' },
-  NPL: { adj: 'Nepali', issuer: 'Department of Passports, Nepal' },
-  SGP: { adj: 'Singapore', issuer: 'Immigration & Checkpoints Authority, Singapore' },
-  MYS: { adj: 'Malaysian', issuer: 'Immigration Department of Malaysia' },
-  PHL: { adj: 'Philippine', issuer: 'Department of Foreign Affairs, Philippines' },
-  CHN: { adj: 'Chinese', issuer: 'National Immigration Administration, China' },
-  IRL: { adj: 'Irish', issuer: 'Passport Office, Ireland' },
-  ZAF: { adj: 'South African', issuer: 'Department of Home Affairs, South Africa' },
+const COUNTRIES: Record<string, { adj: string; issuer: string; name: string }> = {
+  AUS: { adj: 'Australian', issuer: 'Australian Passport Office', name: 'Australia' },
+  IND: { adj: 'Indian', issuer: 'Ministry of External Affairs, India', name: 'India' },
+  NZL: { adj: 'New Zealand', issuer: 'Department of Internal Affairs, New Zealand', name: 'New Zealand' },
+  GBR: { adj: 'British', issuer: 'HM Passport Office', name: 'United Kingdom' },
+  USA: { adj: 'US', issuer: 'U.S. Department of State', name: 'United States' },
+  CAN: { adj: 'Canadian', issuer: 'Passport Canada', name: 'Canada' },
+  LKA: { adj: 'Sri Lankan', issuer: 'Department of Immigration and Emigration, Sri Lanka', name: 'Sri Lanka' },
+  PAK: { adj: 'Pakistani', issuer: 'Directorate General of Immigration and Passports, Pakistan', name: 'Pakistan' },
+  BGD: { adj: 'Bangladeshi', issuer: 'Department of Immigration and Passports, Bangladesh', name: 'Bangladesh' },
+  NPL: { adj: 'Nepali', issuer: 'Department of Passports, Nepal', name: 'Nepal' },
+  SGP: { adj: 'Singapore', issuer: 'Immigration & Checkpoints Authority, Singapore', name: 'Singapore' },
+  MYS: { adj: 'Malaysian', issuer: 'Immigration Department of Malaysia', name: 'Malaysia' },
+  PHL: { adj: 'Philippine', issuer: 'Department of Foreign Affairs, Philippines', name: 'Philippines' },
+  CHN: { adj: 'Chinese', issuer: 'National Immigration Administration, China', name: 'China' },
+  IRL: { adj: 'Irish', issuer: 'Passport Office, Ireland', name: 'Ireland' },
+  ZAF: { adj: 'South African', issuer: 'Department of Home Affairs, South Africa', name: 'South Africa' },
 };
 
 function passport(lines: string[], upper: string[], all: string): ScanSuggestion | null {
@@ -77,6 +80,7 @@ function passport(lines: string[], upper: string[], all: string): ScanSuggestion
       docType: 'identity',
       title: c ? `${c.adj} passport` : 'Passport',
       issuer: c?.issuer,
+      country: c?.name,
       docNumber: mrz.number,
       expiresOn: mrz.expiry,
       tags: ['passport', 'travel', 'ID'],
@@ -91,6 +95,7 @@ function passport(lines: string[], upper: string[], all: string): ScanSuggestion
     docType: 'identity',
     title: c ? `${c.adj} passport` : 'Passport',
     issuer: c?.issuer,
+    country: c?.name,
     docNumber: number ?? undefined,
     expiresOn: labelledDate(upper, /DATE OF EXPIRY|EXPIRY|EXPIRES|VALID UNTIL/) ?? undefined,
     tags: ['passport', 'travel', 'ID'],
@@ -146,6 +151,7 @@ function pan(lines: string[], upper: string[], all: string): ScanSuggestion | nu
     docType: 'identity',
     title: 'PAN card',
     issuer: 'Income Tax Department, India',
+    country: 'India',
     docNumber: m?.[1],
     tags: ['PAN', 'tax', 'India', 'ID'],
   };
@@ -168,6 +174,7 @@ function aadhaar(upper: string[], all: string): ScanSuggestion | null {
     docType: 'identity',
     title: 'Aadhaar card',
     issuer: 'UIDAI, Government of India',
+    country: 'India',
     docNumber: number,
     tags: ['Aadhaar', 'India', 'ID'],
   };
@@ -255,6 +262,7 @@ function licence(upper: string[], all: string): ScanSuggestion | null {
     docType: 'identity',
     title: india ? 'Indian driving licence' : state ? `${state.name} driver licence` : 'Driver licence',
     issuer: india ? 'Regional Transport Office, India' : state?.issuer,
+    country: india ? 'India' : state ? 'Australia' : undefined,
     docNumber: number ?? undefined,
     expiresOn: expiresOn ?? undefined,
     tags: ['licence', 'driving', 'ID'],
@@ -262,6 +270,27 @@ function licence(upper: string[], all: string): ScanSuggestion | null {
 }
 
 // ---------- Certificates and work documents ----------
+
+/** Well-known papers from the other countries we list, by the names printed on them. */
+const OVERSEAS: Array<{ re: RegExp; title: string; country: string; docType: DocType; tags: string[] }> = [
+  { re: /OVERSEAS CITIZEN OF INDIA/, title: 'OCI card', country: 'India', docType: 'identity', tags: ['OCI', 'ID'] },
+  { re: /ELECTION COMMISSION OF INDIA/, title: 'Voter ID card', country: 'India', docType: 'identity', tags: ['ID'] },
+  { re: /\bFORM\s*(NO\.?\s*)?16\b[\s\S]*(INCOME[- ]TAX|TAX DEDUCTED)/, title: 'Form 16', country: 'India', docType: 'work', tags: ['tax'] },
+  { re: /\bFORM\s*(NO\.?\s*)?130\b[\s\S]*(INCOME[- ]TAX|TAX DEDUCTED)/, title: 'Form 130', country: 'India', docType: 'work', tags: ['tax'] },
+  { re: /GENERAL CERTIFICATE OF SECONDARY EDUCATION|\bGCSE\b/, title: 'GCSE certificates', country: 'United Kingdom', docType: 'education', tags: ['school', 'GCSE'] },
+  { re: /\bP60\b[\s\S]*END OF YEAR|END OF YEAR CERTIFICATE[\s\S]*\bP60\b/, title: 'P60', country: 'United Kingdom', docType: 'work', tags: ['tax'] },
+  { re: /\bP45\b[\s\S]*(LEAVING|EMPLOYEE)/, title: 'P45', country: 'United Kingdom', docType: 'work', tags: ['tax'] },
+  { re: /\bW-2\b[\s\S]*WAGE AND TAX|WAGE AND TAX STATEMENT/, title: 'Form W-2', country: 'United States', docType: 'work', tags: ['tax'] },
+  { re: /\bIR8A\b/, title: 'Form IR8A', country: 'Singapore', docType: 'work', tags: ['tax'] },
+];
+
+function overseasPapers(lines: string[], upper: string[], all: string): ScanSuggestion | null {
+  const hit = OVERSEAS.find((p) => p.re.test(all));
+  if (!hit) return null;
+  const { title, country, docType, tags } = hit;
+  const issuer = docType === 'work' ? issuerLine(lines, upper, /PTY\.? LTD|LIMITED|\bLTD\b|\bINC\b|\bLLC\b|\bPLC\b/) : null;
+  return { kind: title, title, country, docType, issuer: issuer ?? undefined, tags };
+}
 
 /** Papers whose wording would otherwise read as a school certificate, or as nothing we know. */
 function australianPapers(lines: string[], upper: string[], all: string): ScanSuggestion | null {
@@ -362,6 +391,7 @@ function certificate(lines: string[], upper: string[], all: string): ScanSuggest
   if (/SECONDARY SCHOOL EXAMINATION|CLASS X\b|10TH/.test(all)) tags.push('10th');
   if (/SENIOR SCHOOL CERTIFICATE|HIGHER SECONDARY|CLASS XII|12TH/.test(all)) tags.push('12th');
   if (/UNIVERSITY|BACHELOR|MASTER OF|DEGREE/.test(all)) tags.push('degree');
+  const india = /CENTRAL BOARD OF SECONDARY EDUCATION|\bCBSE\b|INDIAN SCHOOL CERTIFICATE|MARKSHEET|MARK SHEET/.test(all);
   const usi = labelled(upper, /\bUSI\b|UNIQUE STUDENT IDENTIFIER/, /\b([A-Z0-9]{10})\b/);
   return {
     kind: 'Certificate',
@@ -371,6 +401,7 @@ function certificate(lines: string[], upper: string[], all: string): ScanSuggest
     docNumber:
       labelled(upper, /CERTIFICATE\s*(NO|NUMBER)|ROLL\s*(NO|NUMBER)|REGISTRATION\s*(NO|NUMBER)|SERIAL\s*(NO|NUMBER)|STUDENT\s*(ID|NO|NUMBER)/, /\b([A-Z0-9/-]{4,20})\b/) ??
       undefined,
+    ...(india ? { country: 'India' } : {}),
     tags,
     ...(usi ? { extra: [{ label: 'USI', value: usi }] } : {}),
   };
@@ -459,6 +490,7 @@ function singapore(lines: string[], upper: string[], all: string): ScanSuggestio
     kind: pass ? `Singapore ${pass}` : 'Singapore NRIC',
     docType: 'identity',
     title: pass ? `Singapore ${pass}` : 'Singapore identity card (NRIC)',
+    country: 'Singapore',
     issuer: pass ? 'Ministry of Manpower, Singapore' : 'Immigration & Checkpoints Authority, Singapore',
     docNumber,
     expiresOn: labelledDate(upper, /DATE OF EXPIRY|EXPIRY|VALID\s*(TO|UNTIL|TILL)/) ?? undefined,
