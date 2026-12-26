@@ -2,7 +2,7 @@ import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, 
 import type { FeedbackStatusUpdate } from '@familyvault/contract';
 import type { Request } from 'express';
 import { Public } from '../auth/auth.js';
-import { AdminGate, STAFF_CSP, STAFF_CSS } from './admin-gate.js';
+import { AdminGate, STAFF_CSP, STAFF_CSS, STAFF_NAV } from './admin-gate.js';
 import { STORE, type Store } from '../store/store.js';
 import { ContractBody } from '../contract/validation.js';
 import { FeedbackService, staffEntry } from '../domain/feedback.service.js';
@@ -130,7 +130,7 @@ const PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Tester feedback · FamilyVault</title>
 <link rel="stylesheet" href="/admin/feedback/page.css"></head>
-<body><header><span class="logo">FV</span>FamilyVault · staff<nav><a href="/admin/feedback">Feedback</a><a href="/admin/activity">Activity</a></nav></header>
+<body><header><span class="logo">FV</span>FamilyVault · staff${STAFF_NAV}</header>
 <main id="app"></main><script src="/admin/feedback/page.js"></script></body></html>`;
 
 @Controller('admin/feedback')

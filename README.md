@@ -84,8 +84,13 @@ In Expo Go the app uses a pure-JavaScript version of the encryption (`@noble` li
 
 ## Sharing and access rules
 
-- **Layer 1 (what and where)** is visible to a nominee as soon as the Keeper's phone has finished setting up their access.
-- **Layers 2 and 3** unlock only after an emergency request: proof checked by our team, and a waiting period the Keeper can cancel.
+The app never shows layer numbers. The Keeper is asked once per vault "When can your nominees see your information?"
+and can change the answer for any single record (`apps/mobile/src/lib/access.ts`).
+
+- **Share now** is layer 1: a ready nominee sees it as soon as the Keeper's phone has finished setting up their access.
+- **After an emergency** is layer 2, and the suggested answer: it unlocks only after an emergency request, with proof checked by our team and a waiting period the Keeper can cancel.
+- **Sign-in and transfer steps, passwords and PINs** are always layer 3. They unlock with layer 2, and only for nominees the Keeper ticked "Include sign-in and transfer steps" for.
+- **Vaults made before this** are asked the question on next open. Records keep the access they had. Sign-in steps move from layer 2 to layer 3.
 - **One record, both ways.** Anyone with their own vault can share a single record (and its documents) with people linked to them: the Keeper with their nominees, and nominees with the Keeper. The phone seals that record's own key to the other person's public key, so nothing else in the vault is exposed. Saving the record again re-seals it for the same people.
 - **Outside the family.** A link that expires (1, 7 or 30 days) and can be turned off. The phone seals the record with a fresh key that lives only after `#` in the link, which browsers never send to the server; `/s/{id}` opens it in the browser. The Keeper can also make a PDF on the phone.
 - **Proof documents** are encrypted on the phone to the verification team's public key (`VERIFIER_PUBLIC_KEY`). Staff open them with `npm run admin -w @familyvault/api -- proof <requestId>` and the private key, which never goes on the server.
@@ -216,6 +221,12 @@ Until then, Android testers can keep using the APK from `app-build.yml` (expo.de
 - First launch shows a one-time notice: synthetic data only, server outside Australia and not yet security-reviewed,
   accounts may be wiped. Bump `TEST_NOTICE_VERSION` in `src/lib/diagnostics.ts` to show it again.
 
+## App appearance (staff)
+
+- Switch the look for everyone at `https://familyvault-test.fly.dev/admin/appearance`, with the same staff `ADMIN_ACCESS_CODE`:
+  black and white (the default) or emerald and gold. Phones pick it up the next time the app is opened, with no app update.
+- Anyone can choose their own look in Settings > Appearance. That stays on their phone and overrides the staff choice.
+
 ## App activity (staff)
 
 - Read it in a browser: `https://familyvault-test.fly.dev/admin/activity`, with the same staff `ADMIN_ACCESS_CODE`.
@@ -244,7 +255,7 @@ saved until they tap Save. The text is never uploaded, logged or stored. Photos 
 existing photos chosen from the library or Files are read the same way; PDFs are attached as they are.
 "Scan or choose a policy or certificate" (Add, and Keeper home) does the same for records:
 `src/lib/scan-records.ts` suggests category, provider, a one-line title and details (policy number, cover end,
-premium, BSB and account number (hidden until tapped), member number, loan account, bill account).
+premium, BSB and account number, member number, loan account, bill account).
 
 Both are native modules, so this works only in the installed FamilyVault app, not in Expo Go
 (the button explains that instead). Android: the APK workflow rebuilds by itself when native packages

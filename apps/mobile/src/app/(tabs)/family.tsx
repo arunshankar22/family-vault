@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 import { Banner, Button, Card, ListGroup, ListRow, Pill, Screen, SectionTitle, T } from '../../components/ui';
 import { durationText } from '../../lib/check-in';
 import { adultYmd, ageOn } from '../../lib/guardian';
 import { formatDate } from '../../lib/documents';
 import { formatDateTime } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { ACCESS_TEXT, defaultSees, signInLayer } from '../../lib/access';
+import { settingsOf } from '../../features/selectors';
 import { OwnVaultPrompt } from '../../features/own-vault-prompt';
 import { useTheme } from '../../theme/theme';
 import { space } from '../../theme/tokens';
@@ -17,8 +19,9 @@ const STATUS_TEXT = {
 } as const;
 
 export default function Family() {
-  const { vault, vaults, nominees, requests, removeNominee, cancelEmergency, checkIn, checkInNow, switchVault } = useSession();
+  const { vault, vaults, entries, nominees, requests, removeNominee, cancelEmergency, checkIn, checkInNow, switchVault } = useSession();
   const { colors } = useTheme();
+  const sees = defaultSees(settingsOf(entries)?.content);
 
   if (vault?.role !== 'owner') {
     return (
@@ -121,6 +124,14 @@ export default function Family() {
 
       <View style={{ gap: space.md }}>
         <SectionTitle title="Nominees" trailing={`${nominees.length} set`} />
+        <ListGroup>
+          <ListRow
+            icon={ACCESS_TEXT[sees].icon}
+            title="When they can see your records"
+            subtitle={`${ACCESS_TEXT[sees].title} · tap to change`}
+            onPress={() => router.push('/family-access')}
+          />
+        </ListGroup>
         {nominees.length ? (
           <ListGroup>
             {nominees.map((n) => (
@@ -129,9 +140,13 @@ export default function Family() {
                 icon={n.status === 'ready' ? 'verified-user' : 'hourglass-empty'}
                 iconColor={n.status === 'ready' ? colors.brandPrimary : colors.inkSecondary}
                 title={n.label ? `${n.label.name} (${n.label.relation})` : 'Nominee'}
-                subtitle={`${STATUS_TEXT[n.status]} · layer ${n.layers.join(', ')} · waits ${durationText(n.waitHours ?? checkIn?.defaultWaitHours ?? 168)}`}
+                subtitle={`${STATUS_TEXT[n.status]} · ${n.layers.includes(signInLayer(settingsOf(entries)?.content)) ? 'gets sign-in steps' : 'no sign-in steps'} · waits ${durationText(n.waitHours ?? checkIn?.defaultWaitHours ?? 168)}`}
                 onPress={() =>
                   Alert.alert(n.label?.name ?? 'Nominee', undefined, [
+                    {
+                      text: 'Change what they can see',
+                      onPress: () => router.push({ pathname: '/nominee-access', params: { id: n.id } }),
+                    },
                     {
                       text: 'Change waiting period',
                       onPress: () =>
@@ -153,8 +168,9 @@ export default function Family() {
                           },
                         ]),
                     },
-                    { text: 'Cancel', style: 'cancel' },
-                  ])
+                    // Android shows at most three buttons; there, tapping outside closes it.
+                    ...(Platform.OS === 'ios' ? [{ text: 'Cancel', style: 'cancel' as const }] : []),
+                  ], { cancelable: true })
                 }
               />
             ))}

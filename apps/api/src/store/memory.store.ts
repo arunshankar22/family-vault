@@ -106,6 +106,14 @@ export class MemoryStore implements Store {
     if (v) Object.assign(v, { ownerId, kind });
   }
 
+  private settings = new Map<string, string>();
+  async getSetting(key: string) {
+    return this.settings.get(key) ?? null;
+  }
+  async putSetting(key: string, value: string) {
+    this.settings.set(key, value);
+  }
+
   async putRefreshToken(t: RefreshTokenRecord) {
     this.refreshTokens.set(t.hash, clone(t));
   }

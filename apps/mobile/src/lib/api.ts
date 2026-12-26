@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import type {
+  Appearance,
   AccountKeyBundle,
   CheckIn,
   CheckInSettings,
@@ -182,6 +183,8 @@ export class ApiClient {
   checkIn = (vaultId: string) => this.call<CheckIn>('POST', `/v1/vaults/${vaultId}/check-in`);
   setNomineeWait = (vaultId: string, nomineeId: string, waitHours: number | null) =>
     this.call<Nominee>('PUT', `/v1/vaults/${vaultId}/nominees/${nomineeId}/waiting-period`, { waitHours });
+  setNomineeAccess = (vaultId: string, nomineeId: string, layers: Layer[], grants: WrappedLayerKey[]) =>
+    this.call<Nominee>('PUT', `/v1/vaults/${vaultId}/nominees/${nomineeId}/access`, { layers, grants });
   verifierKey = () => this.call<{ publicKey: string | null }>('GET', '/v1/verifier-key');
   uploadProof = (vaultId: string, body: UploadProofRequest) =>
     this.call<{ id: string; createdAt: string }>('POST', `/v1/vaults/${vaultId}/proofs`, body);
@@ -244,6 +247,16 @@ export async function serverAuth(): Promise<ServerAuth> {
   const res = await fetch(`${API_URL}/public/auth/providers`);
   if (!res.ok) return { providers: [], accessCodeRequired: false, testSignIn: true }; // older server
   return res.json();
+}
+
+/** The look staff chose for everyone, or null when the server cannot say (older server, no connection). */
+export async function serverLook(): Promise<Appearance['look'] | null> {
+  try {
+    const res = await fetch(`${API_URL}/public/appearance`);
+    return res.ok ? ((await res.json()) as Appearance).look : null;
+  } catch {
+    return null;
+  }
 }
 
 export const socialSignIn = (body: { provider: string; idToken: string; nonce?: string; accessCode?: string }) =>

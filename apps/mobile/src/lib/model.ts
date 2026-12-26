@@ -52,7 +52,7 @@ export interface Contact {
 export interface Field {
   label: string;
   value: string;
-  /** Hidden until the reader taps Show. */
+  /** Older records only: no longer used. Passwords and PINs are recognised by name (see access.ts). */
   secret?: boolean;
 }
 
@@ -75,7 +75,7 @@ export const DOC_TYPES: Array<{ id: DocType; title: string; tab: string; section
 
 export const docTypeById = (id: DocType | undefined) => DOC_TYPES.find((d) => d.id === (id ?? 'other'))!;
 
-/** A record. Most are Layer 1 (what and where); personal documents can be kept in Layer 2. */
+/** A record. Layer 1 when it is shared now, layer 2 when it waits for an emergency (see access.ts). */
 export interface RecordContent {
   kind: 'record';
   category: CategoryId;
@@ -86,7 +86,7 @@ export interface RecordContent {
   title: string;
   /** Who it is with. For personal documents: who issued it (e.g. "Australian Passport Office"). */
   provider?: string;
-  /** Personal documents only: passport, licence or certificate number. Masked until tapped. */
+  /** Personal documents only: passport, licence or certificate number. */
   docNumber?: string;
   /** Free words to find it by (e.g. "travel", "visa", "school"). Searched on this phone only. */
   tags?: string[];
@@ -97,21 +97,23 @@ export interface RecordContent {
   attachments?: Attachment[];
 }
 
-/** Layer 2: how to get in. Linked to a layer 1 record. */
+/** How to get in, plus any passwords or PINs. Linked to a record; always waits for an emergency. */
 export interface AccessContent {
   kind: 'access';
   parentId: string;
   signIn: string;
+  /** Passwords and PINs added to the record, kept here so they never open with "Share now". */
+  fields?: Field[];
 }
 
-/** Layer 3: take over or transfer. Linked to a layer 1 record. */
+/** Take over or transfer. Linked to a record; always waits for an emergency. */
 export interface TransferContent {
   kind: 'transfer';
   parentId: string;
   steps: string[];
 }
 
-/** Layer 1: the single-page emergency summary that onboarding starts with. */
+/** The single-page emergency summary that onboarding starts with. */
 export interface SummaryContent {
   kind: 'summary';
   callFirst: Contact[];
@@ -131,7 +133,16 @@ export interface NoteContent {
 /** Where the welcome note is saved: the layer decides when family can read it. */
 export const NOTE_LAYER = { now: 1, afterEmergency: 2 } as const;
 
-export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent | NoteContent;
+/** When nominees can see records: as soon as they join, or only once an emergency is confirmed. */
+export type FamilySees = 'now' | 'afterEmergency';
+
+/** The holder's answer to the setup question, for the whole vault. Any record can differ. Readable by nominees. */
+export interface SettingsContent {
+  kind: 'settings';
+  familySees: FamilySees;
+}
+
+export type EntryContent = RecordContent | AccessContent | TransferContent | SummaryContent | NoteContent | SettingsContent;
 
 export interface Entry<T extends EntryContent = EntryContent> {
   id: string;
@@ -142,12 +153,6 @@ export interface Entry<T extends EntryContent = EntryContent> {
   /** User ids this entry is shared with (owner's view only). */
   sharedWith: string[];
 }
-
-export const LAYER_LABELS: Record<Layer, { short: string; badge: string }> = {
-  1: { short: 'What and where', badge: 'Visible to family' },
-  2: { short: 'How to get in', badge: 'Needs verification' },
-  3: { short: 'Take over or transfer', badge: 'Released after emergency' },
-};
 
 /** "Essentials" used for the Keeper's completeness meter. */
 export const ESSENTIALS: CategoryId[] = CATEGORIES.map((c) => c.id);

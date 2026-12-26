@@ -149,9 +149,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => {
     void reportCrash(error);
   }, [error]);
-  const ink = dark ? '#FFFFFF' : '#003D2B';
+  const ink = dark ? '#FFFFFF' : '#111111';
   return (
-    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: dark ? '#00261B' : '#FAFAF8' }}>
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16, backgroundColor: dark ? '#000000' : '#FFFFFF' }}>
       <Text style={{ fontSize: 24, fontWeight: '600', color: ink }}>Something went wrong</Text>
       <Text style={{ fontSize: 16, lineHeight: 22, color: ink }}>
         Sorry, this screen stopped working. We have been sent the error (not your records). Your vault is safe.
@@ -159,9 +159,9 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       <Pressable
         accessibilityRole="button"
         onPress={() => void retry()}
-        style={{ backgroundColor: dark ? '#65B8A5' : '#005B45', borderRadius: 8, padding: 14, alignItems: 'center' }}
+        style={{ backgroundColor: dark ? '#FFFFFF' : '#111111', borderRadius: 8, padding: 14, alignItems: 'center' }}
       >
-        <Text style={{ color: dark ? '#003D2B' : '#FFFFFF', fontSize: 16, fontWeight: '600' }}>Try again</Text>
+        <Text style={{ color: dark ? '#111111' : '#FFFFFF', fontSize: 16, fontWeight: '600' }}>Try again</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={{ padding: 14, alignItems: 'center' }}>
         <Text style={{ color: ink, fontSize: 16 }}>Go to the start</Text>

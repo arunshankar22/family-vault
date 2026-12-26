@@ -1,3 +1,4 @@
+import { isSecretLabel } from './access';
 import { categoryById, docTypeById, type Entry, type RecordContent } from './model';
 
 /**
@@ -54,7 +55,7 @@ function parts(r: RecordContent): Part[] {
   }
   if (r.summary) out.push({ text: r.summary, weight: 2 });
   if (r.noteToFamily) out.push({ text: r.noteToFamily, weight: 1 });
-  for (const f of r.fields ?? []) out.push({ text: f.secret ? f.label : `${f.label} ${f.value}`, weight: 2 });
+  for (const f of r.fields ?? []) out.push({ text: isSecretLabel(f.label) ? f.label : `${f.label} ${f.value}`, weight: 2 });
   for (const c of r.contacts ?? []) out.push({ text: Object.values(c).filter((v) => typeof v === 'string').join(' '), weight: 1 });
   for (const a of r.attachments ?? []) out.push({ text: a.name.replace(/\.[a-z0-9]+$/i, ''), weight: 1 });
   return out;

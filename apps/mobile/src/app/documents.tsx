@@ -6,6 +6,7 @@ import { Button, Card, Header, Icon, ListGroup, ListRow, LockNote, Screen, Searc
 import { records } from '../features/selectors';
 import { docIcon, docTypeOf, expiryText, filesSummary, isPersonalDoc } from '../lib/documents';
 import { DOC_TYPES, type DocType, type Entry, type RecordContent } from '../lib/model';
+import { accessBadge } from '../lib/access';
 import { searchRecords } from '../lib/search';
 import { useSession } from '../lib/session';
 import { useTheme } from '../theme/theme';
@@ -97,13 +98,13 @@ export default function Documents() {
       {isOwner ? (
         <>
           <Button label="Scan or add a document" icon="document-scanner" onPress={() => router.push('/add-document')} />
-          <LockNote text="Every document is locked on this phone before it is uploaded. Family can open the ones you choose, and only after an emergency request unless you say otherwise." />
+          <LockNote text="Every document is locked on this phone before it is uploaded. You choose which ones nominees can see now and which wait for an emergency." />
         </>
       ) : docs.length === 0 && (vault?.openLayers ?? []).length < 2 ? (
         <Card style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
           <Icon name="verified-user" color={colors.brandPrimary} />
           <T variant="body" muted style={{ flex: 1 }}>
-            Most personal documents open only after an emergency request is verified and the waiting period ends.
+            Documents that were not shared now open after an emergency is confirmed.
           </T>
         </Card>
       ) : null}
@@ -117,7 +118,7 @@ function DocRow({ doc, vaultId, canShare }: { doc: Entry<RecordContent>; vaultId
   const expiry = expiryText(r.expiresOn);
   const files = filesSummary(r.attachments);
   const hasFiles = !!r.attachments?.length;
-  const bits = [expiry?.text, r.provider, files, doc.layer >= 2 ? `Layer ${doc.layer} protected` : null, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
+  const bits = [expiry?.text, r.provider, files, canShare ? accessBadge(doc.layer) : null, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
   return (
     <ListRow
       icon={docIcon(r)}

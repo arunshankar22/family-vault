@@ -298,6 +298,10 @@ export interface Store {
   /** Saves the tester's reply only if there is none yet. False if they already replied. */
   setFeedbackReply(id: string, reply: string, at: Date): Promise<boolean>;
 
+  /** App-wide settings chosen by staff (for example the look the app starts with). */
+  getSetting(key: string): Promise<string | null>;
+  putSetting(key: string, value: string): Promise<void>;
+
   /** Every account (for the staff Activity page). */
   listUsers(): Promise<UserRecord[]>;
   /** Adds the install, or updates its user, app details and last seen (first seen never changes). */

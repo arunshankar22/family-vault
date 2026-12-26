@@ -1,10 +1,14 @@
-import { CATEGORIES, type CategoryId, type Entry, type NoteContent, type RecordContent, type SummaryContent } from '../lib/model';
+import { CATEGORIES, type CategoryId, type Entry, type NoteContent, type RecordContent, type SettingsContent, type SummaryContent } from '../lib/model';
 
 export const records = (entries: Entry[]) =>
   entries.filter((e): e is Entry<RecordContent> => e.content.kind === 'record');
 
 export const summaryOf = (entries: Entry[]) =>
   entries.find((e): e is Entry<SummaryContent> => e.content.kind === 'summary') ?? null;
+
+/** The holder's answer to "When can your nominees see your information?", or null when not asked yet. */
+export const settingsOf = (entries: Entry[]) =>
+  entries.find((e): e is Entry<SettingsContent> => e.content.kind === 'settings') ?? null;
 
 /** The welcome note this phone can read, if any (the after-emergency one stays locked until release). */
 export const welcomeNoteOf = (entries: Entry[]) =>
@@ -39,4 +43,4 @@ export function categoryStats(entries: Entry[]): CategoryStat[] {
   });
 }
 
-export const lastUpdated = (entries: Entry[]) => entries.map((e) => e.updatedAt).sort().at(-1) ?? null;
+export const lastUpdated = (entries: Entry[]) => entries.filter((e) => e.content.kind !== 'settings').map((e) => e.updatedAt).sort().at(-1) ?? null;

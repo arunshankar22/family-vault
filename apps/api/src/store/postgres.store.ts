@@ -235,6 +235,18 @@ export class PostgresStore implements Store {
     return (res.rowCount ?? 0) > 0;
   }
 
+  async getSetting(key: string) {
+    const [r] = await this.rows('SELECT value FROM app_settings WHERE key = $1', [key]);
+    return r ? (r.value as string) : null;
+  }
+  async putSetting(key: string, value: string) {
+    await this.rows(
+      `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [key, value],
+    );
+  }
+
   async putFile(f: FileRecord) {
     await this.rows(
       'INSERT INTO files (vault_id, id, layer, size_bytes, created_at) VALUES ($1, $2, $3, $4, $5)',

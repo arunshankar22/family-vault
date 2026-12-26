@@ -6,11 +6,12 @@ import { AccountController, AdminController, PublicLinksController, SharingContr
 import { openapi } from '../src/contract/validation.js';
 import { AuthController, SignInMethodsController } from '../src/http/auth.controller.js';
 import { FeedbackController } from '../src/http/feedback.controller.js';
+import { AppearanceController } from '../src/http/appearance.controller.js';
 import { ActivityController } from '../src/http/activity.controller.js';
 
 /** Fails the build if the API drifts from the OpenAPI contract (routes added, removed or renamed). */
 describe('OpenAPI contract', () => {
-  const controllers = [AccountController, VaultsController, SharingController, AdminController, PublicLinksController, AuthController, SignInMethodsController, FeedbackController, ActivityController];
+  const controllers = [AccountController, VaultsController, SharingController, AdminController, PublicLinksController, AuthController, SignInMethodsController, FeedbackController, ActivityController, AppearanceController];
 
   const implemented = new Set<string>();
   for (const c of controllers) {

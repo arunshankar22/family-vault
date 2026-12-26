@@ -5,9 +5,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View } from 'react-native';
-import { Banner, Button, Card, Choice, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, T } from '../components/ui';
+import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, T } from '../components/ui';
 import { formatDate } from '../lib/documents';
-import { DOC_TYPES, type Attachment, type DocType, type Entry, type RecordContent } from '../lib/model';
+import { DOC_TYPES, type AccessContent, type Attachment, type DocType, type Entry, type FamilySees, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
+import { defaultSees, isSecretLabel, layerFor, seesFor } from '../lib/access';
+import { RecordAccessRow } from '../features/record-access';
+import { linked, settingsOf } from '../features/selectors';
+import { allFields, useSaveRecord, type PendingFile } from '../features/use-save-record';
 import { newId } from '../lib/ids';
 import { parseTags } from '../lib/search';
 import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
@@ -22,14 +26,6 @@ import { radius, space } from '../theme/tokens';
 
 /** Largest single file. Photos and scanned PDFs of IDs and certificates fit easily. */
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
-
-/** A picked file that is not uploaded yet: it is encrypted and uploaded on Save. */
-interface Pending {
-  key: string;
-  bytes: Uint8Array;
-  name: string;
-  mime: string;
-}
 
 /** Add or edit a personal document: category, photo or PDF, optional expiry reminder, note to family. */
 const ISSUER_EXAMPLES: Record<DocType, string> = {
@@ -47,7 +43,10 @@ const TAG_EXAMPLES: Record<DocType, string> = {
 
 export default function AddDocument() {
   const params = useLocalSearchParams<{ id?: string; type?: DocType; handoff?: string }>();
-  const { entries, vault, saveEntry, deleteEntry, uploadPhoto, readFile } = useSession();
+  const { entries, vault, deleteEntry } = useSession();
+  const saveRecord = useSaveRecord();
+  const usual = defaultSees(settingsOf(entries)?.content);
+
   const { colors } = useTheme();
   const existing = entries.find((e) => e.id === params.id) as Entry<RecordContent> | undefined;
   const itemId = useMemo(() => existing?.id ?? newId(), [existing?.id]);
@@ -62,10 +61,11 @@ export default function AddDocument() {
   const [tagText, setTagText] = useState((existing?.content.tags ?? []).join(', '));
   const [expiresOn, setExpiresOn] = useState<string | undefined>(existing?.content.expiresOn);
   const [note, setNote] = useState(existing?.content.noteToFamily ?? '');
-  const [layer, setLayer] = useState<1 | 2>(existing ? (existing.layer === 1 ? 1 : 2) : 2);
+  // Before the setup question is answered, documents wait for an emergency as they always have.
+  const [sees, setSees] = useState<FamilySees>(existing ? seesFor(existing.layer) : settingsOf(entries) ? usual : 'afterEmergency');
   const [kept, setKept] = useState<Attachment[]>(existing?.content.attachments ?? []);
-  const [pending, setPending] = useState<Pending[]>(() => (handoff?.files ?? []).map((f) => ({ ...f, key: newId() })));
-  const [extraFields, setExtraFields] = useState(existing?.content.fields ?? []);
+  const [pending, setPending] = useState<PendingFile[]>(() => (handoff?.files ?? []).map((f) => ({ ...f, key: newId() })));
+  const [extraFields, setExtraFields] = useState<FieldT[]>(() => allFields(existing, existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Text read from scans and photos on this phone, front and back together. Memory only, never saved.
@@ -95,7 +95,7 @@ export default function AddDocument() {
     );
   }
 
-  const add = (p: Omit<Pending, 'key'>, nameAsTitle = true) => {
+  const add = (p: Omit<PendingFile, 'key'>, nameAsTitle = true) => {
     if (p.bytes.length > MAX_FILE_BYTES) return setError('That file is over 15 MB. Try a smaller scan or a photo.');
     setPending((prev) => [...prev, { ...p, key: newId() }]);
     if (nameAsTitle && !title.trim()) setTitle(p.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 80));
@@ -158,7 +158,7 @@ export default function AddDocument() {
     if (s.extra?.length) {
       setExtraFields((prev) => {
         const have = new Set(prev.map((f) => f.label.toLowerCase()));
-        return [...prev, ...s.extra!.filter((e) => !have.has(e.label.toLowerCase())).map((e) => ({ label: e.label, value: e.value, secret: !!e.secret }))];
+        return [...prev, ...s.extra!.filter((e) => !have.has(e.label.toLowerCase())).map((e) => ({ label: e.label, value: e.value }))];
       });
     }
     setSuggestion(null);
@@ -239,19 +239,12 @@ export default function AddDocument() {
     if (!kept.length && !pending.length) return setError('Add a photo or PDF of the document.');
     setSaving(true);
     try {
-      // Files sit in the same layer as their document. If the layer changed, re-lock the kept ones for the new layer.
-      const attachments: Attachment[] = [];
-      for (const a of kept) {
-        if (existing && existing.layer !== layer) {
-          const bytes = await readFile(existing, a);
-          attachments.push(await uploadPhoto(bytes, layer, itemId, a.name, a.mime));
-        } else attachments.push(a);
-      }
-      for (const p of pending) attachments.push(await uploadPhoto(p.bytes, layer, itemId, p.name, p.mime));
-
-      const content: RecordContent = {
-        kind: 'record',
-        category: 'documents',
+      const access = existing ? (linked(entries, existing.id, 'access') as Entry<AccessContent> | null) : null;
+      const transfer = existing ? (linked(entries, existing.id, 'transfer') as Entry<TransferContent> | null) : null;
+      const content = {
+        ...existing?.content,
+        kind: 'record' as const,
+        category: 'documents' as const,
         docType,
         title: title.trim(),
         provider: issuer.trim() || undefined,
@@ -260,19 +253,20 @@ export default function AddDocument() {
         expiresOn,
         noteToFamily: note.trim() || undefined,
         fields: extraFields,
-        attachments,
       };
-      // Moving layers means a new record id in the new layer; the old one is removed.
-      if (existing && existing.layer !== layer) {
-        await saveEntry(content, layer, newId(), attachments.map((a) => a.fileId)).then(async (saved) => {
-          await deleteEntry(existing.id);
-          await cancelExpiryReminder(existing.id);
-          await remind(saved.id);
-        });
-      } else {
-        await saveEntry(content, layer, itemId, attachments.map((a) => a.fileId));
-        await remind(itemId);
-      }
+      const saved = await saveRecord({
+        existing,
+        id: itemId,
+        content,
+        kept,
+        pending,
+        layer: layerFor(sees),
+        signIn: access?.content.signIn ?? '',
+        steps: transfer?.content.steps ?? [],
+      });
+      if (existing && saved.id !== existing.id) await cancelExpiryReminder(existing.id);
+      await remind(saved.id);
+      if (existing && saved.id !== existing.id) return router.dismissTo({ pathname: '/item/[id]', params: { id: saved.id } });
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -417,7 +411,6 @@ export default function AddDocument() {
           placeholder={docType === 'identity' ? 'e.g. PA1234567' : 'e.g. certificate or roll number'}
           autoCapitalize="characters"
           autoCorrect={false}
-          hint="Hidden on screen until tapped. Locked on this phone like everything else."
         />
         <Field
           label="Tags (optional)"
@@ -434,7 +427,7 @@ export default function AddDocument() {
               {extraFields.map((f, i) => (
                 <ListRow
                   key={`${f.label}-${i}`}
-                  icon={f.secret ? 'visibility-off' : 'notes'}
+                  icon={isSecretLabel(f.label) ? 'lock' : 'notes'}
                   title={f.value}
                   subtitle={f.label}
                   right={<RemoveButton label={f.label} onPress={() => setExtraFields((prev) => prev.filter((_, j) => j !== i))} />}
@@ -473,26 +466,18 @@ export default function AddDocument() {
         <LockNote />
       </Card>
 
-      <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-        <T variant="label">Who can see it</T>
-        <Choice
-          title="Family, after an emergency request"
-          subtitle="Recommended for IDs and tax numbers. Opens only after proof and a waiting period you can cancel."
-          icon="verified-user"
-          selected={layer === 2}
-          onPress={() => setLayer(2)}
-        />
-        <Choice
-          title="Family now"
-          subtitle="Your nominees can see it straight away, like your other records."
-          icon="visibility"
-          selected={layer === 1}
-          onPress={() => setLayer(1)}
-        />
-        <T variant="caption" muted>
-          Either way you can also share it with one person from the document itself.
-        </T>
-      </View>
+      <RecordAccessRow
+        value={sees}
+        usual={usual}
+        onChange={setSees}
+        what="document"
+        name={title.trim() || undefined}
+        sharedNow="The document, its details and your note"
+        steps={false}
+      />
+      <T variant="caption" muted>
+        Either way you can also share it with one person from the document itself.
+      </T>
 
       <ErrorText error={error} />
       <Button label={saving ? 'Locking and saving…' : 'Save to vault'} icon="check" onPress={save} loading={saving} />

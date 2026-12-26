@@ -838,6 +838,51 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/vaults/{vaultId}/nominees/{nomineeId}/access:
+    parameters:
+      - { $ref: '#/components/parameters/VaultId' }
+      - { $ref: '#/components/parameters/NomineeId' }
+    put:
+      tags: [nominees]
+      operationId: putNomineeAccess
+      summary: |
+        The Keeper changes which layers this nominee may open. Once the nominee has joined, the Keeper's
+        device sends one wrapped key for each layer in the same call, so access never lapses in between.
+      security: [{ oauth2: [share.manage] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [layers, grants]
+              additionalProperties: false
+              properties:
+                layers:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Layer' }
+                grants:
+                  description: One key per layer, or empty while the invite has not been used.
+                  type: array
+                  maxItems: 3
+                  items: { $ref: '#/components/schemas/WrappedLayerKey' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Nominee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The keys sent do not match the layers, or the invite was used in the meantime. Reload and try again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /v1/emergency-requests/{requestId}/proof:
     parameters: [{ $ref: '#/components/parameters/RequestId' }]
     post:
@@ -1004,6 +1049,19 @@ paths:
         '204': { description: Revoked }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /public/appearance:
+    get:
+      tags: [account]
+      operationId: appearance
+      summary: Public. The look the app starts with, set by staff at /admin/appearance. A person's own choice on their phone wins.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appearance' }
 
   /public/auth/providers:
     get:
@@ -1996,6 +2054,12 @@ components:
         platform: { type: string, maxLength: 20 }
         os: { type: string, maxLength: 40 }
         channel: { type: string, maxLength: 40 }
+    Appearance:
+      type: object
+      required: [look]
+      additionalProperties: false
+      properties:
+        look: { type: string, enum: [mono, emerald], description: mono = black and white; emerald = emerald and gold. }
     InstallPing:
       type: object
       required: [installId]

@@ -24,8 +24,8 @@ export function NomineeWaiting({ refreshControl }: { refreshControl?: ComponentP
       </T>
       <T variant="bodyLarge" muted>
         A family member has chosen you to look after their records if something happens to them. Once their phone finishes
-        setting up your access, you&apos;ll see what they recorded and where (Layer 1). Sign-in and transfer steps stay locked
-        until you need them.
+        setting up your access, you&apos;ll see anything they chose to share now. The rest stays locked until an emergency
+        is confirmed.
       </T>
 
       {nomination?.status !== 'ready' ? (

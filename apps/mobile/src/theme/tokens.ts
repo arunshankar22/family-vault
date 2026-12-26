@@ -22,6 +22,9 @@ export const palette = {
     inkPrimary: '#003D2B',
     inkSecondary: '#4F655D',
     hairline: '#D5E6DF',
+    inputBorder: '#D5E6DF',
+    secondaryBg: '#E8F3EF',
+    secondaryBorder: 'transparent',
     heroBg: '#005B45',
     onHero: '#FFFFFF',
     onHeroMuted: '#FFE8A3',
@@ -46,6 +49,9 @@ export const palette = {
     inkPrimary: '#FFFFFF',
     inkSecondary: '#A7C4BA',
     hairline: '#14523F',
+    inputBorder: '#14523F',
+    secondaryBg: '#0B4A37',
+    secondaryBorder: 'transparent',
     heroBg: '#005B45',
     onHero: '#FFFFFF',
     onHeroMuted: '#FFE8A3',
@@ -58,6 +64,58 @@ export const palette = {
     dangerSoft: '#3D1A17',
   },
 } as const;
+
+/** The plain look: black on white (or white on black), with colour kept only for warnings, errors and success. */
+const mono: { light: Colors; dark: Colors } = {
+  light: {
+    ...palette.light,
+    brandPrimary: '#111111',
+    brandHover: '#3A3A3A',
+    onBrandPrimary: '#FFFFFF',
+    brandGold: '#DADADA',
+    brandGoldSoft: '#F2F2F2',
+    onBrandGold: '#111111',
+    canvas: '#FFFFFF',
+    surface: '#FFFFFF',
+    surfaceMuted: '#F2F2F2',
+    inkPrimary: '#111111',
+    inkSecondary: '#4A4A4A',
+    hairline: '#CFCFCF',
+    inputBorder: '#8A8A8A',
+    secondaryBg: '#FFFFFF',
+    secondaryBorder: '#111111',
+    heroBg: '#111111',
+    onHero: '#FFFFFF',
+    onHeroMuted: '#DADADA',
+    onGoldStrong: '#111111',
+  },
+  dark: {
+    ...palette.dark,
+    brandPrimary: '#FFFFFF',
+    brandHover: '#D0D0D0',
+    onBrandPrimary: '#111111',
+    brandGold: '#DADADA',
+    brandGoldSoft: '#2A2A2A',
+    onBrandGold: '#FFFFFF',
+    canvas: '#000000',
+    surface: '#121212',
+    surfaceMuted: '#242424',
+    inkPrimary: '#FFFFFF',
+    inkSecondary: '#BDBDBD',
+    hairline: '#3A3A3A',
+    inputBorder: '#7A7A7A',
+    secondaryBg: '#121212',
+    secondaryBorder: '#FFFFFF',
+    heroBg: '#242424',
+    onHero: '#FFFFFF',
+    onHeroMuted: '#DADADA',
+    onGoldStrong: '#111111',
+  },
+};
+
+/** The looks staff can start everyone on (/admin/appearance) and people can choose between in Settings. */
+export const LOOKS = { mono, emerald: palette as { light: Colors; dark: Colors } };
+export type Look = keyof typeof LOOKS;
 
 export type Colors = { [K in keyof typeof palette.light]: string };
 

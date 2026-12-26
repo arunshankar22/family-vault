@@ -147,7 +147,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
-  const bg = variant === 'primary' ? colors.brandPrimary : variant === 'danger' ? colors.dangerSoft : colors.surfaceMuted;
+  const bg = variant === 'primary' ? colors.brandPrimary : variant === 'danger' ? colors.dangerSoft : colors.secondaryBg;
   const fg = variant === 'primary' ? colors.onBrandPrimary : variant === 'danger' ? colors.danger : colors.inkPrimary;
   return (
     <Pressable
@@ -158,6 +158,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: pressed && variant === 'primary' ? colors.brandHover : bg, opacity: disabled ? 0.5 : 1 },
+        variant === 'secondary' && colors.secondaryBorder !== 'transparent' ? { borderWidth: 1, borderColor: colors.secondaryBorder } : null,
         style,
       ]}
     >
@@ -176,10 +177,11 @@ export function Button({
   );
 }
 
-export function Pill({ label, tone = 'brand', icon }: { label: string; tone?: 'brand' | 'gold' | 'muted' | 'success' | 'warning'; icon?: string }) {
+export function Pill({ label, tone = 'brand', icon }: { label: string; tone?: 'brand' | 'solid' | 'gold' | 'muted' | 'success' | 'warning'; icon?: string }) {
   const { colors } = useTheme();
   const map = {
     brand: [colors.surfaceMuted, colors.brandPrimary],
+    solid: [colors.brandPrimary, colors.onBrandPrimary],
     gold: [colors.brandGold, colors.onGoldStrong],
     muted: [colors.surfaceMuted, colors.inkSecondary],
     success: [colors.successSoft, colors.success],
@@ -308,7 +310,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
           { fontFamily: type.body.fontFamily, fontSize: type.body.fontSize },
           styles.input,
           wraps ? styles.inputWraps : styles.inputSingle,
-          { color: colors.inkPrimary, backgroundColor: colors.surface, borderColor: colors.hairline },
+          { color: colors.inkPrimary, backgroundColor: colors.surface, borderColor: colors.inputBorder },
           paragraph && { minHeight: 96 },
           props.style,
         ]}
@@ -322,8 +324,59 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   );
 }
 
-/** A value hidden until tapped, with a clear Show / Hide action. */
-export function SecretValue({ value, masked }: { value: string; masked: string }) {
+/** Pick one of a few words. Opens in place, so it works the same on iPhone and Android. */
+export function SelectField({ label, hint, value, options, onChange }: { label: string; hint?: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const { colors } = useTheme();
+  // A value saved earlier or read from a scan stays choosable even if it is not on the list.
+  const all = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <View style={{ gap: space.sm }}>
+      <T variant="label">{label}</T>
+      <View style={{ borderWidth: 1, borderRadius: 12, borderColor: colors.inputBorder, backgroundColor: colors.surface, overflow: 'hidden' }}>
+        <Pressable
+          onPress={() => setOpen(!open)}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}. ${value || 'Not chosen'}`}
+          accessibilityState={{ expanded: open }}
+          style={{ minHeight: touch.min, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+        >
+          <T variant="body" color={value ? colors.inkPrimary : colors.inkSecondary} style={{ flex: 1 }}>
+            {value || 'Choose one'}
+          </T>
+          <Icon name={open ? 'expand-less' : 'expand-more'} color={colors.inkSecondary} />
+        </Pressable>
+        {open
+          ? all.map((o) => (
+              <Pressable
+                key={o}
+                onPress={() => {
+                  onChange(o === value ? '' : o);
+                  setOpen(false);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: o === value }}
+                style={{ minHeight: touch.min, paddingHorizontal: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.sm, borderTopWidth: 1, borderTopColor: colors.hairline }}
+              >
+                <T variant="body" style={{ flex: 1 }}>
+                  {o}
+                </T>
+                {o === value ? <Icon name="check" size={20} /> : null}
+              </Pressable>
+            ))
+          : null}
+      </View>
+      {hint ? (
+        <T variant="caption" muted>
+          {hint}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
+/** A password or PIN: covered until tapped, with a clear Show / Hide action. Nothing of it shows while covered. */
+export function SecretValue({ value, masked = '••••••••' }: { value: string; masked?: string }) {
   const [shown, setShown] = useState(false);
   const { colors } = useTheme();
   return (
@@ -438,9 +491,12 @@ export function Choice({
   selected,
   onPress,
   kind = 'radio',
+  tag,
 }: {
   title: string;
   subtitle?: string;
+  /** A short label under the title, such as "Suggested". */
+  tag?: string;
   icon?: string;
   selected: boolean;
   onPress: () => void;
@@ -460,13 +516,14 @@ export function Choice({
       onPress={onPress}
       accessibilityRole={kind}
       accessibilityState={{ checked: selected }}
-      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      accessibilityLabel={[title, tag, subtitle].filter(Boolean).join('. ')}
       style={{
         flexDirection: 'row',
         gap: space.md,
         padding: space.lg,
         borderRadius: radius.card,
-        borderWidth: 1,
+        borderWidth: selected ? 2 : 1,
+        margin: selected ? 0 : 1, // the thicker border does not move the rows
         borderColor: selected ? colors.brandPrimary : colors.hairline,
         backgroundColor: colors.surface,
         alignItems: 'center',
@@ -475,6 +532,11 @@ export function Choice({
       {icon ? <Icon name={icon} color={colors.brandPrimary} /> : null}
       <View style={{ flex: 1 }}>
         <T variant="rowTitle">{title}</T>
+        {tag ? (
+          <View style={{ marginVertical: space.xs }}>
+            <Pill label={tag} tone="solid" />
+          </View>
+        ) : null}
         {subtitle ? (
           <T variant="caption" muted>
             {subtitle}

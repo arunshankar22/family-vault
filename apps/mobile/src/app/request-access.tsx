@@ -19,7 +19,7 @@ const REASONS: Array<{ id: CreateEmergencyRequest['reason']; label: string; deta
 
 /** Emergency access request (design: emergency_access_request). */
 export default function RequestAccess() {
-  const { requestEmergency, proofUploadAvailable, vault, nominees, me, requests } = useSession();
+  const { requestEmergency, proofUploadAvailable, vault, nominees, requests } = useSession();
   // A missed check-in may already have started a request: then only the proof is needed.
   const open = requests.find((r) => r.status === 'waiting');
   const { colors } = useTheme();
@@ -29,8 +29,6 @@ export default function RequestAccess() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const keeper = vault?.keeperName ?? 'The primary account holder';
-  const nomination = me?.nominations.find((n) => n.vaultId === vault?.id);
-  const locked = ([2, 3] as const).filter((l) => nomination?.layers.includes(l));
 
   useEffect(() => {
     proofUploadAvailable().then(setCanUpload, () => setCanUpload(false));
@@ -74,13 +72,13 @@ export default function RequestAccess() {
 
   return (
     <Screen>
-      <Header title="Emergency access" subtitle={locked.length ? `Layer ${locked.join(' & ')}` : undefined} />
+      <Header title="Emergency access" />
       <View style={{ gap: space.sm }}>
         <T variant="display" accessibilityRole="header">
-          Unlock sign-in and transfer steps
+          Open the records kept for you
         </T>
         <T variant="bodyLarge" muted>
-          To protect the family, Layer 2 and 3 keys stay locked until you confirm what happened. We tell {keeper} during a
+          To protect the family, these stay locked until you confirm what happened. We tell {keeper} during a
           short waiting period, in case this is a mistake.
         </T>
       </View>
@@ -152,7 +150,7 @@ export default function RequestAccess() {
         {[
           `${keeper}${nominees.length ? ' and other nominees are' : ' is'} notified straight away.`,
           `Our team checks the document while a ${reason === 'death' ? '3-day' : '7-day'} cancellable timer runs.`,
-          'Your phone receives the pre-shared keys and unlocks Layer 2 and 3 by itself.',
+          'Your phone then opens the records by itself.',
         ].map((line, i) => (
           <View key={i} style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
             <Pill label={`${i + 1}`} />

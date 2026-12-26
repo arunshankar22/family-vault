@@ -217,3 +217,10 @@ CREATE TABLE IF NOT EXISTS activity_events (
 );
 CREATE INDEX IF NOT EXISTS activity_events_at_idx ON activity_events(at);
 CREATE INDEX IF NOT EXISTS activity_events_user_idx ON activity_events(user_id, at DESC);
+
+-- App-wide settings chosen by staff, for example the look the app starts with (added 2026-12).
+CREATE TABLE IF NOT EXISTS app_settings (
+  key         text PRIMARY KEY,
+  value       text NOT NULL,
+  updated_at  timestamptz NOT NULL
+);

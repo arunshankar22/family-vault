@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, P
 import type { Request } from 'express';
 import { Public } from '../auth/auth.js';
 import { ActivityService } from '../domain/activity.service.js';
-import { AdminGate, STAFF_CSP, STAFF_CSS } from './admin-gate.js';
+import { AdminGate, STAFF_CSP, STAFF_CSS, STAFF_NAV } from './admin-gate.js';
 
 /**
  * Staff page for app usage in a browser: /admin/activity (same admin code as /admin/feedback).
@@ -150,7 +150,7 @@ const PAGE = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>App activity · FamilyVault</title>
 <link rel="stylesheet" href="/admin/activity/page.css"></head>
-<body><header><span class="logo">FV</span>FamilyVault · staff<nav><a href="/admin/feedback">Feedback</a><a href="/admin/activity">Activity</a></nav></header>
+<body><header><span class="logo">FV</span>FamilyVault · staff${STAFF_NAV}</header>
 <main id="app"></main><script src="/admin/activity/page.js"></script></body></html>`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

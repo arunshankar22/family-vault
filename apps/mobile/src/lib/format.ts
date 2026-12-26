@@ -15,11 +15,6 @@ export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
-export function maskValue(value: string): string {
-  const tail = value.replace(/\s/g, '').slice(-4);
-  return `•••• •••• ${tail}`;
-}
-
 export function initials(name: string): string {
   return name
     .split(/\s+/)

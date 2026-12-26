@@ -30,7 +30,7 @@ export function packageFor(entries: Entry[], sharedBy: string, files: LinkPackag
         });
       }
     } else if (c.kind === 'access') {
-      sections.push({ heading: 'How to sign in', rows: [{ label: 'Steps', value: c.signIn }] });
+      sections.push({ heading: 'How to sign in', rows: [...(c.signIn ? [{ label: 'Steps', value: c.signIn }] : []), ...(c.fields ?? [])] });
     } else if (c.kind === 'transfer') {
       sections.push({ heading: 'Take over or transfer', rows: c.steps.map((s, i) => ({ label: `Step ${i + 1}`, value: s })) });
     } else if (c.kind === 'summary') {

@@ -580,6 +580,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/vaults/{vaultId}/nominees/{nomineeId}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                nomineeId: components["parameters"]["NomineeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The Keeper changes which layers this nominee may open. Once the nominee has joined, the Keeper's
+         *     device sends one wrapped key for each layer in the same call, so access never lapses in between.
+         */
+        put: operations["putNomineeAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/emergency-requests/{requestId}/proof": {
         parameters: {
             query?: never;
@@ -708,6 +731,23 @@ export interface paths {
         post?: never;
         /** Stop a link working now. The sealed package is deleted. */
         delete: operations["revokeLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public. The look the app starts with, set by staff at /admin/appearance. A person's own choice on their phone wins. */
+        get: operations["appearance"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1391,6 +1431,13 @@ export interface components {
             platform?: string;
             os?: string;
             channel?: string;
+        };
+        Appearance: {
+            /**
+             * @description mono = black and white; emerald = emerald and gold.
+             * @enum {string}
+             */
+            look: "mono" | "emerald";
         };
         InstallPing: {
             /**
@@ -2653,6 +2700,49 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    putNomineeAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vaultId: components["parameters"]["VaultId"];
+                nomineeId: components["parameters"]["NomineeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    layers: components["schemas"]["Layer"][];
+                    /** @description One key per layer, or empty while the invite has not been used. */
+                    grants: components["schemas"]["WrappedLayerKey"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Nominee"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The keys sent do not match the layers, or the invite was used in the meantime. Reload and try again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     attachEmergencyProof: {
         parameters: {
             query?: never;
@@ -2872,6 +2962,26 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    appearance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appearance"];
+                };
+            };
         };
     };
     authProviders: {

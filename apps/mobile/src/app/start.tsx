@@ -43,7 +43,7 @@ export default function Start() {
         <View style={{ gap: space.xs }}>
           <T variant="title">Someone invited me</T>
           <T variant="body" muted>
-            Enter the code they gave you. You won&apos;t see their records today. They stay locked until you need them.
+            Enter the code they gave you. You&apos;ll see anything they chose to share now. The rest stays locked until an emergency is confirmed.
           </T>
         </View>
         <Field label="Personal invite code" hint="From the message the primary account holder sent you. Not the tester access code." value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
