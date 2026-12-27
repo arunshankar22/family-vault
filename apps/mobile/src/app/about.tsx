@@ -26,7 +26,7 @@ const WHY = [
   {
     icon: 'lock',
     title: 'Private by design, not by promise',
-    body: 'A place that holds all of this has to be safe even if it is broken into. So everything is locked on your phone, and we never hold the key.',
+    body: 'A place that holds all of this has to stay safe even if it is breached. So everything is encrypted on your phone, and we never hold the keys.',
   },
 ];
 

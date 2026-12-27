@@ -78,7 +78,7 @@ export default function Invite() {
       <Card style={{ gap: space.lg }}>
         <Field label="Their name" value={name} onChangeText={setName} placeholder="Priya" autoCapitalize="words" />
         <Field label="Who they are to you" value={relation} onChangeText={setRelation} placeholder="Wife" autoCapitalize="sentences" />
-        <LockNote text="Their name is locked on this phone too. We never see it." />
+        <LockNote text="Their name is encrypted on this phone too. We never see it." />
       </Card>
       <NomineeSees steps={steps} onChange={setSteps} />
       <ErrorText error={error} />

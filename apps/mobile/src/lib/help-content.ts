@@ -24,11 +24,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'How secure is it?',
-        a: 'Everything is locked on your phone before it is saved, and only you and the family you choose hold the keys. We never have them, so even if our servers were broken into, nobody could read your vault. It uses the same kind of locks as secure messaging apps, plus newer protection built to stay safe for decades. No app can promise perfect security, so we built FamilyVault so that a break-in at our end reveals only locked boxes.',
+        a: 'FamilyVault uses end-to-end, zero-knowledge encryption. Everything is encrypted on your phone before it is uploaded, and only you and the family you choose hold the keys. We never hold them, so even if our servers were breached, your vault would remain unreadable. We use widely reviewed encryption standards, plus post-quantum protection for keys shared with family. No system is immune to attack, so FamilyVault is designed so that a breach of our servers exposes only encrypted data.',
       },
       {
         q: 'How does it work?',
-        a: 'You add records and documents on your phone, and they are locked there before they are saved. You invite the family members you trust. Day to day they see only what you choose. In an emergency they ask for more, show proof, and wait a set time, which you can cancel if you are fine.',
+        a: 'You add records and documents on your phone, and they are encrypted there before they are saved. You invite the family members you trust. Day to day they see only what you choose. In an emergency they ask for more, show proof, and wait a set time, which you can cancel if you are fine.',
       },
       {
         q: 'Why should I use it?',
@@ -70,19 +70,19 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'What does “end-to-end encryption” mean?',
-        a: 'Think of each record as a letter in a locked box. It is locked on your phone, and only you and the family you choose have keys. It stays locked the whole way, from your phone to your family’s phone, and is only unlocked at either end.',
+        a: 'Your information is encrypted on your phone and can only be decrypted on the phones of you and the family you choose. It stays encrypted the whole way in between, including on our servers. Think of it as a safe that only you and your family hold keys to.',
       },
       {
         q: 'You say even you can’t see what’s in my vault. What does that mean?',
-        a: 'We store the locked box for you, but we never get a key. Your passphrase and keys stay on your phone. To us, our staff and anyone who breaks into our servers, your vault looks like random noise. Titles and categories are locked too, so we can’t even tell what kind of records you keep.',
+        a: 'FamilyVault is built on a zero-knowledge model. We store your encrypted data, but never your passphrase or encryption keys, which stay on your phone. To us, our staff and any attacker, your vault is unreadable. Titles and categories are encrypted too, so we cannot even tell what kind of records you keep.',
       },
       {
-        q: 'What if FamilyVault gets hacked?',
-        a: 'Whoever broke in would only find locked boxes they cannot open, because the keys are never on our servers.',
+        q: 'What if FamilyVault is breached?',
+        a: 'An attacker would find only encrypted data they cannot read, because the encryption keys are never on our servers.',
       },
       {
         q: 'Is my information stored in the cloud?',
-        a: 'Yes, but only the locked copy. That is how it stays safe if you lose your phone, and how your family can receive it. The test version uses a server in Singapore, so please use synthetic data only. We plan to keep real data in Australia.',
+        a: 'Yes, but only in encrypted form. That is how it stays safe if you lose your phone, and how your family can receive it. The test version uses a server in Singapore, so please use synthetic data only. We plan to keep real data in Australia.',
       },
       {
         q: 'What can FamilyVault see?',
@@ -90,11 +90,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'Could anyone force you to hand my vault over?',
-        a: 'Even if we were asked, we could only hand over the locked copy, which nobody can read without your key.',
+        a: 'Even if we were legally required to, we could only hand over encrypted data, which cannot be read without your keys.',
       },
       {
         q: 'Why don’t you use blockchain or other new technology?',
-        a: 'Blockchain is built to share records publicly and keep them forever, which is the opposite of what a private family vault needs. It would also make it impossible to delete something. We use proven, widely checked encryption instead, plus newer protection built for the future.',
+        a: 'Blockchain is built to share records publicly and keep them forever, which is the opposite of what a private family vault needs. It would also make it impossible to delete something. We use proven, widely reviewed encryption instead, plus post-quantum protection built for the future.',
       },
     ],
   },
@@ -109,7 +109,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'What if I forget my passphrase?',
-        a: 'Use your recovery kit. We can’t reset it for you, because we never had it. That is the price of nobody else being able to get in.',
+        a: 'Use your recovery kit. We can’t reset it for you, because we never had it. That is the trade-off of zero-knowledge security: nobody else can get in either.',
       },
       {
         q: 'What if I lose my passphrase and my recovery kit?',
@@ -117,11 +117,11 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'What if my phone is flat, or I have no internet?',
-        a: 'FamilyVault needs the internet to open your vault, and it keeps nothing readable on the phone. When you are offline or your phone is flat, you can use another phone with your recovery kit once you are back online. For something you may need anywhere, such as your insurance details on a trip, make a PDF of that record before you go (open the record, tap Share, then Download PDF).',
+        a: 'FamilyVault needs the internet to open your vault, and it never stores your vault unencrypted on the phone. When you are offline or your phone is flat, you can use another phone with your recovery kit once you are back online. For something you may need anywhere, such as your insurance details on a trip, make a PDF of that record before you go (open the record, tap Share, then Download PDF).',
       },
       {
         q: 'Where can I keep a backup?',
-        a: 'Your locked vault is already backed up on our servers, so a lost phone loses nothing. What you must back up yourself is your recovery kit: on paper with your will, or with someone you trust. You can also make a PDF of a single record, but a PDF or printout is not locked, so store it as carefully as the original paper.',
+        a: 'Your encrypted vault is already backed up on our servers, so a lost phone loses nothing. What you must back up yourself is your recovery kit: on paper with your will, or with someone you trust. You can also make a PDF of a single record, but a PDF or printout is not encrypted, so store it as carefully as the original paper.',
       },
       {
         q: 'How do I make sure I never get locked out?',
@@ -140,7 +140,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'What if someone picks up my phone?',
-        a: 'The vault locks as soon as you leave the app. They would still need your passphrase, or your Face ID or fingerprint, before anything could be opened.',
+        a: 'The vault locks automatically as soon as you leave the app. Anyone holding your phone would still need your passphrase, Face ID or fingerprint to open it.',
       },
       {
         q: 'Should I save passwords in FamilyVault?',
@@ -148,7 +148,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'Are there any risks in using it?',
-        a: 'Three to know about. If you lose both your passphrase and your recovery kit, the vault can’t be opened. Anyone you give access to can read what you shared, so choose carefully. And a PDF or printout you make is not locked.',
+        a: 'Three to know about. If you lose both your passphrase and your recovery kit, the vault can’t be opened. Anyone you give access to can read what you shared, so choose carefully. And a PDF or printout you make is not encrypted.',
       },
     ],
   },
@@ -159,7 +159,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'How does the app get updated?',
-        a: 'Like any other app, through the App Store or Google Play. Small fixes can also arrive on their own when you open the app. Updates never unlock or change your records.',
+        a: 'Like any other app, through the App Store or Google Play. Small fixes can also arrive on their own when you open the app. Updates never decrypt or change your records.',
       },
       {
         q: 'What should I know before I subscribe?',

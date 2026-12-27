@@ -101,7 +101,7 @@ export default function Documents() {
       {isOwner ? (
         <>
           <Button label="Scan or add a document" icon="document-scanner" onPress={() => router.push('/add-document')} />
-          <LockNote text="Every document is locked on this phone before it is uploaded. You choose which ones nominees can see now and which wait for an emergency." />
+          <LockNote text="Every document is encrypted on this phone before it is uploaded. You choose which ones nominees can see now and which wait for an emergency." />
         </>
       ) : docs.length === 0 && (vault?.openLayers ?? []).length < 2 ? (
         <Card style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>

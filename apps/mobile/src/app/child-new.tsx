@@ -46,7 +46,7 @@ export default function NewChild() {
               : `This phone will remind you on ${formatDate(adultYmd(day))}, when they turn 18 and can take it over.`}
           </T>
         ) : null}
-        <LockNote text="The name and birthday are locked on this phone. Our server only knows this is a child's vault." />
+        <LockNote text="The name and birthday are encrypted on this phone. Our server only knows this is a child's vault." />
         <Button label="Create their vault" icon="child-care" onPress={save} loading={busy} disabled={name.trim().length < 1 || !day} />
       </Card>
       <ErrorText error={error} />

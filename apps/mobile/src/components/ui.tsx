@@ -412,7 +412,7 @@ export function Banner({ text, tone = 'muted', icon = 'info-outline' }: { text: 
 }
 
 /** A small lock line under a sensitive field: what happens to it, in plain words. */
-export function LockNote({ text = 'Locked on this phone before it is saved. Only you and your nominated contacts can open it.' }: { text?: string }) {
+export function LockNote({ text = 'Encrypted on this phone before it is saved. Only you and your nominated contacts can open it.' }: { text?: string }) {
   const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', gap: space.xs, alignItems: 'center' }} accessibilityRole="text">

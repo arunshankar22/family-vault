@@ -337,7 +337,7 @@ export default function Edit() {
                 key={a.key}
                 icon="description"
                 title={a.name}
-                subtitle={`${Math.ceil(a.size / 1024)} KB · ${a.saved ? 'saved' : 'locked and uploaded when you save'}`}
+                subtitle={`${Math.ceil(a.size / 1024)} KB · ${a.saved ? 'saved' : 'encrypted and uploaded when you save'}`}
                 right={
                   <Pressable
                     onPress={() => (a.saved ? setKept((k) => k.filter((x) => x.fileId !== a.key)) : setPending((k) => k.filter((x) => x.key !== a.key)))}
