@@ -100,7 +100,7 @@ export default function RequestAccess() {
 
       <View style={{ gap: space.sm }}>
         <T variant="section">{open ? 'Upload supporting document' : '2. Upload supporting document'}</T>
-        <LockNote text="Locked on this phone so only our verification team can open it." />
+        <LockNote text="Encrypted on this phone so only our verification team can open it." />
         {proof ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <Icon name={proof.mime.startsWith('image/') ? 'image' : 'description'} />
