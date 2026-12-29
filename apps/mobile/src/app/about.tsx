@@ -11,22 +11,22 @@ const WHY = [
   {
     icon: 'search-off',
     title: 'Families are left searching',
-    body: 'When someone dies or becomes seriously ill, the people left behind often spend months hunting for accounts, policies, papers and passwords, while they are grieving.',
+    body: 'When someone dies or becomes seriously ill, their family can spend months tracking down accounts, policies and paperwork while grieving.',
   },
   {
     icon: 'public',
     title: 'Many families live across two countries',
-    body: 'Super, Medicare, property and insurance here. Bank accounts, land and gold back home. Most vault apps are built for one country. FamilyVault is built in Australia for families like these.',
+    body: 'Super, Medicare and property here; bank accounts, land and gold back home. Most vault apps cover one country. FamilyVault is built in Australia for families like these.',
   },
   {
     icon: 'family-restroom',
     title: 'Help that arrives at the right time',
-    body: 'You decide now who should be able to see what. Your family gets a clear list of what exists, where it is, and who to call first, and the rest only when it is truly needed.',
+    body: 'You decide now who sees what. Your family gets a clear list of what you have and who to call, and the rest only when it’s needed.',
   },
   {
     icon: 'lock',
     title: 'Private by design, not by promise',
-    body: 'A place that holds all of this has to stay safe even if it is breached. So everything is encrypted on your phone, and we never hold the keys.',
+    body: 'Everything is encrypted on your phone, and we never hold the keys. Your vault stays private even if our servers are breached.',
   },
 ];
 
@@ -42,7 +42,7 @@ export default function About() {
           So your family is never left guessing
         </T>
         <T variant="bodyLarge" muted>
-          Why we are building FamilyVault, and plain answers to the questions people ask us.
+          Why we built FamilyVault, and straight answers to common questions.
         </T>
       </View>
 

@@ -24,15 +24,15 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'How secure is it?',
-        a: 'FamilyVault uses end-to-end, zero-knowledge encryption. Everything is encrypted on your phone before it is uploaded, and only you and the family you choose hold the keys. We never hold them, so even if our servers were breached, your vault would remain unreadable. We use widely reviewed encryption standards, plus post-quantum protection for keys shared with family. No system is immune to attack, so FamilyVault is designed so that a breach of our servers exposes only encrypted data.',
+        a: 'Your vault is end-to-end encrypted on your phone before it is uploaded. Only you and your nominated contacts hold the keys, never us. If our servers were ever breached, attackers would get only encrypted data they can’t read.',
       },
       {
         q: 'How does it work?',
-        a: 'You add records and documents on your phone, and they are encrypted there before they are saved. You invite the family members you trust. Day to day they see only what you choose. In an emergency they ask for more, show proof, and wait a set time, which you can cancel if you are fine.',
+        a: 'Add your records and documents, and they are encrypted on your phone. Invite the family you trust. Day to day they see only what you choose. In an emergency they request more, provide proof and wait a set time, which you can cancel.',
       },
       {
         q: 'Why should I use it?',
-        a: 'So the people you love are not left guessing at the hardest time. FamilyVault gives them a clear list of what exists, where it is, and who to call first, without giving anyone your private details before they need them.',
+        a: 'So your family isn’t left guessing at the worst possible time. They get a clear list of what you have, where it is and who to call, without seeing your private details before they need them.',
       },
     ],
   },
@@ -43,23 +43,23 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'What is FamilyVault?',
-        a: 'One safe place for the things your family would need if you were suddenly not around: bank and super accounts, insurance, property, bills, IDs, wills, and who to call. You choose who in your family can see it, and when.',
+        a: 'A secure place for what your family would need if something happened to you: bank and super accounts, insurance, property, bills, ID, your will and key contacts. You decide who sees what, and when.',
       },
       {
         q: 'Who is it for?',
-        a: 'Anyone who keeps track of the family’s money, papers and accounts, so the rest of the family would be left guessing without them. It also suits parents setting things up for their children, and families looking after ageing parents.',
+        a: 'Anyone who looks after the family’s money, paperwork or accounts. It also suits parents setting things up for their kids, and families caring for ageing parents.',
       },
       {
         q: 'When should I start?',
-        a: 'Now, while you are well. It works best when it is ready long before anyone needs it. Start with a few important things, such as your main bank, super and insurance, and add more over time.',
+        a: 'Now, while you’re well. Start with the essentials, such as your main bank, super and insurance, and add more over time.',
       },
       {
         q: 'How does my family get in if something happens to me?',
-        a: 'Only people you invited can ask. For sensitive records they send proof, such as a death certificate, and then wait. If you are fine, you can cancel their request during that wait.',
+        a: 'Only people you’ve invited can ask. For sensitive records they provide proof, such as a death certificate, then wait a set time. If you’re fine, you can cancel.',
       },
       {
         q: 'Is it “set and forget”?',
-        a: 'Mostly, but not completely. Once it is set up, update it when something changes, like a new bank or a new policy. The app reminds you before a saved document expires. You can also turn on regular check-ins: if you stop answering them, your family is alerted.',
+        a: 'Mostly. Update it when something changes, such as a new bank or policy. The app reminds you before saved documents expire, and optional check-ins alert your family if you stop responding.',
       },
     ],
   },
@@ -70,31 +70,31 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'What does “end-to-end encryption” mean?',
-        a: 'Your information is encrypted on your phone and can only be decrypted on the phones of you and the family you choose. It stays encrypted the whole way in between, including on our servers. Think of it as a safe that only you and your family hold keys to.',
+        a: 'Your information is encrypted on your phone and can only be decrypted on your phone and the phones of the family you choose. It stays encrypted everywhere in between, including on our servers.',
       },
       {
         q: 'You say even you can’t see what’s in my vault. What does that mean?',
-        a: 'FamilyVault is built on a zero-knowledge model. We store your encrypted data, but never your passphrase or encryption keys, which stay on your phone. To us, our staff and any attacker, your vault is unreadable. Titles and categories are encrypted too, so we cannot even tell what kind of records you keep.',
+        a: 'We use zero-knowledge encryption. We store your encrypted data but never your passphrase or keys, so neither we nor our staff can read it. Even titles and categories are encrypted.',
       },
       {
         q: 'What if FamilyVault is breached?',
-        a: 'An attacker would find only encrypted data they cannot read, because the encryption keys are never on our servers.',
+        a: 'Attackers would get only encrypted data. The keys are never on our servers, so they couldn’t read it.',
       },
       {
         q: 'Is my information stored in the cloud?',
-        a: 'Yes, but only in encrypted form. That is how it stays safe if you lose your phone, and how your family can receive it. The test version uses a server in Singapore, so please use synthetic data only. We plan to keep real data in Australia.',
+        a: 'Yes, but only in encrypted form, so it survives a lost phone and can reach your family. The test version uses a server in Singapore, so please use synthetic data only. We plan to keep real data in Australia.',
       },
       {
         q: 'What can FamilyVault see?',
-        a: 'That you have an account, when the app is opened, and which screens are used, so we can fix problems. We never see what you write or upload, or your email.',
+        a: 'Only that you have an account, when the app is opened and which screens are used, so we can fix problems. Never what you write or upload, and never your email.',
       },
       {
         q: 'Could anyone force you to hand my vault over?',
-        a: 'Even if we were legally required to, we could only hand over encrypted data, which cannot be read without your keys.',
+        a: 'We could only hand over encrypted data, which can’t be read without your keys.',
       },
       {
         q: 'Why don’t you use blockchain or other new technology?',
-        a: 'Blockchain is built to share records publicly and keep them forever, which is the opposite of what a private family vault needs. It would also make it impossible to delete something. We use proven, widely reviewed encryption instead, plus post-quantum protection built for the future.',
+        a: 'Blockchain is designed to make records public and permanent, which is the opposite of what a private vault needs. We use proven, independently reviewed encryption, plus post-quantum protection for the future.',
       },
     ],
   },
@@ -105,27 +105,27 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'What if I lose my phone or it breaks?',
-        a: 'Your vault is not lost. Install FamilyVault on another phone, sign in, and use your recovery kit. Everything comes back just as it was.',
+        a: 'Nothing is lost. Install FamilyVault on a new phone, sign in and use your recovery kit.',
       },
       {
         q: 'What if I forget my passphrase?',
-        a: 'Use your recovery kit. We can’t reset it for you, because we never had it. That is the trade-off of zero-knowledge security: nobody else can get in either.',
+        a: 'Use your recovery kit. We can’t reset it because we never have it. That’s what keeps everyone else out.',
       },
       {
         q: 'What if I lose my passphrase and my recovery kit?',
-        a: 'Then nobody, including us, can open your vault again. This is the one real risk of a vault that only you can open. Keep your recovery kit somewhere safe, and keep a second copy in another place.',
+        a: 'Then no one, including us, can open your vault. Keep your recovery kit somewhere safe, with a second copy in another place.',
       },
       {
         q: 'What if my phone is flat, or I have no internet?',
-        a: 'FamilyVault needs the internet to open your vault, and it never stores your vault unencrypted on the phone. When you are offline or your phone is flat, you can use another phone with your recovery kit once you are back online. For something you may need anywhere, such as your insurance details on a trip, make a PDF of that record before you go (open the record, tap Share, then Download PDF).',
+        a: 'You need an internet connection to open your vault, as nothing is stored unencrypted on your phone. For anything you might need offline, such as travel insurance, save a PDF of that record beforehand (open the record, tap Share, then Download PDF).',
       },
       {
         q: 'Where can I keep a backup?',
-        a: 'Your encrypted vault is already backed up on our servers, so a lost phone loses nothing. What you must back up yourself is your recovery kit: on paper with your will, or with someone you trust. You can also make a PDF of a single record, but a PDF or printout is not encrypted, so store it as carefully as the original paper.',
+        a: 'Your encrypted vault is already backed up on our servers. You only need to back up your recovery kit: on paper with your will, or with someone you trust. PDFs and printouts aren’t encrypted, so store them carefully.',
       },
       {
         q: 'How do I make sure I never get locked out?',
-        a: 'Keep your recovery kit in two safe places. Turn on Face ID or fingerprint so you rarely have to type your passphrase. Choose a passphrase you will remember, and open the app now and then so it stays familiar.',
+        a: 'Keep your recovery kit in two safe places, turn on Face ID or fingerprint, and choose a passphrase you’ll remember.',
       },
     ],
   },
@@ -136,19 +136,19 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'What can I do to keep my vault safe?',
-        a: 'Use a long passphrase that you don’t use anywhere else. Turn on Face ID or fingerprint. Keep a screen lock on your phone. Store your recovery kit away from your phone. Only invite people you truly trust, and check who you have invited from time to time.',
+        a: 'Use a long passphrase you don’t use anywhere else, turn on Face ID or fingerprint, keep a screen lock on your phone, store your recovery kit away from your phone, and only invite people you trust.',
       },
       {
         q: 'What if someone picks up my phone?',
-        a: 'The vault locks automatically as soon as you leave the app. Anyone holding your phone would still need your passphrase, Face ID or fingerprint to open it.',
+        a: 'The vault locks as soon as you leave the app. They’d still need your passphrase, Face ID or fingerprint to open it.',
       },
       {
         q: 'Should I save passwords in FamilyVault?',
-        a: 'You can, but for bank accounts it is usually better to save where the account is and who to call. After a death, banks have their own process and families usually should not sign in as the person who died.',
+        a: 'You can, but for bank accounts it’s usually better to record where the account is and who to call. After a death, banks have their own process, and family generally shouldn’t log in as the person who died.',
       },
       {
         q: 'Are there any risks in using it?',
-        a: 'Three to know about. If you lose both your passphrase and your recovery kit, the vault can’t be opened. Anyone you give access to can read what you shared, so choose carefully. And a PDF or printout you make is not encrypted.',
+        a: 'Three: if you lose both your passphrase and recovery kit, the vault can’t be opened; anyone you share with can read what you shared; and PDFs or printouts aren’t encrypted.',
       },
     ],
   },
@@ -159,11 +159,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     questions: [
       {
         q: 'How does the app get updated?',
-        a: 'Like any other app, through the App Store or Google Play. Small fixes can also arrive on their own when you open the app. Updates never decrypt or change your records.',
+        a: 'Through the App Store or Google Play, like any app. Small fixes can also arrive automatically when you open it. Updates never decrypt or change your records.',
       },
       {
         q: 'What should I know before I subscribe?',
-        a: 'FamilyVault is free while it is being tested, and you can’t subscribe yet. Before you rely on any vault app, check three things: you have saved your recovery kit, you have invited at least one person you trust, and you know that nobody, including us, can get you back in without your passphrase or recovery kit.',
+        a: 'FamilyVault is free during testing, and subscriptions aren’t available yet. Before relying on it, save your recovery kit, invite at least one person you trust, and remember that no one, including us, can get you back in without your passphrase or recovery kit.',
       },
     ],
   },

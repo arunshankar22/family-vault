@@ -9,22 +9,22 @@ const POINTS = [
   {
     icon: 'lock',
     title: 'Only you and your nominated contacts can open it',
-    body: 'Everything is encrypted on your phone before it is saved. We only ever hold encrypted data, so not even our team can read it.',
+    body: 'Everything is encrypted on your phone before it’s saved. We only hold encrypted data, so even our team can’t read it.',
   },
   {
     icon: 'family-restroom',
     title: 'Family gets in only the way you set up',
-    body: 'You choose who can ever be granted access. Sensitive records need proof and a waiting period, and you can stop it if you are fine.',
+    body: 'You choose who can be given access. Sensitive records need proof and a waiting period, which you can cancel.',
   },
   {
     icon: 'key',
     title: 'Your passphrase stays on your phone',
-    body: 'We never see it, so we cannot reset it. You get a recovery kit to keep somewhere safe, such as with your will.',
+    body: 'We never see it, so we can’t reset it. Keep your recovery kit somewhere safe, such as with your will.',
   },
   {
     icon: 'visibility-off',
     title: 'We don’t keep your email',
-    body: 'Apple, Google or Microsoft only verify your identity. They never see your vault, and we store only an account identifier.',
+    body: 'Apple, Google or Microsoft only confirm who you are. They never see your vault, and we store only an account ID.',
   },
 ];
 
