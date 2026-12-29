@@ -11,40 +11,40 @@ const PROMISES = [
   {
     icon: 'lock',
     title: 'Only you and your nominated contacts can open it',
-    body: 'Not FamilyVault, not our staff, and not an attacker who breaches our servers. We store only encrypted data and never hold your encryption keys.',
+    body: 'Not FamilyVault, not our staff, and not anyone who breaches our servers. We store only encrypted data and never hold your keys.',
   },
   {
     icon: 'smartphone',
     title: 'Encrypted on your phone before it leaves your hand',
-    body: 'Every record, photo and document is encrypted on this phone first. Whatever travels over the internet or sits on our servers is unreadable without your keys.',
+    body: 'Every record, photo and document is encrypted on your phone first. Without your keys, it can’t be read in transit or on our servers.',
   },
   {
     icon: 'family-restroom',
     title: 'Access only for the people you nominate',
-    body: 'Only people you invite can ever be granted access. Sensitive information is released only after proof, such as a death certificate, and a waiting period. If you are fine, you can cancel the request at any time during that wait.',
+    body: 'Only people you invite can be given access. Sensitive information is released only after proof, such as a death certificate, and a waiting period you can cancel.',
   },
   {
     icon: 'key',
     title: 'We can’t reset your passphrase',
-    body: 'We have no access to your vault, so we cannot reset or recover your passphrase. Your recovery kit is the only way back in. Keep it somewhere safe, for example with your will.',
+    body: 'We never have it, so we can’t reset it. Your recovery kit is the only way back in, so keep it somewhere safe, such as with your will.',
   },
   {
     icon: 'visibility-off',
     title: 'We don’t keep your email',
-    body: 'When you sign in with Apple, Google or Microsoft, they only verify your identity. We store an account identifier, never your email, and they never see your vault.',
+    body: 'Apple, Google or Microsoft only confirm who you are. We store an account ID, never your email, and they never see your vault.',
   },
   {
     icon: 'hourglass-bottom',
     title: 'Built to stay private for decades',
-    body: 'A family vault may need to stay confidential for 20 years or more. Keys shared with family use post-quantum protection, designed to hold up against the far more powerful computers expected in future.',
+    body: 'Your vault may need to stay private for 20 years or more. Keys shared with family use post-quantum protection, designed to withstand the more powerful computers of the future.',
   },
 ];
 
 /** End-to-end encryption without jargon: one picture, then three short lines. */
 const E2E_STEPS = [
-  'Think of each record as a document in a safe. It is encrypted on your phone, and only you and the family you choose hold the keys.',
-  'We store and deliver the encrypted data, but we never hold a key. To us, and to any attacker who breaches our systems, it is unreadable.',
-  '“End to end” means it stays encrypted the whole way, from your phone to your family’s phone, and is decrypted only on those devices.',
+  'Your records are encrypted on your phone. Only you and the family you choose hold the keys.',
+  'We store and deliver the encrypted data but never hold a key, so it’s unreadable to us and to any attacker.',
+  '“End to end” means it stays encrypted all the way from your phone to theirs, and is decrypted only on those phones.',
 ];
 
 const DETAILS = [
@@ -67,7 +67,7 @@ export default function Protection() {
           Your vault is yours alone
         </T>
         <T variant="bodyLarge" muted>
-          Here is what we promise, in plain words.
+          Our promises to you.
         </T>
       </View>
 
