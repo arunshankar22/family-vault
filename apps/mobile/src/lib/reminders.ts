@@ -1,42 +1,55 @@
 import * as Notifications from 'expo-notifications';
-import { daysUntil } from './documents';
+import { Alert } from 'react-native';
+import { planReminders, type DatedRecord } from './renewals';
 
-/** How long before expiry the reminder comes. */
-export const REMIND_DAYS_BEFORE = 30;
+const PREFIX = 'fv-renewal-';
+/** One reminder per document, set only when it was saved: how earlier versions did it. */
+const OLD_PREFIX = 'fv-expiry-';
 
-const idFor = (itemId: string) => `fv-expiry-${itemId}`;
-
-/**
- * A reminder on this phone before a document expires. It is scheduled locally:
- * nothing goes to a server, and the text never names the document, so nothing
- * private shows on the lock screen.
- */
-export async function scheduleExpiryReminder(itemId: string, expiresOn: string | undefined): Promise<'scheduled' | 'none' | 'not-allowed'> {
+/** Asks to send notifications when someone saves a date, and says so when they are turned off. */
+export async function askForReminders(): Promise<void> {
   try {
-    await Notifications.cancelScheduledNotificationAsync(idFor(itemId)).catch(() => undefined);
-    if (!expiresOn) return 'none';
-    const days = daysUntil(expiresOn);
-    if (days < 1) return 'none';
     let perm = await Notifications.getPermissionsAsync();
     if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
-    if (!perm.granted) return 'not-allowed';
-    const [y, m, d] = expiresOn.split('-').map(Number);
-    const when = new Date(y, m - 1, d - Math.min(REMIND_DAYS_BEFORE, days - 1), 9, 0, 0);
-    if (when.getTime() <= Date.now()) when.setTime(Date.now() + 60 * 60_000);
-    await Notifications.scheduleNotificationAsync({
-      identifier: idFor(itemId),
-      content: { title: 'A document expires soon', body: 'Open FamilyVault to see which one and renew it in time.' },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
-    });
-    return 'scheduled';
+    if (!perm.granted) Alert.alert('Reminders are off', 'Your date will still be saved. To be reminded, turn on notifications for FamilyVault in the phone settings.');
   } catch {
-    // Reminders are a convenience; never block saving a document.
-    return 'none';
+    // Reminders are a convenience; never block saving a record.
   }
 }
 
-export async function cancelExpiryReminder(itemId: string): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(idFor(itemId)).catch(() => undefined);
+let queue: Promise<void> = Promise.resolve();
+let done = '';
+
+async function replaceAll(records: DatedRecord[]): Promise<void> {
+  try {
+    if (!(await Notifications.getPermissionsAsync()).granted) return;
+    const plan = planReminders(records);
+    const key = JSON.stringify(plan);
+    if (key === done) return;
+    done = '';
+    for (const n of await Notifications.getAllScheduledNotificationsAsync()) {
+      if (n.identifier.startsWith(PREFIX) || n.identifier.startsWith(OLD_PREFIX)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+    }
+    for (const p of plan) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${PREFIX}${p.at}`,
+        content: { title: p.title, body: p.body, data: p.open ? { open: '/item', id: p.open.id, vault: p.open.vaultId } : { open: '/coming-up' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at) },
+      });
+    }
+    done = key;
+  } catch {
+    // Tried again the next time the vault opens or changes.
+  }
+}
+
+/**
+ * Makes the reminders on this phone match the open vaults. Runs whenever they load or change, so a new
+ * phone catches up as soon as the app is opened. Everything stays on the phone: the server cannot read dates.
+ */
+export function syncRenewalReminders(records: DatedRecord[]): Promise<void> {
+  queue = queue.then(() => replaceAll(records));
+  return queue;
 }
 
 const adultId = (vaultId: string) => `fv-adult-${vaultId}`;

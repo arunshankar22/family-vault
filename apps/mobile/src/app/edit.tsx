@@ -4,12 +4,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, SelectField, T } from '../components/ui';
+import { DateField } from '../features/date-field';
 import { RecordAccessRow } from '../features/record-access';
 import { linked, settingsOf } from '../features/selectors';
 import { allFields, useSaveRecord, type PendingFile } from '../features/use-save-record';
 import { defaultSees, isSecretLabel, layerFor, seesFor } from '../lib/access';
 import { CATEGORIES, categoryById, type AccessContent, type Attachment, type CategoryId, type Entry, type FamilySees, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { newId } from '../lib/ids';
+import { formatDate } from '../lib/documents';
+import { askForReminders } from '../lib/reminders';
+import { NO_REPEAT, nextDate, RENEWALS, repeatFrom, repeatLabel, REPEATS, takeDate } from '../lib/renewals';
 import { canReadText, canScan, readText, scanPages } from '../lib/scan';
 import { suggestRecordFromText, type RecordSuggestion } from '../lib/scan-records';
 import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
@@ -40,7 +44,13 @@ export default function Edit() {
   const [category, setCategory] = useState<CategoryId>(existing?.content.category ?? params.category ?? 'insurance');
   // Chosen on the way here, so the list of categories stays out of the way unless asked for.
   const [picking, setPicking] = useState(!existing && !params.category);
-  const [start] = useState(() => splitForForm(forms[category], allFields(existing, access)));
+  // A date typed as a plain detail before there was a date box moves into the box.
+  const [start] = useState(() => {
+    const dated = existing?.content.expiresOn ? { date: existing.content.expiresOn, rest: allFields(existing, access) } : takeDate(category, allFields(existing, access));
+    return { date: dated.date, ...splitForForm(forms[category], dated.rest) };
+  });
+  const [date, setDate] = useState(start.date);
+  const [repeats, setRepeats] = useState(existing?.content.repeats);
   const [ready, setReady] = useState<Record<string, string>>(start.ready);
   const [others, setOthers] = useState<FieldT[]>(start.others);
   const [provider, setProvider] = useState(existing?.content.provider ?? '');
@@ -71,6 +81,7 @@ export default function Edit() {
   const [reading, setReading] = useState(false);
   const cat = categoryById(category);
   const form = forms[category];
+  const dateBox = RENEWALS[category];
   const fields = joinFromForm(form, ready, others);
   const made = autoTitle(form, category, provider, fields);
   const finalTitle = title.trim() || made;
@@ -79,8 +90,12 @@ export default function Edit() {
 
   /** Moves what was typed into the new category's boxes; nothing is dropped. */
   const changeCategory = (next: CategoryId, all: FieldT[] = fields) => {
-    const split = splitForForm(forms[next], all);
+    // A date the new category has no box for is kept as a plain detail.
+    const keep = date && !RENEWALS[next] ? [...all, { label: dateBox?.label ?? 'Date', value: formatDate(date) }] : all;
+    const dated = date && RENEWALS[next] ? { date, rest: keep } : takeDate(next, keep);
+    const split = splitForForm(forms[next], dated.rest);
     setCategory(next);
+    setDate(dated.date);
     setReady(split.ready);
     setOthers(split.others);
   };
@@ -116,7 +131,9 @@ export default function Edit() {
     const next = s.category ?? category;
     const have = new Set(fields.map((f) => f.label.trim().toLowerCase()));
     const type = typeFromScan(forms[next], next, `${s.kind} ${s.title ?? ''}`);
-    const found = [...(type ? [type] : []), ...s.fields].filter((f) => !have.has(f.label.toLowerCase()));
+    // A date already picked wins over the scanned one.
+    const scanned = date ? takeDate(next, s.fields).rest : s.fields;
+    const found = [...(type ? [type] : []), ...scanned].filter((f) => !have.has(f.label.toLowerCase()));
     changeCategory(next, [...fields, ...found]);
     if (s.provider) setProvider(s.provider);
     // Only where the company and type do not already name it.
@@ -190,6 +207,7 @@ export default function Edit() {
     setError(null);
     setSaving(true);
     try {
+      if (dateBox && date) await askForReminders();
       const saved = await saveRecord({
         existing,
         id: itemId,
@@ -199,6 +217,8 @@ export default function Edit() {
           category,
           title: finalTitle,
           provider: provider.trim() || undefined,
+          expiresOn: dateBox ? date : undefined,
+          repeats: dateBox?.repeats && date ? repeats : undefined,
           noteToFamily: note.trim() || undefined,
           fields,
         },
@@ -304,6 +324,23 @@ export default function Edit() {
             />
           ),
         )}
+        {dateBox ? (
+          <DateField
+            label={dateBox.label}
+            value={date}
+            onChange={setDate}
+            hint={date ? 'This phone reminds you before the date and on the day. The reminder does not name the record.' : dateBox.hint}
+          />
+        ) : null}
+        {dateBox?.repeats && date ? (
+          <SelectField
+            label="Does it repeat?"
+            hint={repeats && nextDate(date, repeats) !== date ? `Next: ${formatDate(nextDate(date, repeats))}` : 'Choose how often, and we move the date on for you.'}
+            options={[NO_REPEAT, ...REPEATS.map((r) => r.label)]}
+            value={repeatLabel(repeats)}
+            onChange={(v) => setRepeats(repeatFrom(v))}
+          />
+        ) : null}
       </Card>
 
       <View style={{ gap: space.md }}>

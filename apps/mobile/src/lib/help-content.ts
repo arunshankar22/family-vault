@@ -59,7 +59,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         q: 'Is it “set and forget”?',
-        a: 'Mostly. Update it when something changes, such as a new bank or policy. The app reminds you before saved documents expire, and optional check-ins alert your family if you stop responding.',
+        a: 'Mostly. Update it when something changes, such as a new bank or policy. Your phone reminds you before documents, insurance, car registration and bills you’ve dated fall due, and optional check-ins alert your family if you stop responding.',
       },
     ],
   },

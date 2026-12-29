@@ -9,7 +9,7 @@ import { Card, ErrorText, Header, Icon, ListGroup, ListRow, LockNote, NoteToFami
 import { linked } from '../../features/selectors';
 import { timeAgo } from '../../lib/format';
 import { accessBadge, isSecretLabel } from '../../lib/access';
-import { expiryText } from '../../lib/documents';
+import { renewalLine, renewalOf, renewalText } from '../../lib/renewals';
 import { useCountry } from '../../lib/country';
 import { pdfHtml } from '../../lib/record-export';
 import { shareDecrypted } from '../../lib/share-file';
@@ -48,7 +48,9 @@ export default function ItemScreen() {
   const nomination = me?.nominations.find((n) => n.vaultId === vaultId);
   // Which of a nominee's keys would open the sign-in steps: the third one, or the second in a vault set up before that.
   const released = vaultOpen.some((l) => l > 1);
-  const expiry = expiryText(r.expiresOn);
+  const expiry = renewalText(r);
+  // Documents show the pill only; a date typed as a plain detail is already among the details.
+  const renewal = r.expiresOn && r.category !== 'documents' ? renewalOf(r) : null;
   const sharedNames = entry.sharedWith.map((u) => contacts.find((c) => c.userId === u)?.name ?? 'Family member');
 
   const makePdf = async () => {
@@ -120,10 +122,11 @@ export default function ItemScreen() {
 
       {r.noteToFamily ? <NoteToFamily from={isKeeper ? 'Your' : (sharedIn?.fromName ?? 'Primary account holder')} text={r.noteToFamily} /> : null}
 
-      {r.fields.length || r.provider || r.docNumber ? (
+      {r.fields.length || r.provider || r.docNumber || renewal ? (
         <Card style={{ gap: space.sm }}>
           <SectionTitle title={r.category === 'banking' ? 'Account details' : 'Details'} />
           {r.provider ? <Row label={forms[r.category].provider.label} value={r.provider} /> : null}
+          {renewal ? <Row label={renewal.label} value={renewalLine(renewal)} /> : null}
           {r.docNumber ? (
             <View style={{ gap: 2, paddingVertical: space.xs }}>
               <T variant="caption" muted>

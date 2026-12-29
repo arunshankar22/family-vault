@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Card, Header, Icon, ListGroup, ListRow, LockNote, Screen, SearchBar, SectionTitle, T } from '../components/ui';
 import { records } from '../features/selectors';
-import { docIcon, expiryText, isPersonalDoc } from '../lib/documents';
+import { docIcon, isPersonalDoc } from '../lib/documents';
+import { renewalText } from '../lib/renewals';
 import { categoryById, type Entry, type RecordContent } from '../lib/model';
 import { searchRecords } from '../lib/search';
 import { useCountry } from '../lib/country';
@@ -57,7 +58,7 @@ function ResultRow({ entry, vaultId: vid }: { entry: Entry<RecordContent>; vault
   const { colors } = useTheme();
   const r = entry.content;
   const doc = isPersonalDoc(entry);
-  const expiry = expiryText(r.expiresOn);
+  const expiry = renewalText(r);
   const params = { id: entry.id, ...(vid ? { vault: vid } : {}) };
   const bits = [categoryById(r.category)?.title, r.provider, expiry?.text, r.tags?.length ? r.tags.map((t) => `#${t}`).join(' ') : null].filter(Boolean);
   return (

@@ -16,6 +16,7 @@ import { AppState, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../lib/session';
 import { installCrashHandler, reportCrash, setCurrentScreen } from '../lib/diagnostics';
+import { useOpenRecord } from '../features/coming-up';
 import { TestNotice } from '../features/test-notice';
 import { startActivity, trackScreen } from '../lib/activity';
 import { reportInstall } from '../lib/api';
@@ -32,11 +33,13 @@ startActivity(reportInstall);
 
 const AUTH_SCREENS = ['welcome', 'setup', 'unlock', 'recover', 'start', 'new-recovery-kit'];
 
-/** Screens a tapped notification may open (the server sends { open: '/my-feedback' }). */
-const NOTIFICATION_SCREENS = ['/my-feedback'] as const;
-type NotificationScreen = (typeof NOTIFICATION_SCREENS)[number];
+/** Screens a tapped notification may open (the server sends { open: '/my-feedback' }; renewal reminders come from this phone). */
+const NOTIFICATION_SCREENS = ['/my-feedback', '/coming-up'] as const;
+type NotificationScreen = (typeof NOTIFICATION_SCREENS)[number] | { id: string; vault: string };
 function screenFrom(response: Notifications.NotificationResponse | null): NotificationScreen | null {
-  const open = response?.notification.request.content.data?.open;
+  const data = response?.notification.request.content.data;
+  const open = data?.open;
+  if (open === '/item' && typeof data?.id === 'string' && typeof data.vault === 'string') return { id: data.id, vault: data.vault };
   return NOTIFICATION_SCREENS.find((s) => s === open) ?? null;
 }
 
@@ -46,6 +49,7 @@ function screenFrom(response: Notifications.NotificationResponse | null): Notifi
  */
 function useNotificationTaps(ready: boolean) {
   const [pending, setPending] = useState<NotificationScreen | null>(null);
+  const openRecord = useOpenRecord();
   useEffect(() => {
     void Notifications.getLastNotificationResponseAsync().then((r) => {
       const to = screenFrom(r);
@@ -61,7 +65,8 @@ function useNotificationTaps(ready: boolean) {
     if (!ready || !pending) return;
     // Let the gate finish its own redirect (for example unlock to home) first.
     const t = setTimeout(() => {
-      router.push(pending);
+      if (typeof pending === 'string') router.push(pending);
+      else void openRecord(pending.vault, pending.id);
       setPending(null);
       try {
         Notifications.clearLastNotificationResponse();
@@ -70,7 +75,7 @@ function useNotificationTaps(ready: boolean) {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [ready, pending]);
+  }, [ready, pending, openRecord]);
 }
 
 /** Sends the user to the screen that matches where they are: signed out, setting up, locked or in the vault. */

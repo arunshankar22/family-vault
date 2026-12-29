@@ -11,6 +11,7 @@ import { useTheme } from '../theme/theme';
 import { radius, space } from '../theme/tokens';
 import { categoryStats, summaryOf } from './selectors';
 import { SharedWithYou } from './shared-with-you';
+import { ComingUpCard } from './coming-up';
 import { SearchLink } from './search-link';
 import { VaultSwitch } from './vault-switch';
 
@@ -99,6 +100,8 @@ export function KeeperHome({ refreshControl }: { refreshControl?: ComponentProps
           </View>
         </Card>
       </View>
+
+      <ComingUpCard />
 
       <Card style={{ gap: space.md }}>
         <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
