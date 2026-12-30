@@ -10,8 +10,8 @@ import { space } from '../theme/tokens';
 const PROMISES = [
   {
     icon: 'lock',
-    title: 'Only you and your nominated contacts can open it',
-    body: 'Not FamilyVault, not our staff, and not anyone who breaches our servers. We store only encrypted data and never hold your keys.',
+    title: 'Only you and the people you nominate can access your vault',
+    body: 'We’ve chosen end-to-end encryption to protect your information from cyberattacks. Even if our servers were compromised, your information would remain private and unreadable.',
   },
   {
     icon: 'smartphone',
@@ -21,7 +21,7 @@ const PROMISES = [
   {
     icon: 'family-restroom',
     title: 'Access only for the people you nominate',
-    body: 'Only people you invite can be given access. Sensitive information is released only after proof, such as a death certificate, and a waiting period you can cancel.',
+    body: 'Only people you invite can be given access. Before they see anything sensitive, they must send proof, such as a death certificate, and then wait a set number of days. That wait gives you time to stop the request if it’s a mistake.',
   },
   {
     icon: 'key',
@@ -64,7 +64,7 @@ export default function Protection() {
       <Header title="How we protect you" />
       <View style={{ gap: space.sm }}>
         <T variant="display" accessibilityRole="header">
-          Your vault is yours alone
+          Your privacy, protected by design
         </T>
         <T variant="bodyLarge" muted>
           Our promises to you.
