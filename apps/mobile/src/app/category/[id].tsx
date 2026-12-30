@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Header, ListGroup, ListRow, Screen, T } from '../../components/ui';
 import { records } from '../../features/selectors';
 import { timeAgo } from '../../lib/format';
+import { renewalText } from '../../lib/renewals';
 import { categoryById, type CategoryId } from '../../lib/model';
 import { useSession } from '../../lib/session';
 
@@ -22,7 +23,7 @@ export default function CategoryScreen() {
               key={r.id}
               icon={category.icon}
               title={r.content.title}
-              subtitle={[r.content.summary || r.content.provider, `updated ${timeAgo(r.updatedAt)}`].filter(Boolean).join(' · ')}
+              subtitle={[renewalText(r.content)?.text, r.content.summary || r.content.provider, `updated ${timeAgo(r.updatedAt)}`].filter(Boolean).join(' · ')}
               onPress={() => router.push(`/item/${r.id}`)}
             />
           ))}

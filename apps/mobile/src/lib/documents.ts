@@ -24,15 +24,21 @@ export function formatDate(iso: string): string {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
+export interface ExpiryWords {
+  next: string;
+  past: string;
+}
+const EXPIRES: ExpiryWords = { next: 'Expires', past: 'Expired' };
+
 /** "Expires Mar 2031", "Expires in 45 days" (soon), or "Expired 3 days ago". */
-export function expiryText(expiresOn: string | undefined, now = new Date()): { text: string; soon: boolean } | null {
+export function expiryText(expiresOn: string | undefined, now = new Date(), words = EXPIRES): { text: string; soon: boolean } | null {
   if (!expiresOn) return null;
   const days = daysUntil(expiresOn, now);
   const [y, m] = expiresOn.split('-').map(Number);
-  if (days < 0) return { text: `Expired ${-days === 1 ? 'yesterday' : `${-days} days ago`}`, soon: true };
-  if (days === 0) return { text: 'Expires today', soon: true };
-  if (days <= 90) return { text: `Expires in ${days} day${days === 1 ? '' : 's'}`, soon: true };
-  return { text: `Expires ${MONTHS[m - 1]} ${y}`, soon: false };
+  if (days < 0) return { text: `${words.past} ${-days === 1 ? 'yesterday' : `${-days} days ago`}`, soon: true };
+  if (days === 0) return { text: `${words.next} today`, soon: true };
+  if (days <= 90) return { text: `${words.next} in ${days} day${days === 1 ? '' : 's'}`, soon: true };
+  return { text: `${words.next} ${MONTHS[m - 1]} ${y}`, soon: false };
 }
 
 /** "2 PDFs", "Photo", "Photo & PDF". */

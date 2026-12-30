@@ -1,6 +1,7 @@
 import type { LinkPackage } from '@familyvault/crypto';
 import { country } from './country';
 import { categoryById, type Entry } from './model';
+import { renewalLine, renewalOf } from './renewals';
 
 /**
  * Turns records into plain sections for a link or a PDF. Runs on the phone only;
@@ -17,9 +18,11 @@ export function packageFor(entries: Entry[], sharedBy: string, files: LinkPackag
     if (c.kind === 'record') {
       title = c.title;
       category = categoryById(c.category).title;
+      const renewal = c.expiresOn && c.category !== 'documents' ? renewalOf(c) : null;
       const rows = [
         ...(c.provider ? [{ label: 'Provider', value: c.provider }] : []),
         ...(c.summary ? [{ label: 'Summary', value: c.summary }] : []),
+        ...(renewal ? [{ label: renewal.label, value: renewalLine(renewal) }] : []),
         ...c.fields.map((f) => ({ label: f.label, value: f.value })),
       ];
       sections.push({ rows });

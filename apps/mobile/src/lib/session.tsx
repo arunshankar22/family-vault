@@ -19,7 +19,7 @@ import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, so
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
 import { safetyCode, type ChildInfo } from './guardian';
-import { cancelAdultReminder, scheduleAdultReminder } from './reminders';
+import { cancelAdultReminder, scheduleAdultReminder, syncRenewalReminders } from './reminders';
 import { pushToken } from './push';
 import * as Notifications from 'expo-notifications';
 import { getCrypto, kdfForThisDevice } from './crypto';
@@ -641,6 +641,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     lock();
     const refresh = await SecureStore.getItemAsync(K.refresh);
     if (refresh) await endSession(refresh);
+    await syncRenewalReminders([]);
     for (const k of [K.subject, K.name, K.token, K.accessCode, K.refresh, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
       await SecureStore.deleteItemAsync(k);
     }
@@ -740,6 +741,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, [api, becomeReady, me, withBusy]);
+
+  // Renewal reminders for every vault this person keeps. The vaults are always loaded before the status is ready.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    void syncRenewalReminders(datedRecords(vaultStates));
+  }, [status, vaultStates]);
 
   // ---------- vaults ----------
 
@@ -1232,6 +1239,11 @@ const pick = (s: VaultState): ActiveVault => ({
   kind: s.kind,
   child: s.child,
 });
+
+const datedRecords = (states: VaultState[]) =>
+  states
+    .filter((v) => v.role === 'owner')
+    .flatMap((v) => v.entries.flatMap((e) => (e.content.kind === 'record' ? [{ vaultId: v.id, id: e.id, content: e.content }] : [])));
 
 /** The person's own vault (not a child's vault they look after). */
 const ownVaultOf = (m: Me) => m.ownedVaults.find((v) => v.kind !== 'child') ?? null;

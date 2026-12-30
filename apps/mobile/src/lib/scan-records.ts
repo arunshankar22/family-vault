@@ -112,6 +112,7 @@ export function suggestRecordFromText(blocks: string[]): RecordSuggestion | null
   if (/AMOUNT\s*DUE|TAX\s*INVOICE|DUE\s*DATE|PAY\s*BY|BILL/.test(all)) {
     const type = BILL_TYPES.find(([re]) => re.test(all))?.[1] ?? 'Bill';
     add('Account number', labelled(upper, /(ACCOUNT|CUSTOMER)\s*(NO|NUMBER)|\bNMI\b|\bMIRN\b/, /\b([0-9A-Z][0-9A-Z -]{4,18}[0-9])\b/));
+    add('Next due', fmt(labelledDate(upper, /DUE\s*DATE|(PAY|DUE)\s*BY/)));
     add('Usually about', money(all, /AMOUNT\s*DUE|TOTAL\s*DUE|TOTAL\s*AMOUNT/));
     return { kind: type, category: 'bills', title: provider ? `${type} with ${provider}` : type, provider: provider ?? providerLine(lines, upper), fields };
   }

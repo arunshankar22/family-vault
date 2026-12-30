@@ -73,14 +73,18 @@ export const DOC_TYPES: Array<{ id: DocType; title: string; tab: string; section
 
 export const docTypeById = (id: DocType | undefined) => DOC_TYPES.find((d) => d.id === (id ?? 'other'))!;
 
+export type Repeats = 'monthly' | 'quarterly' | 'halfYearly' | 'yearly';
+
 /** A record. Layer 1 when it is shared now, layer 2 when it waits for an emergency (see access.ts). */
 export interface RecordContent {
   kind: 'record';
   category: CategoryId;
   /** Personal documents only: which tab it sits under. */
   docType?: DocType;
-  /** Personal documents only: expiry date (YYYY-MM-DD), for a reminder before it lapses. */
+  /** When it expires or is next due (YYYY-MM-DD), for reminders. See renewals.ts for which categories have one. */
   expiresOn?: string;
+  /** How often that date comes round again. Not set when it does not. */
+  repeats?: Repeats;
   title: string;
   /** Who it is with. For personal documents: who issued it (e.g. "Australian Passport Office"). */
   provider?: string;

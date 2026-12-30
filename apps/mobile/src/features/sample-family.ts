@@ -2,9 +2,12 @@ import { useCallback } from 'react';
 import type { Layer } from '@familyvault/crypto';
 import { newId } from '../lib/ids';
 import type { EntryContent, RecordContent } from '../lib/model';
+import { toIso } from '../lib/renewals';
 import { useSession } from '../lib/session';
 import { defaultSees, layerFor, signInLayer } from '../lib/access';
 import { settingsOf, summaryOf } from './selectors';
+
+const inDays = (n: number) => toIso(new Date(Date.now() + n * 86_400_000));
 
 /** Synthetic Australian family for demos. Every name, number and phone here is made up. */
 const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; transfer?: string[] }> = [
@@ -17,12 +20,33 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
       fields: [
         { label: 'Policy number', value: 'HOM-9921-4829' },
         { label: 'Cover amount', value: '$920,000' },
-        { label: 'Renewal date', value: '14 Oct 2027' },
       ],
+      expiresOn: inDays(24),
+      repeats: 'yearly',
       contacts: [{ name: 'NRMA Claims', role: 'Insurer', phone: '132 132', why: 'Keep home and car cover active' }],
     },
     signIn: "NRMA sends a code to Dad's phone (0412 ••• 890), or use Priya's joint login.",
     transfer: ['Call NRMA and say you are handling the estate', 'Send the death certificate', 'Ask to move the policy into Priya’s name'],
+  },
+  {
+    record: {
+      category: 'insurance',
+      title: 'NRMA CTP (green slip) insurance',
+      provider: 'NRMA Insurance',
+      fields: [{ label: 'Type of insurance', value: 'CTP (green slip)' }, { label: 'Policy number', value: 'CTP-0000-0001' }],
+      expiresOn: inDays(6),
+      repeats: 'yearly',
+    },
+  },
+  {
+    record: {
+      category: 'bills',
+      title: 'Service NSW car registration (rego)',
+      provider: 'Service NSW',
+      fields: [{ label: 'Type of bill', value: 'Car registration (rego)' }, { label: 'Number plate', value: 'ABC12D' }],
+      expiresOn: inDays(12),
+      repeats: 'yearly',
+    },
   },
   {
     record: {
@@ -94,7 +118,6 @@ const RECORDS: Array<{ record: Omit<RecordContent, 'kind'>; signIn?: string; tra
 
 /** Made-up personal documents (no files attached), so the Personal documents screen has something to show. */
 function sampleDocs(): Array<{ doc: Omit<RecordContent, 'kind' | 'category' | 'fields'>; layer: Layer }> {
-  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
   return [
     // Synthetic numbers only; never real ones.
     { layer: 2, doc: { docType: 'identity', title: 'Australian Passport', provider: 'Australian Passport Office', docNumber: 'PA0000001', numberLabel: 'Passport number', tags: ['travel', 'ID', 'overseas'], expiresOn: '2031-03-14', noteToFamily: 'Physical passport is in the top-right drawer of the study desk.' } },

@@ -1,15 +1,15 @@
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import { Banner, Button, Card, ErrorText, Field, Header, Icon, ListGroup, ListRow, LockNote, Screen, SectionTitle, SelectField, T } from '../components/ui';
 import { formatDate } from '../lib/documents';
 import { DOC_TYPES, type AccessContent, type Attachment, type DocType, type Entry, type FamilySees, type Field as FieldT, type RecordContent, type TransferContent } from '../lib/model';
 import { defaultSees, isSecretLabel, layerFor, seesFor } from '../lib/access';
 import { RecordAccessRow } from '../features/record-access';
+import { DateField } from '../features/date-field';
 import { AskCountries } from '../features/ask-countries';
 import { DocOrigin } from '../features/doc-origin';
 import { countriesOf, linked, settingsOf } from '../features/selectors';
@@ -21,7 +21,7 @@ import {
 import { useCountry } from '../lib/country';
 import { newId } from '../lib/ids';
 import { parseTags } from '../lib/search';
-import { cancelExpiryReminder, REMIND_DAYS_BEFORE, scheduleExpiryReminder } from '../lib/reminders';
+import { askForReminders } from '../lib/reminders';
 import { canReadText, canScan, readText, scanPages, suggest, type ScanSuggestion } from '../lib/scan';
 import { aiExtract, aiStatus, type AiStatus } from '../lib/ai-extract';
 import { mergeDocument } from '../lib/ai-merge';
@@ -294,11 +294,6 @@ function DocumentForm() {
     }
   };
 
-  const pickDate = () => {
-    const value = expiresOn ? fromIso(expiresOn) : nextYear();
-    DateTimePickerAndroid.open({ value, mode: 'date', onChange: (ev, d) => ev.type === 'set' && d && setExpiresOn(toIso(d)) });
-  };
-
   const save = async () => {
     setError(null);
     const name = title.trim() || (kind?.name ?? '');
@@ -327,6 +322,7 @@ function DocumentForm() {
         fields: [...origin.fields, ...extraFields],
         contacts: origin.contacts,
       };
+      if (expiresOn) await askForReminders();
       const stored = await saveRecord({
         existing,
         id: itemId,
@@ -337,8 +333,6 @@ function DocumentForm() {
         signIn: access?.content.signIn ?? '',
         steps: transfer?.content.steps ?? [],
       });
-      if (existing && stored.id !== existing.id) await cancelExpiryReminder(existing.id);
-      await remind(stored.id);
       if (existing && stored.id !== existing.id) return router.dismissTo({ pathname: '/item/[id]', params: { id: stored.id } });
       router.back();
     } catch (e) {
@@ -346,11 +340,6 @@ function DocumentForm() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const remind = async (id: string) => {
-    const r = await scheduleExpiryReminder(id, expiresOn);
-    if (r === 'not-allowed') Alert.alert('Reminder not set', 'Turn on notifications for Expo Go or FamilyVault in Settings to get expiry reminders.');
   };
 
   const remove = () =>
@@ -361,7 +350,6 @@ function DocumentForm() {
         style: 'destructive',
         onPress: async () => {
           await deleteEntry(existing!.id);
-          await cancelExpiryReminder(existing!.id);
           router.back();
         },
       },
@@ -531,26 +519,12 @@ function DocumentForm() {
             </ListGroup>
           </View>
         ) : null}
-        <View style={{ gap: space.sm }}>
-          <T variant="label">Expiry date (optional)</T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
-            {Platform.OS === 'ios' ? (
-              expiresOn ? (
-                <DateTimePicker value={fromIso(expiresOn)} mode="date" display="compact" onChange={(_, d) => d && setExpiresOn(toIso(d))} />
-              ) : (
-                <Button label="Add expiry date" variant="secondary" icon="event" onPress={() => setExpiresOn(toIso(nextYear()))} />
-              )
-            ) : (
-              <Button label={expiresOn ? formatDate(expiresOn) : 'Add expiry date'} variant="secondary" icon="event" onPress={pickDate} />
-            )}
-            {expiresOn ? <Button label="Clear" variant="secondary" onPress={() => setExpiresOn(undefined)} /> : null}
-          </View>
-          {expiresOn ? (
-            <T variant="caption" muted>
-              This phone will remind you about {REMIND_DAYS_BEFORE} days before it expires. The reminder does not name the document.
-            </T>
-          ) : null}
-        </View>
+        <DateField
+          label="Expiry date"
+          value={expiresOn}
+          onChange={setExpiresOn}
+          hint={expiresOn ? 'This phone reminds you 30 days before, 7 days before and on the day. The reminder does not name the document.' : undefined}
+        />
         <Field
           label="Note to my family"
           value={note}
@@ -606,15 +580,4 @@ function RemoveButton({ label, onPress }: { label: string; onPress: () => void }
   );
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const toIso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const fromIso = (s: string) => {
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d);
-};
-const nextYear = () => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() + 1);
-  return d;
-};
 const sizeText = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
