@@ -19,7 +19,7 @@ import { ApiClient, ApiError, devSignIn, endSession, linkUrl, refreshSession, so
 import { providerToken, SignInCancelled, type Provider } from './social-sign-in';
 import { scheduleCheckInReminders } from './check-in';
 import { safetyCode, type ChildInfo } from './guardian';
-import { cancelAdultReminder, scheduleAdultReminder, syncRenewalReminders } from './reminders';
+import { cancelAdultReminder, clearSeenReminders, scheduleAdultReminder, syncRenewalReminders } from './reminders';
 import { pushToken } from './push';
 import * as Notifications from 'expo-notifications';
 import { getCrypto, kdfForThisDevice } from './crypto';
@@ -642,6 +642,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const refresh = await SecureStore.getItemAsync(K.refresh);
     if (refresh) await endSession(refresh);
     await syncRenewalReminders([]);
+    await clearSeenReminders();
     for (const k of [K.subject, K.name, K.token, K.accessCode, K.refresh, K.active, K.bioKey, `${K.bioKey}.flag`, `${K.bioKey}.v`]) {
       await SecureStore.deleteItemAsync(k);
     }
@@ -747,6 +748,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (status !== 'ready') return;
     void syncRenewalReminders(datedRecords(vaultStates));
   }, [status, vaultStates]);
+  useEffect(() => {
+    if (status === 'ready') void clearSeenReminders();
+  }, [status]);
 
   // ---------- vaults ----------
 

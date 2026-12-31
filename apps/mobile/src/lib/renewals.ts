@@ -152,6 +152,10 @@ export interface PlannedReminder {
   body: string;
   /** The one record it is about, or null when several fall on the same morning. */
   open: { vaultId: string; id: string } | null;
+  /** How many records this alert is about. */
+  count: number;
+  /** How many different records have had an alert by then, counting from now: the number for the app icon. */
+  unseen: number;
 }
 
 const when = (days: number) => (days === 0 ? 'today' : `in ${days} days`);
@@ -177,19 +181,24 @@ export function planReminders(records: DatedRecord[], now = new Date(), max = MA
       }
     }
   }
+  const seen = new Set<string>();
   return [...mornings]
     .sort((a, b) => a[0] - b[0])
     .slice(0, max)
     .map(([at, due]) => {
       const one = due.length === 1 ? due[0] : null;
       const same = due.every((x) => x.before === due[0].before);
+      due.forEach((x) => seen.add(`${x.vaultId}/${x.id}`));
+      const time = same ? when(due[0].before) : 'soon';
       return {
         at,
-        title: due.some((x) => x.before === 0) ? 'A date in your vault is today' : 'A date in your vault is coming up',
+        title: one ? `An item in your vault is due ${time}` : `${due.length} items in your vault are due ${time}`,
         body: one
-          ? `Something expires or is due ${when(one.before)}. Open FamilyVault to see what.`
-          : `${due.length} things expire or are due ${same ? when(due[0].before) : 'soon'}. Open FamilyVault to see which.`,
+          ? `It expires or needs renewing or paying ${time}.`
+          : `They expire or need renewing or paying ${same ? time : `in the next ${Math.max(...due.map((x) => x.before))} days`}.`,
         open: one && { vaultId: one.vaultId, id: one.id },
+        count: due.length,
+        unseen: seen.size,
       };
     });
 }

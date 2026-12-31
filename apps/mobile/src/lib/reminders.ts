@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { planReminders, type DatedRecord } from './renewals';
 
 const PREFIX = 'fv-renewal-';
@@ -33,7 +33,13 @@ async function replaceAll(records: DatedRecord[]): Promise<void> {
     for (const p of plan) {
       await Notifications.scheduleNotificationAsync({
         identifier: `${PREFIX}${p.at}`,
-        content: { title: p.title, body: p.body, data: p.open ? { open: '/item', id: p.open.id, vault: p.open.vaultId } : { open: '/coming-up' } },
+        content: {
+          title: p.title,
+          body: p.body,
+          // iPhones show the last alert's number; Android phones that show one add up the alerts not yet cleared.
+          badge: Platform.OS === 'ios' ? p.unseen : p.count,
+          data: p.open ? { open: '/item', id: p.open.id, vault: p.open.vaultId } : { open: '/coming-up' },
+        },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at) },
       });
     }
@@ -50,6 +56,23 @@ async function replaceAll(records: DatedRecord[]): Promise<void> {
 export function syncRenewalReminders(records: DatedRecord[]): Promise<void> {
   queue = queue.then(() => replaceAll(records));
   return queue;
+}
+
+/**
+ * The person has opened their vault, where "Coming up" shows what is due: clear the number on the app icon,
+ * and the renewal alerts still waiting in the phone's list (on Android the icon follows those).
+ */
+export async function clearSeenReminders(): Promise<void> {
+  try {
+    // Not on Android: there it would also clear family alerts, and the icon follows the alerts cleared below.
+    if (Platform.OS === 'ios') await Notifications.setBadgeCountAsync(0);
+    for (const n of await Notifications.getPresentedNotificationsAsync()) {
+      const id = n.request.identifier;
+      if (id.startsWith(PREFIX) || id.startsWith(OLD_PREFIX)) await Notifications.dismissNotificationAsync(id);
+    }
+  } catch {
+    // Tried again the next time the vault opens.
+  }
 }
 
 const adultId = (vaultId: string) => `fv-adult-${vaultId}`;
