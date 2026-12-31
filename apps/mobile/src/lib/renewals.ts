@@ -13,6 +13,8 @@ interface RenewalDate {
   /** Names the same date had when it was typed as a plain detail (or read by a scan). Lower case. */
   was: string[];
   words: ExpiryWords;
+  /** Follows the record's name in a reminder: "NRMA car insurance ends today". */
+  verb: string;
   /** Whether it can come round again, like a bill. */
   repeats: boolean;
   hint?: string;
@@ -24,6 +26,7 @@ export const RENEWALS: Partial<Record<CategoryId, RenewalDate>> = {
     label: 'Cover ends',
     was: ['cover ends', 'renewal date', 'expires', 'expiry date'],
     words: { next: 'Cover ends', past: 'Cover ended' },
+    verb: 'ends',
     repeats: true,
     hint: 'On your policy or renewal letter.',
   },
@@ -31,10 +34,11 @@ export const RENEWALS: Partial<Record<CategoryId, RenewalDate>> = {
     label: 'Next due',
     was: ['next due', 'due date', 'next due date', 'renewal date', 'expires', 'expiry date'],
     words: { next: 'Due', past: 'Was due' },
+    verb: 'is due',
     repeats: true,
     hint: 'For car registration, the date it runs out.',
   },
-  documents: { label: 'Expiry date', was: [], words: { next: 'Expires', past: 'Expired' }, repeats: false },
+  documents: { label: 'Expiry date', was: [], words: { next: 'Expires', past: 'Expired' }, verb: 'expires', repeats: false },
 };
 
 export const REPEATS: Array<{ id: Repeats; label: string; months: number }> = [
@@ -156,13 +160,22 @@ export interface PlannedReminder {
 
 const when = (days: number) => (days === 0 ? 'today' : `in ${days} days`);
 
+/** "A, B, C and 2 more": that is about what a phone shows. */
+const listed = (names: string[]) => {
+  const shown = names.slice(0, names.length > 4 ? 3 : names.length);
+  const rest = names.length - shown.length;
+  if (rest) return `${shown.join(', ')} and ${rest} more`;
+  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+};
+
 /**
  * Every reminder to put on the phone, nearest first. Those for the same morning become one alert.
- * The text never says what is due, so nothing private shows on the lock screen.
+ * It names the record, but nothing else in it: the phone's own settings decide what a lock screen shows.
  */
 export function planReminders(records: DatedRecord[], now = new Date(), max = MAX_REMINDERS): PlannedReminder[] {
-  const mornings = new Map<number, Array<{ vaultId: string; id: string; before: number }>>();
+  const mornings = new Map<number, Array<{ vaultId: string; id: string; name: string; verb: string; next: string; date: string; before: number }>>();
   for (const r of records) {
+    const { title: name, category } = r.content;
     const renewal = renewalOf(r.content, now);
     if (!renewal) continue;
     // A month's notice of a monthly bill would land on the last one.
@@ -173,7 +186,7 @@ export function planReminders(records: DatedRecord[], now = new Date(), max = MA
       const [y, m, d] = date.split('-').map(Number);
       for (const before of notice) {
         const at = new Date(y, m - 1, d - before, REMIND_HOUR).getTime();
-        if (at > now.getTime()) mornings.set(at, [...(mornings.get(at) ?? []), { vaultId: r.vaultId, id: r.id, before }]);
+        if (at > now.getTime()) mornings.set(at, [...(mornings.get(at) ?? []), { vaultId: r.vaultId, id: r.id, name, verb: RENEWALS[category]!.verb, next: RENEWALS[category]!.words.next, date, before }]);
       }
     }
   }
@@ -185,10 +198,9 @@ export function planReminders(records: DatedRecord[], now = new Date(), max = MA
       const same = due.every((x) => x.before === due[0].before);
       return {
         at,
-        title: due.some((x) => x.before === 0) ? 'A date in your vault is today' : 'A date in your vault is coming up',
-        body: one
-          ? `Something expires or is due ${when(one.before)}. Open FamilyVault to see what.`
-          : `${due.length} things expire or are due ${same ? when(due[0].before) : 'soon'}. Open FamilyVault to see which.`,
+        title: one ? `${one.name} ${one.verb} ${when(one.before)}` : `${due.length} things ${same ? `due ${when(due[0].before)}` : 'coming up'}`,
+        // A long name can push the end of the heading off the screen, so the date is here too.
+        body: one ? `${one.next} ${formatDate(one.date)}. Tap to open it.` : `${listed(due.map((x) => (same ? x.name : `${x.name} ${when(x.before)}`)))}. Tap to see them.`,
         open: one && { vaultId: one.vaultId, id: one.id },
       };
     });
