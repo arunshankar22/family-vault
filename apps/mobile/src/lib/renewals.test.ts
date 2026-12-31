@@ -69,13 +69,13 @@ describe('reminders', () => {
   });
   it('say when, and open the record', () => {
     const plan = planReminders([dated('a', { expiresOn: '2027-03-31' })], NOW);
-    expect(plan.map((p) => p.title)).toEqual(['Reminder: due in 30 days', 'Reminder: due in 7 days', 'Reminder: due today']);
-    expect(plan[2]).toMatchObject({ body: 'An item in your vault expires or is due today. Tap to view it securely.', open: { vaultId: 'v', id: 'a' } });
+    expect(plan.map((p) => p.title)).toEqual(['An item in your vault is due in 30 days', 'An item in your vault is due in 7 days', 'An item in your vault is due today']);
+    expect(plan[2]).toMatchObject({ body: 'It expires or needs renewing or paying today.', open: { vaultId: 'v', id: 'a' } });
   });
   it('join up when they fall on the same morning', () => {
     const plan = planReminders([dated('a', { expiresOn: '2027-01-20' }), dated('b', { expiresOn: '2027-01-20' }), dated('c', { expiresOn: '2027-01-13' })], NOW);
-    expect(plan[0]).toMatchObject({ open: null, title: 'Reminder: due soon', body: '3 items in your vault expire or are due soon. Tap to view them securely.' });
-    expect(plan[1]).toMatchObject({ open: null, title: 'Reminder: due today', body: '2 items in your vault expire or are due today. Tap to view them securely.' });
+    expect(plan[0]).toMatchObject({ open: null, title: '3 items in your vault are due soon', body: 'They expire or need renewing or paying in the next 7 days.' });
+    expect(plan[1]).toMatchObject({ open: null, title: '2 items in your vault are due today', body: 'They expire or need renewing or paying today.' });
   });
   it('keep the nearest when there are more than a phone can hold, and never name a record', () => {
     const many = Array.from({ length: 80 }, (_, i) => dated(`r${i}`, { title: 'Secret policy', expiresOn: addMonths('2027-02-03', i), repeats: 'yearly' }));

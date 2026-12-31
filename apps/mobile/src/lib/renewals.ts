@@ -186,10 +186,10 @@ export function planReminders(records: DatedRecord[], now = new Date(), max = MA
       const time = same ? when(due[0].before) : 'soon';
       return {
         at,
-        title: `Reminder: due ${time}`,
+        title: one ? `An item in your vault is due ${time}` : `${due.length} items in your vault are due ${time}`,
         body: one
-          ? `An item in your vault expires or is due ${time}. Tap to view it securely.`
-          : `${due.length} items in your vault expire or are due ${time}. Tap to view them securely.`,
+          ? `It expires or needs renewing or paying ${time}.`
+          : `They expire or need renewing or paying ${same ? time : `in the next ${Math.max(...due.map((x) => x.before))} days`}.`,
         open: one && { vaultId: one.vaultId, id: one.id },
       };
     });
