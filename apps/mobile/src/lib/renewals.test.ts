@@ -77,6 +77,10 @@ describe('reminders', () => {
     expect(plan[0]).toMatchObject({ open: null, title: '3 items in your vault are due soon', body: 'They expire or need renewing or paying in the next 7 days.' });
     expect(plan[1]).toMatchObject({ open: null, title: '2 items in your vault are due today', body: 'They expire or need renewing or paying today.' });
   });
+  it('count each record once for the app icon, however many alerts it has had', () => {
+    const plan = planReminders([dated('a', { expiresOn: '2027-01-20' }), dated('b', { expiresOn: '2027-01-20' }), dated('c', { expiresOn: '2027-01-15' })], NOW);
+    expect(plan.map((p) => [p.count, p.unseen])).toEqual([[2, 2], [1, 3], [2, 3]]);
+  });
   it('keep the nearest when there are more than a phone can hold, and never name a record', () => {
     const many = Array.from({ length: 80 }, (_, i) => dated(`r${i}`, { title: 'Secret policy', expiresOn: addMonths('2027-02-03', i), repeats: 'yearly' }));
     const plan = planReminders(many, NOW);
