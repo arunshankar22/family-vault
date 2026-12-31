@@ -159,7 +159,7 @@ The server looks for missed check-ins every `CHECKIN_SWEEP_SECONDS` (60). `CHECK
 
 Insurance (CTP included), bills, car registration and personal documents can have a date, and all but documents can repeat. The dates are encrypted like the rest of the record, so the server cannot send these reminders: each phone schedules its own (`apps/mobile/src/lib/reminders.ts`), and only for vaults the person keeps, not for nominees.
 
-- Reminders come at 9 am, 30 days before, 7 days before and on the day (monthly dates skip the 30 days). Those for the same morning become one alert. The text names the record ("NRMA car insurance ends today") and its date, and nothing else from it.
+- Reminders come at 9 am, 30 days before, 7 days before and on the day (monthly dates skip the 30 days). Those for the same morning become one alert, and the text never names a record.
 - iPhones hold 64 scheduled alerts per app, so the nearest 50 are kept. They are worked out again whenever the vault is unlocked or changes, so a new phone needs the app opened once.
 - A date typed as a plain detail before there was a date box ("Cover ends: 14/10/2027") counts when it is one clear date, and moves into the box the next time the record is saved. Anything else stays as typed.
 

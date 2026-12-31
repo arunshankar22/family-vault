@@ -329,7 +329,7 @@ export default function Edit() {
             label={dateBox.label}
             value={date}
             onChange={setDate}
-            hint={date ? 'This phone reminds you before the date and on the day. The reminder shows the record’s name.' : dateBox.hint}
+            hint={date ? 'This phone reminds you before the date and on the day. The reminder does not name the record.' : dateBox.hint}
           />
         ) : null}
         {dateBox?.repeats && date ? (

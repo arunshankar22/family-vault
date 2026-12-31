@@ -523,7 +523,7 @@ function DocumentForm() {
           label="Expiry date"
           value={expiresOn}
           onChange={setExpiresOn}
-          hint={expiresOn ? 'This phone reminds you 30 days before, 7 days before and on the day. The reminder shows the document’s name.' : undefined}
+          hint={expiresOn ? 'This phone reminds you 30 days before, 7 days before and on the day. The reminder does not name the document.' : undefined}
         />
         <Field
           label="Note to my family"
